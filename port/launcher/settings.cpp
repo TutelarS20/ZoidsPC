@@ -18,7 +18,7 @@ enum { Video, Audio, Files };
 constexpr struct Field { const char *key; int section; } fields[] = {
     {"renderer", Video}, {"hd_textures", Video}, {"texture_pack", Video}, {"gpu_tl", Video},
     {"mute", Audio}, {"data_dir", Files}, {"save_dir", Files},
-    {"skip_movies", Video}, {"fullscreen", Video}, {"ui_language", Video},
+    {"skip_movies", Video}, {"fullscreen", Video}, {"ui_language", Video}, {"prepare_paint", Video},
 };
 static_assert(SDL_arraysize(fields) == SettingCount);
 
@@ -301,6 +301,7 @@ void draw_startup_settings(Settings &draft)
 
     checkbox(port_tr("Start in fullscreen"), draft, Fullscreen);
     checkbox(port_tr("Skip opening movies and title demos"), draft, SkipMovies);
+    checkbox(port_tr("Prepare missing paint at startup"), draft, PreparePaint);
 }
 
 void draw_settings_tabs(Settings &draft,

@@ -425,7 +425,8 @@ def run(games, args):
             if simultaneous:
                 print("Matched battle blocks", verify_battle_sync(logs, attempt), flush=True)
             if not defeat:
-                each(lambda g: press(g, "A B"))
+                time.sleep(3)  # Let the result banner and BP intro finish.
+                each(lambda g: press(g, "A"))
                 each(lambda g: wait_log(g, f"tally complete attempt={attempt} ", timeout=90))
             time.sleep(1)
             each(lambda g: press(g, "A"))

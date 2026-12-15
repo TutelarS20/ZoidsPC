@@ -584,6 +584,23 @@ int zb_weapon_distances(int slot, float *body_to_model, float *mount_to_model)
     return count;
 }
 
+bool zb_manual_reticle(int slot, int mount)
+{
+    if (slot < 0 || slot >= 16 || mount < 0 || mount >= 20) return false;
+    const auto &z = Zoid[slot];
+    if (!z.weapon_mounts[mount].active) return false;
+    for (const auto &entry : z.weapon_mounts[mount].entries) {
+        if (!entry.active || entry.slot < 0 || entry.slot >= 30) continue;
+        const int pool = z.weapon_slots[entry.slot].weapon;
+        if (pool < 0 || pool >= 100) continue;
+        const auto &w = sWeapon[pool];
+        if (w.active && w.owner == &z &&
+            (w.bullet_kind == 0 || w.bullet_kind == 2 || w.bullet_kind == 6))
+            return true;
+    }
+    return false;
+}
+
 void zb_capture_weapon_hud(int slot, ZbHud *out)
 {
     const ZoidState &z = Zoid[slot];

@@ -590,15 +590,26 @@ static void *portrait_cache_texture(unsigned long long hash, int shop)
         return hit->fallback;
     }
 
+    // Portrait generation is asynchronous. A missing file must not consume
+    // the only decode slot every frame and starve the other squad members.
+    static struct { unsigned long long hash; Uint64 until; } misses[16];
+    static unsigned next_miss;
     if (portrait_decode_frame == frame)
         return NULL;
+    const Uint64 now = SDL_GetTicks();
+    for (unsigned i = 0; i < SDL_arraysize(misses); ++i)
+        if (misses[i].hash == hash && now < misses[i].until) return NULL;
     portrait_decode_frame = frame;
     GfxTexture *texture = prefer_bc7 ? load_portrait_bc7(hash) : NULL;
     const int bc7 = texture != NULL;
     if (!texture)
         texture = load_portrait_png(hash);
-    if (!texture)
+    if (!texture) {
+        unsigned i = next_miss++ % SDL_arraysize(misses);
+        misses[i].hash = hash;
+        misses[i].until = now + 250;
         return NULL;
+    }
 
     PortraitTexture *slot = empty ? empty : oldest;
     if (slot->texture)
@@ -736,6 +747,7 @@ static void pack_reload(int initial)
     pack_mod_gen = port_mod_generation();
 }
 
+// Only the base layer carries the visor mask in its alpha channel.
 static void pack_invalidate_cache(void)
 {
     for (unsigned i = 0; i < nentries; i++) {
@@ -869,8 +881,10 @@ static unsigned new_entry(const PortGfxTexDesc *d, uint64_t hash)
     if (e->paint_pack >= 0 && d->levels <= 10) {
         for (int layer = 0; layer < PAINT_LAYERS; layer++) {
             GfxTexture **t = &paint_textures[e->paint_pack][d->levels][layer];
-            if (!*t)
-                *t = upload_paint_layer(port_paint_layer(e->paint_pack, layer), d->levels);
+            if (!*t) {
+                const uint8_t *pixels = port_paint_layer(e->paint_pack, layer);
+                *t = upload_paint_layer(pixels, d->levels);
+            }
         }
         int variant = e->paint_variant;
         if (variant >= 0 && !paint_decals[e->paint_pack][d->levels][variant].loaded) {

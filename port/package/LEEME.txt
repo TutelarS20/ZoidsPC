@@ -24,7 +24,7 @@ de VS III. Puedes añadir Battle Legends.
 Se admiten ISO, GCM y CISO. En «Startup» elige el idioma y el renderizador.
 Vulkan es la opción predeterminada en instalaciones nuevas. También puedes
 activar pantalla completa y saltar los videos iniciales y las demos del título.
-En «Graphics» elige los componentes opcionales y confirma con «Install». Puedes omitir la preparación de pintura.
+En «Graphics» elige los componentes opcionales y confirma con «Install». El juego espera a que termine la preparación de pintura al iniciar. Puedes desactivar esta opción en los ajustes del lanzador.
 
 El asistente también permite instalar solo los escaladores. Deja ambos discos
 en blanco y elige AMD FSR y Frame Generation (471 MB), Intel XeSS (92 MB) o
@@ -69,7 +69,7 @@ Para desinstalar, elimina esta carpeta y los accesos directos del escritorio y
 del menú Inicio. Esto también elimina las partidas guardadas de esta carpeta.
 
 Código fuente de esta versión (AGPL-3.0-only)
-https://github.com/krisis111/ZoidsPC/tree/v0.1.3-alpha
+https://github.com/krisis111/ZoidsPC/tree/v0.1.4-alpha
 
 Elige Español en CONFIG > Display > Language para traducir la interfaz y las
 dos campañas. El catálogo se encuentra en translations/es.ini. Los datos de

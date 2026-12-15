@@ -272,7 +272,7 @@ int port_gfx_init(GfxDevice *device)
         raw_vs = shader(geom_tl_vert, sizeof geom_tl_vert, SDL_GPU_SHADERSTAGE_VERTEX, 0, 3);
     fs = shader(geom_frag, sizeof geom_frag, SDL_GPU_SHADERSTAGE_FRAGMENT, PORT_GFX_TEX_MAPS + 1, 3);
     if (port_paint_gpu()) {
-        paint_fs = shader(paint_frag, sizeof paint_frag, SDL_GPU_SHADERSTAGE_FRAGMENT, 15, 4);
+        paint_fs = shader(paint_frag, sizeof paint_frag, SDL_GPU_SHADERSTAGE_FRAGMENT, 9 + PAINT_LAYERS, 4);
         if (!paint_fs) port_fatal("paint: shader creation failed");
     }
 #ifdef ENABLE_DEBUG_MENU

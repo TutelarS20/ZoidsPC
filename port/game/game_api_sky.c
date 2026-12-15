@@ -210,7 +210,7 @@ float port_game_zoid_ambient_gain(void)
 float port_game_visor_emission(void)
 {
     if (!g_battle_visual_active)
-        return 0.0f;
+        return 0.65f; /* Preview the lens in the garage and paint workshop. */
 
     PortDbgSkyFrame sky;
     if (port_dbg_menu_read_sky_frame(&sky) && sky.stage_id == nowStage &&
@@ -229,9 +229,9 @@ float port_game_visor_emission(void)
         rain_mode == 0 && nowStage == 16 ? 0.75f : g_published_rain_intensity;
     if (t < rain / 0.35f)
         t = rain / 0.35f;
-    if (t <= 0.0f) return 0.0f;
+    if (t <= 0.0f) return 0.25f;
     if (t >= 1.0f) return 1.0f;
-    return t * t * (3.0f - 2.0f * t);
+    return 0.25f + 0.75f * t * t * (3.0f - 2.0f * t);
 }
 
 float port_weather_rain_intensity(void)

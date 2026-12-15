@@ -10,6 +10,7 @@
 #include <SDL3/SDL.h>
 
 #include "port.h"
+#include "localization.h"
 #include "port_debug.h"
 #include "paint.h"
 #include "port_game.h"
@@ -64,6 +65,98 @@ static int game_thread(void *unused)
     zoids_main();
     port_log_flush();
     exit(0);
+}
+
+// Run before the renderer or game thread can open any partially baked pack.
+static int prepare_workshop(void)
+{
+    const char *base = SDL_GetBasePath();
+    char tool[2048], ready[2048];
+    SDL_PathInfo info;
+    if (!base || SDL_getenv("ZOIDS_PAINT_DIR") || !g_port.prepare_paint) return 1;
+    if (SDL_snprintf(ready, sizeof ready, "%spaint/.ready-v3", base) >= sizeof ready ||
+        SDL_GetPathInfo(ready, &info)) return 1;
+    if (SDL_snprintf(tool, sizeof tool, "%sPrepararPintura.exe", base) >= sizeof tool ||
+        !SDL_GetPathInfo(tool, &info)) {
+        port_log("paint: optional preparation tool not installed\n");
+        return 1;
+    }
+    char stop[2048];
+    if (SDL_snprintf(stop, sizeof stop, "%s.paint-stop-%llu", base,
+                     (unsigned long long)SDL_GetPerformanceCounter()) >= sizeof stop) return 0;
+    const char *args[] = {tool, "--quiet", "--data", g_port.disc_root, "--stop-file", stop, NULL};
+    const bool es = !SDL_strcasecmp(port_locale_code(), "es");
+    SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args);
+    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
+    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL);
+    SDL_Process *job = SDL_CreateProcessWithProperties(props);
+    SDL_DestroyProperties(props);
+    SDL_Window *window = NULL;
+    SDL_Renderer *renderer = NULL;
+    const bool video = job && !g_port.headless && SDL_InitSubSystem(SDL_INIT_VIDEO);
+    if (video) {
+        window = SDL_CreateWindow("Zoids PC", 560, 164, 0);
+        if (window) renderer = SDL_CreateRenderer(window, "software");
+        if (renderer) SDL_SetRenderScale(renderer, 2, 2);
+    }
+    SDL_IOStream *output = job ? SDL_GetProcessOutput(job) : NULL;
+    char line[512];
+    int pos = 0, done = 0, total = 0, status = -1;
+    bool closing = false;
+    port_log("paint: checking workshop cache\n");
+    while (job) {
+        char buf[1024];
+        size_t n;
+        while (output && (n = SDL_ReadIO(output, buf, sizeof buf)) != 0) {
+            for (size_t i = 0; i < n; ++i) {
+                if (buf[i] == '\n') {
+                    line[pos] = 0;
+                    if (sscanf(line, "PROGRESS %d %d", &done, &total) != 2)
+                        port_log("paint: %s\n", line);
+                    pos = 0;
+                } else if (buf[i] != '\r' && pos < (int)sizeof line - 1) line[pos++] = buf[i];
+            }
+        }
+        if (SDL_WaitProcess(job, false, &status)) break;
+        SDL_Event e;
+        while (video && SDL_PollEvent(&e)) {
+            if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+                closing = true;
+                SDL_SaveFile(stop, "1", 1);
+                if (window) SDL_HideWindow(window);
+            }
+        }
+        if (renderer && !closing) {
+            SDL_SetRenderDrawColor(renderer, 11, 22, 33, 255);
+            SDL_RenderClear(renderer);
+            SDL_SetRenderDrawColor(renderer, 44, 220, 232, 255);
+            SDL_RenderDebugText(renderer, 16, 15, "ZOIDS PC   /   PAINT WORKSHOP");
+            SDL_SetRenderDrawColor(renderer, 232, 243, 250, 255);
+            SDL_RenderDebugText(renderer, 16, 37, es ? "Preparando pintura" : "Preparing paint");
+            if (total) SDL_RenderDebugTextFormat(renderer, 196, 37, "%3d / %d", done, total);
+            SDL_FRect bar = {16, 57, 248, 5};
+            SDL_SetRenderDrawColor(renderer, 40, 65, 79, 255);
+            SDL_RenderFillRect(renderer, &bar);
+            bar.w = total ? 248.f * done / total : 24.f;
+            if (!total) bar.x += (float)((SDL_GetTicks() / 6) % 224);
+            SDL_SetRenderDrawColor(renderer, 44, 220, 232, 255);
+            SDL_RenderFillRect(renderer, &bar);
+            SDL_RenderPresent(renderer);
+        }
+        SDL_Delay(33);
+    }
+    if (job) SDL_DestroyProcess(job);
+    if (closing) SDL_RemovePath(stop);
+    if (renderer) SDL_DestroyRenderer(renderer);
+    if (window) SDL_DestroyWindow(window);
+    if (video) SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    port_log("paint: startup finished status=%d\n", status);
+    if (status && !closing && !g_port.headless)
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Zoids PC",
+            es ? "No se pudo preparar la pintura. Reintenta o desactiva la opcion en el launcher."
+               : "Paint preparation failed. Retry or disable preparation in launcher settings.", NULL);
+    return !status && !closing;
 }
 
 int main(int argc, char **argv)
@@ -279,7 +372,7 @@ int main(int argc, char **argv)
     }
     if (!g_port.child && !direct && port_use_launcher())
         return port_launcher(argc, argv);
-    if (PORT_IS_VS3 && !battle_debug && !role) port_paint_prepare(g_port.disc_root);
+    if (PORT_IS_VS3 && !battle_debug && !role && !prepare_workshop()) return 1;
     port_config_load_mods();
     port_log("zoids_bl: disc files at %s, memory cards in %s\n", g_port.disc_root, g_port.save_root);
     if (PORT_IS_BL_CAMPAIGN)

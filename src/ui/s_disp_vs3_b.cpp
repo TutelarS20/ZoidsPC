@@ -258,10 +258,10 @@ void sDisp1pA_vs3(DispCamera *camera)
 #endif
             s1pTimer(joint);
             s1pTarget((CameraState2 *)camera, zoid);
-            if (!official) {
+            if (!official)
                 s1pTargetObj_vs3((CameraState2 *)camera, zoid);
+            if (!official || (official->hp > 0 && net_zoids_arena_active()))
                 s1pWpTgt(camera, zoid);
-            }
             sDispArea(camera, joint);
 #ifdef ZOIDS_PORT64
             if (port_hud) { /* publish: the weapon panel's part is filled too */

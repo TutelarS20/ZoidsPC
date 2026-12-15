@@ -187,7 +187,7 @@ typedef enum ZoidsResultReason {
 } ZoidsResultReason;
 
 typedef enum ZoidsResultChoice {
-    ZOIDS_RESULT_UNDECIDED, ZOIDS_RESULT_CONTINUE, ZOIDS_RESULT_RETRY
+    ZOIDS_RESULT_UNDECIDED, ZOIDS_RESULT_CONTINUE, ZOIDS_RESULT_RETRY, ZOIDS_RESULT_EXIT
 } ZoidsResultChoice;
 
 enum { ZOIDS_RESULT_TICKS_PER_SECOND = 60, ZOIDS_RESULT_MAX_TIME_BP = 9999 };
@@ -255,6 +255,7 @@ int zoids_lobby_get_result(ZoidsNetResult *result, uint8_t *reason);
 int zoids_lobby_result_view(ZoidsBattleResult *result, ZoidsResultChoice choice[2]);
 int zoids_lobby_result_choose(ZoidsResultChoice choice);
 int zoids_lobby_retry_pending(void);
+int zoids_lobby_exit_pending(void);
 int zoids_take_return(ZoidsNetPrepare *prepare, ZoidsNetEndReason *reason);
 int net_zoids_session(void);
 int net_zoids_arena_active(void);

@@ -77,7 +77,6 @@ bool port_setting_paint_selected()
 
 extern "C" {
 int port_paint_preview_owned(const char *, int, const char *, float [8][3], int);
-int port_paint_preparing(void);
 const char *port_tr(const char *);
 void port_paint_preview_colors(const float [8][3]);
 int port_paint_preview_get_visor(float [4]);
@@ -212,14 +211,14 @@ void port_paint_shop_run(bool pad_confirm)
     const GameZoidEntry old_zoid = GameZoid[15];
     const s32 old_loading = dspLoadF;
     int selected = -1;
-    bool refresh_presets = true, saved_paint = false, waiting = false;
+    bool refresh_presets = true, saved_paint = false;
     PortPaintShopCommand cmd = {};
     for (;;) {
         if (online) {
             zoids_campaign_tick();
             if (zoids_lobby_state() != ZOIDS_STATE_LOBBY) break;
         }
-        if (selected != view.selected || (waiting && !port_paint_preparing())) {
+        if (selected != view.selected) {
             if (temp->joint) {
                 ZoidWeaponPurge(temp);
                 ZoidPurge(temp);
@@ -233,10 +232,7 @@ void port_paint_shop_run(bool pad_confirm)
             view.ready = temp->joint && port_paint_preview_owned(
                 Tea_zoiddat[save.owned_zoids[slot]].file, save.zoid_color[slot], 0, view.rgb, port_paint_hangar_owner(&save, slot));
             view.has_visor = view.ready && port_paint_preview_get_visor(view.visor);
-            waiting = !view.ready && port_paint_preparing();
-            strcpy(view.message, view.ready ? "" : waiting ?
-                port_tr("Preparing Paint Workshop. This may take several minutes...") :
-                "Close the game and run PrepararPintura.exe.");
+            strcpy(view.message, view.ready ? "" : "Close the game and run PrepararPintura.exe.");
             ++view.revision;
         }
         if (refresh_presets) {

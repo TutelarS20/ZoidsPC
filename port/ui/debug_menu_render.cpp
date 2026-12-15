@@ -350,19 +350,19 @@ void draw_paint_tab()
 {
     struct Tune { const char *label; float min, max; };
     static const Tune tune[PORT_DBG_PAINT_TUNE_COUNT] = {
-        {"Normal strength",0,3}, {"Specular strength",0,2},
+        {}, {"Specular strength",0,2},
         {"Clearcoat (rain)",0,2}, {"Wet reflection",0,1.5f},
         {"Wet darken",0,0.6f}, {"Wet roughness x",0,1},
-        {"Bare metal roughness",0,1}, {"Scratch depth",0,2},
+        {"Bare metal roughness",0,1}, {},
         {"Metal reflection",0,2}, {"Bare metal brightness",0.5f,1.5f},
         {"Clearcoat exponent",8,256}, {"Wet preview (0 = real rain)",0,1},
         {"Edge sensitivity",0,3}, {"Chip noise",0,1},
         {"Scratches off edges",0,1}, {"Show edge mask",0,1}
     };
     static const char *const groups[] = {"Surface", "Bare metal / wear", "Rain / wet"};
-    static const int group_indices[][6] = {{0,1,7,8,-1,-1}, {6,9,12,13,14,-1},
+    static const int group_indices[][6] = {{1,8,-1,-1,-1,-1}, {6,9,12,13,14,-1},
                                            {2,3,4,5,10,11}};
-    static const int group_counts[] = {4,5,6};
+    static const int group_counts[] = {2,5,6};
     float values[PORT_DBG_PAINT_TUNE_COUNT];
     port_dbg_menu_get_paint_tune(values);
     ImGui::TextDisabled("Zoid paint shader (geom.frag). Live; not saved.");

@@ -116,6 +116,7 @@ static const char default_ini[] =
     "\n"
     "; end THP logo, intro, and attract movies immediately\n"
     "skip_movies = 0\n"
+    "prepare_paint = 1\n"
     "\n"
     "; replacement textures (HD portraits...): PNGs named like Dolphin's dumps (tex1_...)\n"
     "; under this folder, relative to the executable's folder. 0 below = use the game's own textures\n"

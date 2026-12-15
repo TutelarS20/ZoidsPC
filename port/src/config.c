@@ -475,6 +475,8 @@ static void set_key(const char *key, const char *v, void *unused)
             port_log("config: unknown campaign '%s' (use vs3 or bl)\n", v);
     } else if (!SDL_strcasecmp(key, "dolphin_tool"))
         return; /* launcher-only setting */
+    else if (!SDL_strcasecmp(key, "prepare_paint"))
+        g_port.prepare_paint = atoi(v) != 0;
     else if (!SDL_strcasecmp(key, "skip_movies"))
         g_port.skip_movies = atoi(v) != 0;
     else if (!SDL_strcasecmp(key, "hd_textures"))
@@ -550,6 +552,7 @@ void port_config_load(int argc, char **argv)
     g_port.vsync = 1;
     g_port.mute = 0;
     voice_jp = 0;
+    g_port.prepare_paint = 1;
     g_port.skip_movies = 0;
     g_port.hd_textures = 1;
     for (int i = 1; i + 1 < argc; i++)

@@ -13,7 +13,7 @@ struct SetupWizard {
     Pick input = Pick::None;
     std::string base, folder, image[2], patch, dolphin, error, result, last_log;
     bool existing = false;
-    bool selected[3]{}, needs_tool[2]{}, paint = true;
+    bool selected[3]{}, needs_tool[2]{}, paint = false;
     struct Task { int game; const char *runtime, *title; };
     std::vector<Task> tasks;
     size_t current = 0;

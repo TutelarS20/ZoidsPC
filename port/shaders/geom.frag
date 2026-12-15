@@ -50,7 +50,6 @@ layout(set = 2, binding = 10) uniform sampler2D paint_mask0;
 layout(set = 2, binding = 11) uniform sampler2D paint_mask1;
 layout(set = 2, binding = 12) uniform sampler2D paint_fixed;
 layout(set = 2, binding = 13) uniform sampler2D paint_logo;
-layout(set = 2, binding = 14) uniform sampler2D paint_normal;
 layout(std140, set = 3, binding = 3) uniform Paint {
     vec4 color[8]; // rgb, metallic
     vec4 rough[2];
@@ -59,16 +58,13 @@ layout(std140, set = 3, binding = 3) uniform Paint {
     vec4 visor_uv[2]; // fallback per-model lens trapezoid (paint.c table), reference-atlas texels
     vec4 visor_ctrl; // .x = visor_mask_valid (1 = sample paint_base.a, 0 = visor_uv trapezoid)
 } paint;
-#define PAINT_NORMAL_FLIP_Y 1
 #define PAINT_WEAR_ENABLED 0
-#define PAINT_NORMAL_STRENGTH wet.paint_tune[0].x
 #define PAINT_SPEC_STRENGTH wet.paint_tune[0].y
 #define PAINT_CLEARCOAT wet.paint_tune[0].z
 #define PAINT_WET_REFLECT wet.paint_tune[0].w
 #define PAINT_WET_DARKEN wet.paint_tune[1].x
 #define PAINT_WET_ROUGH wet.paint_tune[1].y
 #define PAINT_BARE_ROUGH wet.paint_tune[1].z
-#define PAINT_SCRATCH_DEPTH wet.paint_tune[1].w
 #define PAINT_REFLECT_STRENGTH wet.paint_tune[2].x
 #define PAINT_BARE_METAL (vec3(0.72, 0.73, 0.75) * wet.paint_tune[2].y)
 #define PAINT_CLEARCOAT_EXP wet.paint_tune[2].z
@@ -76,17 +72,6 @@ layout(std140, set = 3, binding = 3) uniform Paint {
 #define PAINT_CHIP_NOISE wet.paint_tune[3].y
 #define PAINT_SCRATCH_SPREAD wet.paint_tune[3].z
 #define PAINT_SHOW_EDGES wet.paint_tune[3].w
-mat3 paint_cotangent_frame(vec3 N, vec3 p, vec2 uv)
-{
-    vec3 dp1 = dFdx(p), dp2 = dFdy(p);
-    vec2 duv1 = dFdx(uv), duv2 = dFdy(uv);
-    vec3 dp2perp = cross(dp2, N), dp1perp = cross(N, dp1);
-    vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
-    vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
-    float m = max(dot(T, T), dot(B, B));
-    float invmax = m > 0.0 ? inversesqrt(m) : 0.0;
-    return mat3(T * invmax, B * invmax, N);
-}
 #endif
 #endif
 
@@ -479,8 +464,6 @@ ivec4 sample_map(uint map, vec2 uv)
         vec4 masks[2] = vec4[2](texture(paint_mask0, uv), texture(paint_mask1, uv));
         bool paint_raw = (paint_flags & 1) != 0;
         bool paint_src = (paint_flags & 2) != 0;
-        // Workshop colors use the mesh normal. Only stock auto-materials add relief.
-        bool use_normal_map = paint_raw && paint_src;
         float detail = base_sample.r * (255.0/128.0);
         vec3 albedo = vec3(0.0);
         float metal = 0.0, roughness = 0.0;
@@ -495,7 +478,7 @@ ivec4 sample_map(uint map, vec2 uv)
         float lum = dot(albedo, vec3(.299,.587,.114));
 #if PAINT_WEAR_ENABLED
         float wear = paint.control.x;
-        // Edge/corner detector: mesh convexity, normal-map curvature, and
+        // Edge/corner detector: mesh convexity and
         // painted detail gradients at atlas-texel scale.
         vec3 cn0 = normalize(v_nrm_view);
         vec3 dnx = dFdx(cn0), dny = dFdy(cn0);
@@ -508,14 +491,7 @@ ivec4 sample_map(uint map, vec2 uv)
                                 texture(paint_base, uv-vec2(texel.x,0)).r) +
                             abs(texture(paint_base, uv+vec2(0,texel.y)).r -
                                 texture(paint_base, uv-vec2(0,texel.y)).r);
-        float edge_nm = 0.0;
-        if (use_normal_map) {
-            vec2 nt = 1.0 / vec2(textureSize(paint_normal, 0));
-            float du = texture(paint_normal, uv + vec2(nt.x, 0)).x - texture(paint_normal, uv - vec2(nt.x, 0)).x;
-            float dv = texture(paint_normal, uv + vec2(0, nt.y)).y - texture(paint_normal, uv - vec2(0, nt.y)).y;
-            edge_nm = clamp(abs(du + dv) * 2.5, 0.0, 1.0);
-        }
-        float edge = clamp(max(max(edge_geo, edge_nm), clamp(edge_detail * 4.0, 0.0, 1.0)) * PAINT_EDGE_SENS, 0.0, 1.0);
+        float edge = clamp(max(edge_geo, clamp(edge_detail * 4.0, 0.0, 1.0)) * PAINT_EDGE_SENS, 0.0, 1.0);
         float edge_w = smoothstep(0.15, 0.85, edge);
         float chip_n = paint_vnoise(uv * 64.0) * 0.65 + paint_vnoise(uv * 160.0) * 0.35;
         float chip_score = edge_w * mix(1.0, chip_n * 1.6, PAINT_CHIP_NOISE);
@@ -540,17 +516,6 @@ ivec4 sample_map(uint map, vec2 uv)
         // A bounded reflection multiplier enters TEV as albedo, never as an
         // unlit post-add. Existing lighting/shadow/fog therefore still attenuate it.
         vec3 pnrm = normalize(v_nrm_view);
-        if (use_normal_map) {
-            vec3 nts = texture(paint_normal, uv).xyz * 2.0 - 1.0;
-#if PAINT_NORMAL_FLIP_Y
-            nts.y = -nts.y;
-#endif
-            nts.xy *= PAINT_NORMAL_STRENGTH;
-            nts.xy += scr.yz * PAINT_SCRATCH_DEPTH;
-            mat3 tbn = paint_cotangent_frame(pnrm, v_pos_view, uv);
-            vec3 perturbed = tbn * nts;
-            if (dot(perturbed, perturbed) > 1e-8) pnrm = normalize(perturbed);
-        }
         float sheen;
         if (paint_raw) {
             vec3 n = pnrm;

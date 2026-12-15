@@ -861,6 +861,16 @@ void s1pWpTgt(DispCamera *camera, ZoidState *zoid)
         return;
     if (zoid->death_started != 0)
         return;
+#ifdef ZOIDS_PORT64
+    // The joining player's local simulation does not drive weapon selection.
+    if (PORT_IS_VS3) {
+        if (const ZbHud *hud = zb_join_hud()) {
+            if (hud->selected >= 0 && hud->selected == hud->engaged)
+                s1pWpTgt__vs3((WeaponCamera *)camera, zoid, hud->selected);
+            return;
+        }
+    }
+#endif
     if (zoid->weapon_mount == -1)
         return;
     if (zoid->selected_weapon_mount == -1)

@@ -104,20 +104,6 @@ static int install(SquadProfile *dst, unsigned seat, SquadProfile *p)
     return 1;
 }
 
-void squad_profile_refresh_paint(SquadProfile *p, unsigned seat)
-{
-    if (!p->generation) return;
-    if (seat == (unsigned)zoids_lobby_player()) {
-        PaintStyle before = p->style;
-        paint(p);
-        if (memcmp(&before, &p->style, sizeof before)) {
-            ++p->generation;
-            squad_sync_build(seat);
-        }
-    }
-    port_paint_seat(seat, port_paint_model_for_type(p->model), &p->style);
-}
-
 int squad_profile_edit(SquadProfile *p, unsigned seat, SquadEdit edit, unsigned item)
 {
     SquadProfile next = *p;

@@ -30,6 +30,7 @@ typedef struct PortConfig {
     int vsync;           /* 0: as fast as the display takes them, up to max_fps */
     int max_fps;         /* without vsync; 0: the display's refresh rate */
     int mute;            /* --mute: silence the final audio mix */
+    int prepare_paint;
     int skip_movies;     /* --skip-movies: end THP movies immediately */
     int hd_textures;     /* use replacement textures from texture_pack */
     int rain_mode;       /* 0 vanilla, 1 replaced, 2 off */

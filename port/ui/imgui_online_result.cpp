@@ -21,6 +21,15 @@ void draw_online_result(ImDrawList *dl, const imk::LayoutTransform &lt, const Po
         draw_result(dl, tw::root("result", lt), banner, banner.tick);
     }
     if (view.battle.outcome == ZOIDS_RESULT_VICTORY && !view.show_rank) return;
+    if (view.exit_fade > 0.f) {
+        const float t = std::min(1.f, view.exit_fade);
+        dl->AddRectFilled(dl->GetClipRectMin(), dl->GetClipRectMax(),
+                          IM_COL32(0, 0, 0, int(255 * t*t*(3.f-2.f*t))));
+        if (t >= 1.f)
+            imk::draw_label(dl,lt,"WAITING FOR TEAM",720,imk::AlignH::Center,990,28,3,
+                            IM_COL32(116,255,255,255),IM_COL32_BLACK,1);
+        return;
+    }
     const int first = dl->VtxBuffer.Size;
     draw_zoids_choices(dl, lt, view);
     const float fade = std::clamp((float(view.panel_frame) - 8.f) / 12.f, 0.f, 1.f);

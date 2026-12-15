@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #define PAINT_MAX_PACKS 96 /* the installed catalog exceeds 32, packs still load on demand */
-#define PAINT_LAYERS 6
+#define PAINT_LAYERS 5
 #define PAINT_PACK_AUTO (-3)
 /* std140, copied into each recorded draw: no presentation-thread state lookup. */
 typedef struct PortPaintParams {
@@ -76,8 +76,6 @@ int port_paint_set(const char *spec, int logo);
 /* Thread-safe latest-wins request (e.g. debug server / future paint shop).
    The renderer applies it at end-frame; success here means queued, not loaded. */
 int port_paint_request(const char *spec, int logo);
-void port_paint_prepare(const char *disc_root);
-int port_paint_preparing(void);
 void port_paint_update(void);
 unsigned port_paint_generation(void);
 /* Match the original CMPR bytes, not a transient GX image pointer. */

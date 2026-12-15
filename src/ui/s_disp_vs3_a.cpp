@@ -7,6 +7,7 @@ extern "C" {
 #include "types.h"
 #include "s_disp_vs3_internal.h"
 #include "../../port/src/net_internal.h"
+#include "../../port/src/net_zoids.h"
 #include "../../port/game/net_zoids_visual.h"
 
 extern void SetAnimArc2(ModelArchive *archive, s32 model, s32 selected);
@@ -783,33 +784,18 @@ void s1pWp1TgtParabola_vs3(WeaponCamera *camera, ParabolaWeapon *weapon, f32 dis
 #endif
 
 #ifdef ZOIDS_PORT64
-/*
- * 10f has not supplied a validated presentation-lock accessor yet. Keep the
- * LAN reticle fail-closed until that official view exists; legacy rendering
- * below remains untouched for every non-mission mode.
- */
-static int mission_reticle_lock_view(ZoidState *owner, s32 mount, f32 *distance)
-{
-    (void)owner;
-    (void)mount;
-    (void)distance;
-    return 0;
-}
-
 void s1pWpTgt__vs3(WeaponCamera *disp, ZoidState *zoid, s32 mount)
 {
-    if (net_mission() == 21 && net_role() != NET_OFF &&
-        GameMode.game_type == 4) {
-        f32 official_distance;
-        if (!zoid || mount < 0 || mount >= 20 ||
-            !zoid->weapon_mounts[mount].active ||
-            !mission_reticle_lock_view(zoid, mount, &official_distance) ||
-            official_distance != official_distance ||
-            official_distance > 3.402823466e+38f ||
-            official_distance < -3.402823466e+38f)
-            return;
-        /* The validated view is not available until 10f; never inspect
-           mount-entry, weapon-pool, target, or HomeMarker arrays locally. */
+    if (net_zoids_arena_active() ||
+        (net_mission() == 21 && net_role() != NET_OFF && GameMode.game_type == 4)) {
+        // A neutral centre marker needs no target or replicated lock state.
+        if (!zoid || !dsp1p || !dsp1p->models[14] ||
+            !zb_manual_reticle(zoid - Zoid, mount)) return;
+        HSD_JObj *marker = GetChild(dsp1p->models[14], 0, 3, -1, -1, -1);
+        if (!marker) return;
+        HSD_JObjSetTranslateX(marker, 0.f);
+        HSD_JObjSetTranslateY(marker, 0.f);
+        jobjDisp(marker);
         return;
     }
     WeaponMount *wm = &zoid->weapon_mounts[mount];

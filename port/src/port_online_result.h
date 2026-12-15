@@ -8,12 +8,12 @@
 extern "C" {
 #endif
 
-enum { ZOIDS_RESULT_BANNER_FRAMES = 90 };
+enum { ZOIDS_RESULT_BANNER_FRAMES = 90, ZOIDS_VICTORY_DELAY_SECONDS = 2, ZOIDS_DEFEAT_DELAY_FRAMES = 181 };
 typedef struct PortOnlineResult {
     int visible, choosing, cleared_stage;
     unsigned panel_frame;
-    float camera_fade;
-    unsigned tally_frame, show_rank, shown[6];
+    float camera_fade, exit_fade;
+    unsigned tally_frame, can_skip, show_rank, shown[6];
     ZoidsBattleResult battle;
     ZoidsResultChoice local, peer;
     int squad;
@@ -29,7 +29,7 @@ void port_zoids_check_host_end(void);
 int port_zoids_online_end(void);
 void port_zoids_filter_dead_pad(int identity, PortPad *pad);
 void zoids_battle_debug_kill_enemies(void);
-void zoids_tally_step(PortOnlineResult *view, unsigned frame);
+void zoids_tally_step(PortOnlineResult *view, unsigned frame, int skip);
 void port_zoids_result_step(void);
 void port_zoids_result_clear(void);
 

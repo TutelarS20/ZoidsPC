@@ -436,13 +436,15 @@ int zoids_lobby_result_view(ZoidsBattleResult *result, ZoidsResultChoice choice[
 int zoids_lobby_result_choose(ZoidsResultChoice choice)
 {
     if (lobby.state != ZOIDS_STATE_RESULT || lobby.choice[lobby.player] ||
-        (choice != ZOIDS_RESULT_CONTINUE && choice != ZOIDS_RESULT_RETRY)) return 0;
+        (choice != ZOIDS_RESULT_CONTINUE && choice != ZOIDS_RESULT_RETRY &&
+         !(choice == ZOIDS_RESULT_EXIT && lobby.result.campaign_rank))) return 0;
     lobby.choice[lobby.player] = choice;
     lobby.retry = 0;
-    report(choice == ZOIDS_RESULT_RETRY ? "RetryReady" : "Continue");
+    report(choice == ZOIDS_RESULT_EXIT ? "Exit" : choice == ZOIDS_RESULT_RETRY ? "RetryReady" : "Continue");
     return 1;
 }
 
+int zoids_lobby_exit_pending(void) { return lobby.closed_choice == ZOIDS_RESULT_EXIT; }
 int zoids_lobby_retry_pending(void) { return lobby.retry_pending; }
 
 int zoids_take_return(ZoidsNetPrepare *prepare, ZoidsNetEndReason *reason)
@@ -536,23 +538,25 @@ static int accept_result(unsigned sender, int kind, const uint8_t *wire)
     const uint8_t *data = wire + ZOIDS_WIRE_ATTEMPT;
     const ZoidsResultChoice vote = (ZoidsResultChoice)wire[ZOIDS_WIRE_RESULT - 1];
     ZoidsResultChoice *peer = &lobby.choice[sender];
-    if (vote > ZOIDS_RESULT_RETRY || (*peer && vote && vote != *peer)) return 0;
+    if (vote > ZOIDS_RESULT_EXIT || (*peer && vote && vote != *peer)) return 0;
     if (kind == ZOIDS_MSG_RESULT && net_zoids_arena_active()) {
         ZoidsBattleResult result;
         if (!zoids_result_decode(&result, data)) return 0;
+        if (vote == ZOIDS_RESULT_EXIT && !result.campaign_rank) return 0;
         lobby.result = result;
         lobby.state = ZOIDS_STATE_RESULT;
         report("Result");
         report("AckResult");
     } else {
         uint8_t expected[ZOIDS_WIRE_RESULT_DATA];
-        if (lobby.state != ZOIDS_STATE_RESULT) return 0;
+        if (lobby.state != ZOIDS_STATE_RESULT ||
+            (vote == ZOIDS_RESULT_EXIT && !lobby.result.campaign_rank)) return 0;
         zoids_result_encode(expected, &lobby.result);
         if (memcmp(expected, data, sizeof expected)) return 0;
     }
     if (vote && !*peer) {
         *peer = vote; /* A reordered undecided packet cannot undo Ready. */
-        report(vote == ZOIDS_RESULT_RETRY ? "PeerRetryReady" : "PeerContinue");
+        report(vote == ZOIDS_RESULT_EXIT ? "PeerExit" : vote == ZOIDS_RESULT_RETRY ? "PeerRetryReady" : "PeerContinue");
     }
     if (kind == ZOIDS_MSG_RESULT) send_result(ZOIDS_MSG_ACK_RESULT);
     else if (zoids_party_ack(&lobby.party, &lobby.result_ack, sender)) {
@@ -570,6 +574,7 @@ static int accept_return(unsigned sender, int kind, const uint8_t *wire)
             if (choice != retry_action() || !(lobby.pause.votes & (1u << lobby.player))) return 0;
         } else if (lobby.state != ZOIDS_STATE_RESULT ||
                    (choice != ZOIDS_RESULT_CONTINUE &&
+                    !(choice == ZOIDS_RESULT_EXIT && lobby.result.campaign_rank) &&
                     (choice != ZOIDS_RESULT_RETRY || lobby.choice[lobby.player] != ZOIDS_RESULT_RETRY)))
             return 0;
         lobby.return_choice = choice;
@@ -933,10 +938,12 @@ static void tick_result(Uint64 now)
     }
     unsigned retries = 0;
     for (unsigned i = 0; i < lobby.party.players; ++i) {
-        if (lobby.choice[i] == ZOIDS_RESULT_CONTINUE) {
-            lobby.return_choice = ZOIDS_RESULT_CONTINUE;
+        if (lobby.choice[i] == ZOIDS_RESULT_EXIT && lobby.result.campaign_rank) {
+            lobby.return_choice = ZOIDS_RESULT_EXIT;
             break;
         }
+        if (lobby.choice[i] == ZOIDS_RESULT_CONTINUE)
+            lobby.return_choice = ZOIDS_RESULT_CONTINUE;
         if (lobby.choice[i] == ZOIDS_RESULT_RETRY) ++retries;
     }
     if (retries == lobby.party.players)

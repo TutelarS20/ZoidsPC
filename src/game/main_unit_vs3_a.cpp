@@ -1203,12 +1203,15 @@ void game1_vs3(void)
                 }
             }
             gameEndTm++;
-            if ((u32)gameEndTm > 0xb4) {
+            const bool battle_win = GameMode.game_type == 1 && gameEndF == 1 &&
+                                    calcEndBattle_vs3() == ZOIDS_NATIVE_VICTORY;
+            const unsigned delay = battle_win ? ZOIDS_VICTORY_DELAY_SECONDS * ZOIDS_RESULT_TICKS_PER_SECOND : ZOIDS_DEFEAT_DELAY_FRAMES;
+            if ((u32)gameEndTm >= delay) {
                 if (gameEndF == 1) {
                     gameEndF = 2;
                     TeaBgm(-1);
                 }
-            } else if (Zoid[0].field_1D6C != 0) {
+            } else if (!battle_win && Zoid[0].field_1D6C != 0) {
                 gameEndTm = 0x12c;
             }
         } else {
@@ -1512,13 +1515,14 @@ s32 putBP_vs3(void)
         GameMode.f40 = 0;
         bpTm.b = 0;
     } else {
+        const bool skip_count = fin || (GameMode.game_type == 1 && sPad1 && sPad1[0x5d]);
         i = 0;
         cnt = 0;
         for (; i < 5; i++) {
             for (j = 0; j < 5; j++) {
                 if ((bp + 6)[i] < bp[i]) {
                     (bp + 6)[i]++;
-                    if (GameMode.game_type == 4) {
+                    if (skip_count) {
                         (bp + 6)[i] = bp[i];
                     }
                     cnt++;

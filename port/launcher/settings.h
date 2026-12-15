@@ -8,7 +8,7 @@
 #include <vector>
 
 enum Setting {
-    Renderer, HdTextures, TexturePack, GpuTl, Mute, DataDir, SaveDir, SkipMovies, Fullscreen, UiLanguage, SettingCount
+    Renderer, HdTextures, TexturePack, GpuTl, Mute, DataDir, SaveDir, SkipMovies, Fullscreen, UiLanguage, PreparePaint, SettingCount
 };
 
 struct Settings {

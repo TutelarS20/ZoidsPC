@@ -72,6 +72,7 @@ void draw_zoids_tally(ImDrawList *dl, const imk::LayoutTransform &lt, const Port
     std::snprintf(value, sizeof value, "%06u", view.shown[5]);
     draw_label(dl,lt,value,654,AlignH::Center,742,56,3,COL_WHITE,shadow,fade,3,true,320);
     lettering(dl,lt,"BP GET",948,1296,742,53,cyan,fade);
+    if (view.can_skip) command(dl,lt,126,0,"SHOW TOTAL");
     if (view.show_rank) {
         lettering(dl,lt,"BATTLE RANK",344,974,868,53,cyan,1);
         constexpr const char *grades[] = {"", "D", "C", "B", "A", "S"};
@@ -84,9 +85,18 @@ void draw_zoids_choices(ImDrawList *dl, const imk::LayoutTransform &lt, const Po
 {
     using namespace imk;
     rect(dl,lt,-lt.edge_shift,959,1440+2*lt.edge_shift,62,IM_COL32(0,0,0,180));
+    if (view.cleared_stage && view.battle.campaign_rank) {
+        constexpr const char *grades[] = {"", "D", "C", "B", "A", "S"};
+        lettering(dl,lt,"CAMPAIGN CLEAR",382,977,102,53,gold,1);
+        if (view.battle.campaign_rank <= 5)
+            lettering(dl,lt,grades[view.battle.campaign_rank],1010,1090,92,76,COL_WHITE,1);
+        command(dl,lt,320,0,"CONTINUE");
+        command(dl,lt,905,1,"EXIT");
+        return;
+    }
     if (view.cleared_stage) {
         if (view.local) draw_label(dl,lt,"WAITING FOR TEAM",720,AlignH::Center,990,28,3,ready,shadow,1);
-        else command(dl,lt,126,0,view.battle.campaign_rank ? "CAMPAIGN CLEAR" : "NEXT STAGE");
+        else command(dl,lt,126,0,"NEXT STAGE");
         return;
     }
     if (!view.choosing || view.local == ZOIDS_RESULT_CONTINUE || view.peer == ZOIDS_RESULT_CONTINUE) {

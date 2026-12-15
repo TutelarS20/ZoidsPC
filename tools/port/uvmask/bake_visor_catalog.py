@@ -19,7 +19,7 @@ def atlas_hashes(pack):
             if row.startswith("hash ")}
 
 
-def make_mask(model, specs, source, pack):
+def make_mask(model, specs, source, pack, load_atlases=None):
     parts, _ = extract_model_parts(source)
     hashes = atlas_hashes(pack)
     matching = {part["name"]: part for part in parts if part["texture"] and
@@ -39,8 +39,9 @@ def make_mask(model, specs, source, pack):
             hit = clipped
         if "colour" in spec:
             if atlases is None:
-                atlases = [np.array(Image.open(path).convert("RGB"), dtype=np.int16)
-                           for path in sorted(pack.glob("original_?.png"))]
+                images = (load_atlases() if load_atlases else
+                          (Image.open(path) for path in sorted(pack.glob("original_?.png"))))
+                atlases = [np.array(image.convert("RGB"), dtype=np.int16) for image in images]
             colour, strength = spec["colour"]
             dominant = np.zeros_like(hit)
             for atlas in atlases:

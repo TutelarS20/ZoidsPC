@@ -770,51 +770,8 @@ static void rules_env_load(void)
     }
 }
 
-static SDL_Process *baker;
-static SDL_AtomicInt preparing;
-
-
-int port_paint_preparing(void) { return SDL_GetAtomicInt(&preparing); }
-
-void port_paint_prepare(const char *disc_root)
-{
-    if (!disc_root || baker || SDL_getenv("ZOIDS_PAINT_DIR")) return;
-    const char *base = SDL_GetBasePath();
-    char tool[2048], ready_file[2048];
-    SDL_PathInfo info;
-    if (!base || SDL_snprintf(tool, sizeof tool, "%sPrepararPintura.exe", base) >= sizeof tool ||
-        !SDL_GetPathInfo(tool, &info) || info.type != SDL_PATHTYPE_FILE) return;
-    SDL_snprintf(ready_file, sizeof ready_file, "%spaint/.ready-v1", base);
-    if (SDL_GetPathInfo(ready_file, &info)) return;
-    const char *args[] = {tool, "--quiet", "--data", disc_root, NULL};
-    SDL_PropertiesID props = SDL_CreateProperties();
-    if (SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args) &&
-        SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_NULL) &&
-        SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL))
-        baker = SDL_CreateProcessWithProperties(props);
-    SDL_DestroyProperties(props);
-    SDL_SetAtomicInt(&preparing, baker != NULL);
-    if (baker) port_log("paint: preparing missing Workshop models in background\n");
-    else port_log("paint: cannot start preparation: %s\n", SDL_GetError());
-}
-
-static void poll_paint_prepare(void)
-{
-    int status;
-    if (!baker || !SDL_WaitProcess(baker, false, &status)) return;
-    SDL_DestroyProcess(baker);
-    baker = NULL;
-    port_log("paint: preparation finished, status=%d\n", status);
-    // Completed packs are published atomically, even on a partial run.
-    npindex = pindex_built = 0;
-    rules_file_done = 0;
-    ++generation;
-    SDL_SetAtomicInt(&preparing, 0);
-}
-
 void port_paint_update(void)
 {
-    poll_paint_prepare();
     char spec[sizeof requested_spec];
     int pending, logo;
     SDL_LockSpinlock(&request_lock);
@@ -964,21 +921,10 @@ static int pack_load(const char *model)
     memset(&packs[p], 0, sizeof packs[p]);
     strcpy(packs[p].model, model);
     if (!pack_meta((int)p, dir)) return -1;
-    const char *names[] = {"base", "mask0", "mask1", "fixed", "logo", "normal"};
+    const char *names[] = {"base", "mask0", "mask1", "fixed", "logo"};
     for (int l = 0; l < PAINT_LAYERS; l++) {
         SDL_Surface *s = image(dir, names[l]);
         if (!s) {
-            if (l == 5) {
-                packs[p].layer[l] = malloc(512*512*4);
-                if (!packs[p].layer[l]) port_fatal("paint: out of memory");
-                for (unsigned i = 0; i < 512*512; i++) {
-                    packs[p].layer[l][i*4+0] = 128;
-                    packs[p].layer[l][i*4+1] = 128;
-                    packs[p].layer[l][i*4+2] = 255;
-                    packs[p].layer[l][i*4+3] = 255;
-                }
-                continue;
-            }
             for (int j = 0; j < l; j++) free(packs[p].layer[j]), packs[p].layer[j] = NULL;
             memset(&packs[p], 0, sizeof packs[p]);
             return -1;
@@ -1138,7 +1084,7 @@ static int load_paint(const char *spec, int logo_on)
     }
     if (!found || !nhashes)
         goto bad;
-    const char *names[] = {"base", "mask0", "mask1", "fixed", "logo", "normal"};
+    const char *names[] = {"base", "mask0", "mask1", "fixed", "logo"};
     SDL_Surface *s[PAINT_LAYERS] = {0};
     int ok = 1;
     int cached = 0;
@@ -1149,7 +1095,7 @@ static int load_paint(const char *spec, int logo_on)
         if (gpu_paint && npacks == PAINT_MAX_PACKS) goto bad;
         for (int i = 0; i < PAINT_LAYERS; i++) {
             s[i] = image(dir, names[i]);
-            if (!s[i] && i != 5)
+            if (!s[i])
                 ok = 0;
         }
     }
@@ -1211,17 +1157,8 @@ static int load_paint(const char *spec, int logo_on)
             for (int l = 0; l < PAINT_LAYERS; l++) {
                 packs[p].layer[l] = malloc(512*512*4);
                 if (!packs[p].layer[l]) port_fatal("paint: out of memory");
-                if (l == 5 && !s[l]) {
-                    for (unsigned i = 0; i < 512*512; i++) {
-                        packs[p].layer[l][i*4+0] = 128;
-                        packs[p].layer[l][i*4+1] = 128;
-                        packs[p].layer[l][i*4+2] = 255;
-                        packs[p].layer[l][i*4+3] = 255;
-                    }
-                } else {
-                    for (unsigned y = 0; y < 512; y++)
-                        memcpy(packs[p].layer[l]+y*512*4, pixel(s[l], 0, y), 512*4);
-                }
+                for (unsigned y = 0; y < 512; y++)
+                    memcpy(packs[p].layer[l]+y*512*4, pixel(s[l], 0, y), 512*4);
             }
             pack_meta((int)p, dir);
             pack_load_visor_mask(p, dir);
@@ -1408,9 +1345,6 @@ const uint8_t *port_paint_texture(const void *cmpr, unsigned fmt, unsigned w, un
 
 void port_paint_shutdown(void)
 {
-    if (baker) SDL_DestroyProcess(baker);
-    baker = NULL;
-    SDL_SetAtomicInt(&preparing, 0);
     SDL_LockSpinlock(&request_lock);
     requested = 0;
     SDL_UnlockSpinlock(&request_lock);

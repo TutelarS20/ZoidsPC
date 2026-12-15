@@ -134,55 +134,7 @@ def nearest(features, centers):
             for f in features]
 
 
-def make_normal(base_img, strength=2.0, blur=1):
-    """Derive an OpenGL-convention tangent-space normal map from base detail."""
-    width, height = base_img.size
-    red = base_img.convert("RGB").getchannel("R")
-    if np is not None:
-        h = np.asarray(red, dtype=np.float32) / 255.0
-        for _ in range(max(0, blur)):
-            h = sum(np.roll(np.roll(h, dy, axis=0), dx, axis=1)
-                    for dy in (-1, 0, 1) for dx in (-1, 0, 1)) / 9.0
-        dx = (np.roll(h, 1, axis=0) + 2*h + np.roll(h, -1, axis=0))
-        dx = (np.roll(dx, -1, axis=1) - np.roll(dx, 1, axis=1))
-        dy = (np.roll(np.roll(h, -1, axis=0), -1, axis=1)
-              + 2*np.roll(h, -1, axis=0)
-              + np.roll(np.roll(h, -1, axis=0), 1, axis=1)
-              - np.roll(np.roll(h, 1, axis=0), -1, axis=1)
-              - 2*np.roll(h, 1, axis=0)
-              - np.roll(np.roll(h, 1, axis=0), 1, axis=1))
-        nx, ny = -dx*strength, dy*strength
-        length = np.sqrt(nx*nx + ny*ny + 1.0)
-        rgb = np.stack((nx/length*0.5+0.5, ny/length*0.5+0.5,
-                        1.0/length*0.5+0.5), axis=2)
-        return Image.frombytes("RGB", (width, height),
-                               np.clip(np.rint(rgb*255), 0, 255).astype(np.uint8).tobytes())
-
-    pixels = [v / 255.0 for v in red.getdata()]
-    h = [pixels[y*width:(y+1)*width] for y in range(height)]
-    for _ in range(max(0, blur)):
-        h = [[sum(h[(y+dy) % height][(x+dx) % width]
-                  for dy in (-1, 0, 1) for dx in (-1, 0, 1)) / 9.0
-              for x in range(width)] for y in range(height)]
-    output = bytearray(width*height*3)
-    for y in range(height):
-        for x in range(width):
-            left, right = (x-1) % width, (x+1) % width
-            up, down = (y-1) % height, (y+1) % height
-            dx = (h[up][right] + 2*h[y][right] + h[down][right]
-                  - h[up][left] - 2*h[y][left] - h[down][left])
-            dy = (h[down][left] + 2*h[down][x] + h[down][right]
-                  - h[up][left] - 2*h[up][x] - h[up][right])
-            nx, ny = -dx*strength, dy*strength
-            length = math.sqrt(nx*nx + ny*ny + 1.0)
-            offset = (y*width+x)*3
-            output[offset:offset+3] = bytes(
-                round((v/length*0.5+0.5)*255) for v in (nx, ny, 1.0))
-    return Image.frombytes("RGB", (width, height), bytes(output))
-
-
-def bake(model, found, out, reference, roots, normal_strength=2.0,
-         write_normal=True):
+def bake(model, found, out, reference, roots, *, diagnostics=True):
     letters = list(found)
     if reference not in found:
         reference = letters[0]
@@ -367,12 +319,6 @@ def bake(model, found, out, reference, roots, normal_strength=2.0,
     out.mkdir(parents=True, exist_ok=True)
     base_image = Image.frombytes("L", (512, 512), bytes(base_bytes))
     base_image.save(out/"base.png")
-    if write_normal:
-        if (out/"normal.png").is_file() and (out/"normal.authored").is_file():
-            print("normal: kept authored", flush=True)
-        else:
-            make_normal(base_image, strength=normal_strength).save(out/"normal.png")
-            print("normal: generated", flush=True)
     for group in range(2):
         buf = bytearray(n*4)
         for i in range(n):
@@ -387,7 +333,8 @@ def bake(model, found, out, reference, roots, normal_strength=2.0,
     presets["gunmetal"] = [[65,78,88], [95,105,112], [42,48,55], [120,125,130],
                            [55,60,65], [85,92,100], [60,65,70], [100,105,110]]
     metrics = {}
-    for vv, letter in enumerate(letters):
+    # Runtime preparation needs the masks and index only.
+    for vv, letter in enumerate(letters if diagnostics else ()):
         rebuilt = bytearray(n*4)
         err = 0
         for i in range(n):
@@ -422,6 +369,8 @@ def bake(model, found, out, reference, roots, normal_strength=2.0,
                 hash_count += 1
         for name, colors in presets.items():
             f.write("preset "+name+" "+" ".join(str(x) for col in colors for x in col)+"\n")
+    if not diagnostics:
+        return images
     print(json.dumps(dict(output=str(out), reference=reference, psnr_db=metrics, logos=components), indent=2))
 
 
@@ -433,8 +382,6 @@ def main():
     parser.add_argument("--output", type=Path, help="derived cache directory, never a source/data directory")
     parser.add_argument("--reference", default="B", help="variant supplying fixed/logo texels (default B)")
     parser.add_argument("--no-numpy", action="store_true", help="exercise the portable, slower fitting path")
-    parser.add_argument("--normal-strength", type=float, default=2.0)
-    parser.add_argument("--no-normal", action="store_true", help="skip writing normal.png")
     args = parser.parse_args()
     if args.no_numpy:
         global np
@@ -451,8 +398,7 @@ def main():
     protected += [(repo.parent/p).resolve() for p in ("data-vs3", "data-vs1", "data-pc", "save-vs3", "save", "disc")]
     if (out.is_relative_to(repo) and not allowed_build) or any(out.is_relative_to(p) for p in protected):
         parser.error("output must be outside sources and game data (build caches are allowed)")
-    bake(args.model.lower(), found, out, args.reference.upper(), args.data,
-         args.normal_strength, not args.no_normal)
+    bake(args.model.lower(), found, out, args.reference.upper(), args.data)
 
 
 if __name__ == "__main__":

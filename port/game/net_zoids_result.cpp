@@ -8,6 +8,7 @@ extern "C" {
 #include "../src/net_zoids_preview.h"
 #include "../src/net_zoids_endrule.h"
 #include "../src/port_online_result.h"
+#include "../src/port_main_menu.h"
 #include "../src/port_debug.h"
 #include "../include/port_host.h"
 #include "net_battle_internal.h"
@@ -23,10 +24,12 @@ constexpr int kRetryPressed = 0x60;
 constexpr int kInputGraceFrames = 20;
 constexpr int kDebugRetryWaitFrames = 60;
 constexpr int kCameraCut = 24;
-constexpr long long kPanelDelay = 40500000LL; // one second in port_ticks
+constexpr long long kTicksPerSecond = 40500000LL;
 long long result_start;
 bool result_orbit, tally_complete;
 int result_frames, panel_frames;
+int rank_frame, fade_frames;
+ZoidsResultChoice final_choice;
 unsigned campaign_rank;
 int next_preview = -1;
 
@@ -225,7 +228,10 @@ void port_zoids_result_step(void)
         }
     }
     const long long elapsed = port_ticks() - result_start;
-    if (elapsed < kPanelDelay || (use_orbit && orbit < kCameraCut)) {
+    const int delay = won ? ZOIDS_VICTORY_DELAY_SECONDS * ZOIDS_RESULT_TICKS_PER_SECOND
+                          : ZOIDS_DEFEAT_DELAY_FRAMES;
+    if (elapsed < delay * kTicksPerSecond / ZOIDS_RESULT_TICKS_PER_SECOND ||
+        (won && orbit < kCameraCut)) {
         port_online_result_publish(&view);
         return;
     }
@@ -234,13 +240,31 @@ void port_zoids_result_step(void)
         OSReport("ZOIDS BATTLE: result delay_ms=%d orbit=%d\n", (int)(elapsed / 40500), result_orbit);
     if (view.panel_frame == 1)
         zoids_result_log(&view.battle, zoids_lobby_attempt_number(), player);
-    zoids_tally_step(&view, view.panel_frame);
+    view.show_rank = tally_complete;
+    zoids_tally_step(&view, view.panel_frame, sPad1[kContinuePressed]);
     if (view.show_rank && !tally_complete) {
         tally_complete = true;
+        rank_frame = panel_frames;
         OSReport("ZOIDS BATTLE: tally complete attempt=%u frame=%u bp=%u\n",
                  zoids_lobby_attempt_number(), view.panel_frame, view.shown[ZOIDS_BP_ROWS]);
     }
-    if ((!won || view.show_rank) && !choice[0]) select_action(player, view.panel_frame);
+    // Never turn the press that skips counting into a vote.
+    if (!choice[0] && (!won || (tally_complete && panel_frames > rank_frame + kInputGraceFrames))) {
+        if (campaign_rank) {
+            if (!final_choice) {
+                if (sPad1[0x5e]) final_choice = ZOIDS_RESULT_EXIT;
+                else if (sPad1[kContinuePressed] || zoids_battle_debug_active())
+                    final_choice = ZOIDS_RESULT_CONTINUE;
+            }
+            // Keep the lobby pumping during the fade. The host waits for all
+            // choices, so no player loses their last screen mid-transition.
+            if (final_choice && ++fade_frames >= kCameraCut)
+                zoids_lobby_result_choose(final_choice);
+        } else if (!won || sPad1[kContinuePressed] || zoids_battle_debug_active()) {
+            select_action(player, view.panel_frame);
+        }
+    }
+    view.exit_fade = float(fade_frames) / kCameraCut;
     zoids_lobby_result_view(&view.battle, choice);
     view.choosing = zoids_lobby_state() == ZOIDS_STATE_RESULT;
     view.cleared_stage = squad_campaign_active() && view.battle.outcome == ZOIDS_RESULT_VICTORY;
@@ -252,6 +276,17 @@ void port_zoids_result_step(void)
 
 void port_zoids_result_clear(void)
 {
+    rank_frame = fade_frames = 0;
+    tally_complete = false;
+    final_choice = ZOIDS_RESULT_UNDECIDED;
+    if (campaign_rank && zoids_lobby_exit_pending()) {
+        OSReport("ZOIDS BATTLE: campaign exit to title\n");
+        zoids_lobby_stop();
+        // The title restores a connected lobby from its last UI snapshot.
+        const PortOnlineLobbySnapshot closed = {};
+        port_main_menu_publish_online(&closed);
+        campaign_rank = 0;
+    }
     if (campaign_rank && squad_campaign_active()) {
         while (zoids_lobby_state() == ZOIDS_STATE_LOBBY && !squad_next_run()) {
             zoids_lobby_tick();
@@ -265,6 +300,6 @@ void port_zoids_result_clear(void)
     const PortOnlineResult view = {};
     port_online_result_publish(&view);
     result_frames = panel_frames = 0;
-    result_orbit = tally_complete = false;
+    result_orbit = false;
 }
 }

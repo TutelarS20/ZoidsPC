@@ -21,11 +21,12 @@
 static struct {
     int active, host, slot, exists, save_failed, blocked, next, entered;
     unsigned result_attempt, ready, record;
-    int preparing_paint;
     SquadProfile profiles[ZOIDS_PARTY_CAPACITY];
     uint64_t faces[ZOIDS_PARTY_CAPACITY];
     SquadProgress progress;
     SquadShop shop;
+    unsigned sent_profile[ZOIDS_PARTY_CAPACITY];
+    uint64_t profile_retry[ZOIDS_PARTY_CAPACITY];
     uint64_t send_at, last_ping[ZOIDS_PARTY_CAPACITY];
     int ping[ZOIDS_PARTY_CAPACITY];
 } team;
@@ -58,8 +59,6 @@ int squad_campaign_active(void) { return team.active; }
 unsigned long long squad_face(unsigned seat, ZoidsNetLoadout *model)
 {
     if (seat >= zoids_lobby_player_count() || !team.faces[seat]) return 0;
-    // A temporary unpainted portrait must never be cached under the finished style.
-    if (team.profiles[seat].style.enabled && (team.preparing_paint || port_paint_preparing())) return 0;
     *model = team.profiles[seat].build.loadout;
     return team.faces[seat];
 }
@@ -246,13 +245,6 @@ void squad_tick(void)
     if (!garage && !net_zoids_arena_active()) return;
     const unsigned local = zoids_lobby_player();
     if (garage) {
-        const int preparing = port_paint_preparing();
-        if (team.preparing_paint && !preparing) {
-            for (unsigned i = 0; i < zoids_lobby_player_count(); ++i)
-                squad_profile_refresh_paint(&team.profiles[i], i);
-            team.send_at = 0;
-        }
-        team.preparing_paint = preparing;
         if (team.next) select_arena();
         SquadProfile *p = &team.profiles[local];
         if (!p->generation && team.shop.revision) squad_profile_edit(p, local, SQUAD_INITIALIZE, 0);
@@ -266,9 +258,16 @@ void squad_tick(void)
     send_status(now);
     if (!garage) return;
     shop_send(&team.shop, account(), team.host);
-    for (unsigned i = 0; i < zoids_lobby_player_count(); ++i)
-        if ((team.host || i == local) && team.profiles[i].generation)
-            squad_profile_send(&team.profiles[i], i);
+    // Changes go out on the next lobby tick. Periodic refresh covers UDP loss
+    // and late peers without repeating the full palette on every heartbeat.
+    for (unsigned i = 0; i < zoids_lobby_player_count(); ++i) {
+        unsigned generation = team.profiles[i].generation;
+        if ((!team.host && i != local) || !generation) continue;
+        if (team.sent_profile[i] == generation && now < team.profile_retry[i]) continue;
+        squad_profile_send(&team.profiles[i], i);
+        team.sent_profile[i] = generation;
+        team.profile_retry[i] = now + 1000;
+    }
 }
 
 void squad_members(PortSquadMember *members)
