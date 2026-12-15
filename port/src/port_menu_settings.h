@@ -20,6 +20,7 @@ typedef struct PortMenuSetting {
     char value[64];
 } PortMenuSetting;
 int port_menu_setting_count(int tab);
+int port_menu_setting_is_rain(int tab, int row);
 void port_menu_setting_get(int tab, int row, PortMenuSetting *out);
 /* May run under the scene-menu mutex. Publish owner-thread work only;
    never wait for presentation, acquire gfx_lock, or pump frames here. */

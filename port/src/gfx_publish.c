@@ -838,7 +838,6 @@ void port_gfx_copy_disp(int clear)
     rain_prev = f->rain;
     if (f->fog_camera_valid)
         memcpy(fog_inv_view_prev, f->fog_inv_view, sizeof fog_inv_view_prev);
-    /* The title scene's sunset uses its authored GX fog, not battle VF2 haze. */
 #else
     f->fog_camera_valid = f->post_camera_valid &&
         fog_camera_inverse(f->post_camera_view, f->post_projection, f->post_viewport, f->fog_inv_view);
@@ -851,13 +850,13 @@ void port_gfx_copy_disp(int clear)
 #endif
 #if defined(ENABLE_DEBUG_MENU) || defined(ENABLE_ENHANCED_SKY)
 #ifdef ENABLE_DEBUG_MENU
-    f->volfog_density = !f->garage.active && !port_menu_scene_active() &&
+    f->volfog_density = !f->garage.active &&
         efb_depth_sampleable && post_pipe && post_linear && port_config_post_fx() &&
         (f->fog_camera_valid || f->csm.active) && (f->fog_misc[2] & 7u) >= 2u &&
         port_dbg_menu_get_volumetric_fog() ? port_dbg_menu_get_fog_density() : 0.0f;
 #else
     /* Release owns this toggle in config.c; 1.0 matches the debug default. */
-    f->volfog_density = !f->garage.active && !port_menu_scene_active() &&
+    f->volfog_density = !f->garage.active &&
         efb_depth_sampleable && post_pipe && post_linear && port_config_post_fx() &&
         f->fog_camera_valid && (f->fog_misc[2] & 7u) >= 2u &&
         port_config_volumetric_fog() ? 1.0f : 0.0f;

@@ -18,6 +18,7 @@ void port_log(const char *, ...);
 void port_config_save(void);
 void port_input_config_get(int, char *, int, char *, int);
 int port_input_listening(void);
+int port_input_preview_held(void);
 }
 using namespace imk;
 namespace {
@@ -56,7 +57,7 @@ const char *const config_tabs[PORT_CONFIG_TAB_COUNT] = {
 };
 const char *const graphics_help[] = {
     "Shadow mode, resolution and draw distance.",
-    "Ambient occlusion, indirect lighting, reflections and garage lighting.",
+    "Ambient occlusion, indirect lighting, local lights and reflections.",
     "Post FX, bloom, emissive glow and glare.",
     "Sky, clouds, rain and volumetric fog."
 };
@@ -288,6 +289,11 @@ extern "C" void port_farm_config_open(void) {
     suspended_title.emplace(std::move(menu));
     menu = {};
     open_config();
+}
+
+extern "C" int port_menu_preview_rain(void) {
+    std::lock_guard<std::mutex> guard(lock);
+    return menu.view.page == Config && port_menu_setting_is_rain(menu.tab, menu.view.cursor);
 }
 
 extern "C" int port_farm_config_active(void) {
@@ -590,11 +596,24 @@ bool draw_farm_config(ImDrawList *dl, const LayoutTransform &lt, Uint32 now) {
     return true;
 }
 
+// Use FARM's action bars for the default theme. BL keeps the amber terminal style.
+static void config_focus(ImDrawList *dl, const LayoutTransform &lt, float x, float y,
+                         float w, float h, float alpha, bool tab = false) {
+    if (bl_palette::active()) {
+        menu_style::focus(dl, lt, x, y, w, h, alpha);
+        return;
+    }
+    as_bar(dl, lt, x, y, w, h, nullptr, AsState::Selected, AlignH::Left, 0, alpha,
+           tab ? HudColorRole::Header : HudColorRole::Action);
+    if (!tab) rect(dl, lt, x+2, y+2, 6, h-4, scale_alpha(VS3_GOLD, alpha));
+}
+
 static void graphics_details(ImDrawList *dl, const LayoutTransform &lt, float x, float end,
                              const PortMenuSetting &setting, bool terminal, float opacity) {
     const float w = end-x;
-    const ImU32 accent = scale_alpha(AS_CYAN_HI,opacity);
-    rect(dl,lt,x,326,w,612,scale_alpha(menu_style::inset,opacity*(terminal ? 1.f : .9f)));
+    const bool bl = bl_palette::active();
+    const ImU32 accent = scale_alpha(bl ? AS_CYAN_HI : VS3_GOLD,opacity);
+    rect(dl,lt,x,326,w,612,scale_alpha(bl ? menu_style::inset : IM_COL32(3,17,35,229),opacity*(terminal ? 1.f : .9f)));
     rect(dl,lt,x,326,w,3,accent);
 
     auto paragraph = [&](ImFont *font, float size, float y, ImU32 ink, const char *str) {
@@ -622,8 +641,25 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
     float entrance = -32*(1-alpha);
     auto color = [alpha](int r, int g, int b, int a) { return IM_COL32(r,g,b,int(a*alpha)); };
     if (menu.view.page == Config) {
+        const int tab = main_tab(menu.tab);
+        if (!terminal && (tab == PORT_CONFIG_GRAPHICS || tab == PORT_CONFIG_RENDERING ||
+                          tab == PORT_CONFIG_DISPLAY) && port_input_preview_held())
+            return;
         float pl=left-40, pr=edge+w*.94f+40;
-        if (terminal) {
+        if (!bl_palette::active()) {
+            if (terminal) dl->AddRectFilled(dl->GetClipRectMin(),dl->GetClipRectMax(),IM_COL32_BLACK);
+            rect(dl,lt,pl,110,pr-pl,940,color(3,12,26,222));
+            border(dl,lt,pl,110,pr-pl,940,2,scale_alpha(VS3_NAVY,alpha));
+            rect(dl,lt,pl,110,pr-pl,54,scale_alpha(VS3_NAVY,alpha));
+            const float plate = terminal ? 520.f : 320.f;
+            as_bar(dl,lt,pl,110,plate,54,nullptr,AsState::Selected,AlignH::Left,0,alpha,HudColorRole::Header);
+            for (float cx : {pl+19, pl+plate-19}) {
+                dl->AddCircleFilled(lt.to_px(cx,137),lt.len_px(8),color(20,16,8,255));
+                dl->AddLine(lt.to_px(cx-4,141),lt.to_px(cx+4,133),scale_alpha(VS3_GOLD,alpha),lt.len_px(2));
+            }
+            rect(dl,lt,pl,976,pr-pl,74,scale_alpha(VS3_NAVY,alpha));
+            rect(dl,lt,pl,976,pr-pl,3,scale_alpha(VS3_GOLD,alpha));
+        } else if (terminal) {
             dl->AddRectFilled(dl->GetClipRectMin(),dl->GetClipRectMax(),IM_COL32_BLACK);
             rect(dl,lt,pl,110,pr-pl,940,IM_COL32_BLACK);
             border(dl,lt,pl,110,pr-pl,940,2,AS_CYAN);
@@ -643,14 +679,14 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
     if (menu.view.page == Config) {
         float right = edge+w*.94f, width = right-left;
         text(terminal ? "SYSTEM  /  CONFIG" : "CONFIG",left,119,30,
-             terminal ? AS_TEXT_DK : scale_alpha(AS_CYAN_HI,alpha),font_main);
+             terminal || !bl_palette::active() ? scale_alpha(AS_TEXT_DK,alpha) : scale_alpha(AS_CYAN_HI,alpha),font_main);
         text(config_tabs[menu.tab],left,195,38,scale_alpha(AS_TEXT,alpha),font_main);
         auto has_preview = [](int tab) {
             return main_tab(tab) == PORT_CONFIG_GRAPHICS;
         };
         const bool graphics_tab = has_preview(menu.tab);
-        if (!terminal && graphics_tab)
-            text("LIVE 3D PREVIEW",right-205,126,17,color(205,220,230,220),font_stats);
+        if (!terminal && (graphics_tab || menu.tab == PORT_CONFIG_RENDERING || menu.tab == PORT_CONFIG_DISPLAY))
+            text("HOLD TAB / Y FOR 3D PREVIEW",right-370,125,20,color(205,220,230,230),font_stats);
         float tab_left = left+98, tab_width = (width-196)/PORT_CONFIG_MAIN_COUNT;
         text("LB/Q",left,280,22,color(200,200,200,220),font_stats);
         text("RB/E",right-78,280,22,color(200,200,200,220),font_stats);
@@ -662,12 +698,12 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
         bool listening = port_input_listening() >= 0;
         for (int t=0;t<PORT_CONFIG_MAIN_COUNT;++t) {
             float x=tab_left+t*tab_width;
-            if (t==main_tab(menu.tab)) menu_style::focus(dl,lt,x,269,tab_width-5,45,alpha);
+            if (t==main_tab(menu.tab)) config_focus(dl,lt,x,269,tab_width-5,45,alpha,true);
             const char *label = port_tr(config_tabs[t]);
             auto *font = text_font(font_main, label);
             float measured = font ? font->CalcTextSizeA(lt.len_px(22),10000,0,label).x / lt.scale : 0;
             float size = 22.f * std::min(1.f, (tab_width-18) / std::max(measured, 1.f));
-            text(config_tabs[t],x+7,280,size,scale_alpha(t==main_tab(menu.tab) ? AS_TEXT : menu_style::muted,alpha),font_main);
+            text(config_tabs[t],x+7,280,size,scale_alpha(t==main_tab(menu.tab) ? (bl_palette::active() ? AS_TEXT : AS_TEXT_DK) : menu_style::muted,alpha),font_main);
             if (!listening && hit(x,265,tab_width,60) && ImGui::IsMouseClicked(0)) menu.clicked_tab=t;
         }
         float progress = menu.tab_changed ? ease(float(now-menu.tab_changed)/120.f) : 1.f;
@@ -689,7 +725,7 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
             if (current && !graphics) selected = menu.bar.update(selected,now,120);
             selected *= row_height;
             float yy=row_top+selected;
-            menu_style::focus(dl,lt,left-32+offset,yy-(graphics?6.f:8.f),
+            config_focus(dl,lt,left-32+offset,yy-(graphics?6.f:8.f),
                               list_width+32,row_height-2,opacity*alpha);
             for (int r=first;r<std::min(n,first+visible);++r) {
                 PortMenuSetting s{};
@@ -743,7 +779,7 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
                     float bx=list_end-(graphics?280.f:350.f);
                     dl->AddRectFilled(lt.to_px(bx,y+13),lt.to_px(bx+180,y+23),c(90,90,90,180));
                     dl->AddRectFilled(lt.to_px(bx,y+13),lt.to_px(bx+180*s.fraction,y+23),
-                                      scale_alpha(AS_CYAN_HI,opacity*alpha));
+                                      scale_alpha(bl_palette::active() ? AS_CYAN_HI : VS3_GOLD,opacity*alpha));
                 }
                 dl->AddLine(lt.to_px(x,y+(graphics?30.f:45.f)),lt.to_px(list_end,y+(graphics?30.f:45.f)),c(255,255,255,35));
                 const float hit_y = y-(graphics?6.f:8.f);

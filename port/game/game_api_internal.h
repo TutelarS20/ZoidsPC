@@ -9,8 +9,7 @@ extern int g_debug_paused;
 extern float g_sky_time;
 extern float g_surface_wetness;
 extern float g_rain_frame_time;
-extern int g_menu_scene_sky_saved;
-extern PortDbgSkyConfig g_menu_scene_saved_sky;
+extern int g_menu_scene_sky_initialized;
 
 void sky_new_cloud_seed(int shared_seed);
 void restore_sky_lighting(void);

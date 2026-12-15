@@ -88,7 +88,6 @@ static float glare_rotation = 15.0f;
 static float glare_intensity = 1.0f;
 static int fog_godrays = 1;
 static int menu_scene = 1;
-static int hud_vector = 1;
 static SDL_AtomicInt hud_palette;
 static const char *const hud_palette_names[] = {"DEFAULT", "BATTLE LEGENDS"};
 static const char *const hud_palette_keys[] = {"default", "battle_legends"};
@@ -115,7 +114,6 @@ static int gtao;
 static int ssgi, local_lights;
 static SDL_AtomicInt live_ssgi, live_local_lights;
 static const char *const ssgi_names[] = {"OFF", "ON", "TEMPORAL"};
-static int garage_fx;
 static int zi_sky = 1;
 static int env_cubemap, env_cubemap_size;
 static int procedural_sky = 1;
@@ -127,14 +125,13 @@ static int cloud_quality = 2, active_cloud_quality = 2;
 int port_config_cloud_quality(void) { return active_cloud_quality; }
 static int shadow_mode = -1; /* absent: preserve the debug/scene default */
 int port_config_shadow_mode(void) { return shadow_mode; }
-static SDL_AtomicInt live_interp, live_post, live_bloom, live_emissive_glow, live_light_glare, live_fog_godrays, live_fog_temporal, live_steps, live_hud, live_garage_fx, live_zi_sky;
+static SDL_AtomicInt live_interp, live_post, live_bloom, live_emissive_glow, live_light_glare, live_fog_godrays, live_fog_temporal, live_steps, live_zi_sky;
 int port_config_interpolate(void) { return SDL_GetAtomicInt(&live_interp); }
-int port_config_garage_fx(void) { return SDL_GetAtomicInt(&live_garage_fx); }
+int port_config_garage_fx(void) { return 1; }
 int port_config_zi_sky(void) { return SDL_GetAtomicInt(&live_zi_sky); }
 static void publish_live_options(void)
 {
     SDL_SetAtomicInt(&live_interp, g_port.interpolate);
-    SDL_SetAtomicInt(&live_garage_fx, garage_fx);
     SDL_SetAtomicInt(&live_zi_sky, zi_sky);
     SDL_SetAtomicInt(&live_post, post_fx);
     SDL_SetAtomicInt(&live_ssgi, ssgi);
@@ -145,7 +142,6 @@ static void publish_live_options(void)
     SDL_SetAtomicInt(&live_fog_godrays, fog_godrays);
     SDL_SetAtomicInt(&live_fog_temporal, volfog_temporal);
     SDL_SetAtomicInt(&live_steps, volfog_steps);
-    SDL_SetAtomicInt(&live_hud, hud_vector);
 }
 static float shadow_bias = 1.5f, shadow_slope_bias = 2.0f;
 static float csm_distance = 1500.0f, csm_lambda = 0.9f;
@@ -282,7 +278,7 @@ int port_config_local_lights(void) { return SDL_GetAtomicInt(&live_local_lights)
 int port_config_env_cubemap(void) { return env_cubemap; }
 int port_config_env_cubemap_size(void) { return env_cubemap_size; }
 int port_config_menu_scene(void) { return menu_scene; }
-int port_config_hud_vector(void) { return SDL_GetAtomicInt(&live_hud); }
+int port_config_hud_vector(void) { return 1; }
 
 static void set_key(const char *key, const char *v, void *unused)
 {
@@ -334,7 +330,7 @@ static void set_key(const char *key, const char *v, void *unused)
         emissive_glow = level;
     }
     else if (!SDL_strcasecmp(key, "light_glare")) {
-        int level = 0;
+        int level = PORT_LIGHT_GLARE_SOLAR_ANIME;
         for (int i = 0; i < (int)SDL_arraysize(light_glare_keys); ++i)
             if (!SDL_strcasecmp(v, light_glare_keys[i])) { level = i; break; }
         light_glare = level;
@@ -371,8 +367,6 @@ static void set_key(const char *key, const char *v, void *unused)
         ssgi = SDL_clamp(atoi(v), 0, 2);
     else if (!SDL_strcasecmp(key, "volumetric_lights"))
         local_lights = atoi(v) != 0;
-    else if (!SDL_strcasecmp(key, "garage_fx"))
-        garage_fx = atoi(v) != 0;
     else if (!SDL_strcasecmp(key, "zi_sky"))
         zi_sky = atoi(v) != 0;
     else if (!SDL_strcasecmp(key, "env_cubemap"))
@@ -392,8 +386,6 @@ static void set_key(const char *key, const char *v, void *unused)
         env_cubemap_size = atoi(v) == 256 ? 256 : 128;
     else if (!SDL_strcasecmp(key, "menu_scene"))
         menu_scene = atoi(v) != 0;
-    else if (!SDL_strcasecmp(key, "hud_vector"))
-        hud_vector = atoi(v) != 0;
     else if (!SDL_strcasecmp(key, "ui_language"))
         port_locale_set(v);
     else if (!SDL_strcasecmp(key, "hud_palette"))
@@ -473,7 +465,9 @@ static void set_key(const char *key, const char *v, void *unused)
             port_campaign = PORT_CAMPAIGN_DEFAULT;
         else
             port_log("config: unknown campaign '%s' (use vs3 or bl)\n", v);
-    } else if (!SDL_strcasecmp(key, "dolphin_tool"))
+    } else if (!SDL_strcasecmp(key, "garage_fx") || !SDL_strcasecmp(key, "hud_vector"))
+        return; /* Legacy INIs may still contain these always-on features. */
+    else if (!SDL_strcasecmp(key, "dolphin_tool"))
         return; /* launcher-only setting */
     else if (!SDL_strcasecmp(key, "prepare_paint"))
         g_port.prepare_paint = atoi(v) != 0;
@@ -537,7 +531,6 @@ void port_config_load(int argc, char **argv)
     SDL_SetAtomicInt(&anisotropy, 1);
     gtao = 1;
     ssgi = local_lights = 0;
-    garage_fx = 0;
     zi_sky = 1;
     env_cubemap = 1;
     env_cubemap_size = 128;
@@ -956,7 +949,7 @@ const char *port_pc_option_value(int row, int *restart)
 void port_config_save(void)
 {
     static const char *const keys[] = {"render_scale", "aspect", "rain_mode", "fullscreen", "frame_interpolation", "vsync", "max_fps", "menu_scene",
-        "window_width", "window_height", "volumetric_fog", "volfog_steps", "gtao", "env_cubemap", "hud_vector", "post_fx", "shadow_map_size", "csm_distance", "shadow_mode", "procedural_sky", "volfog_temporal", "volfog_resolution", "garage_fx", "zi_sky", "hud_palette", "fsr_frame_generation", "upscaler", "upscale_preset", "anisotropy", "cloud_quality", "bloom", "fog_godrays", "fsr_sharpness", "emissive_glow", "light_glare", "ui_language", "ssgi", "volumetric_lights", "dlss_model"};
+        "window_width", "window_height", "volumetric_fog", "volfog_steps", "gtao", "env_cubemap", "post_fx", "shadow_map_size", "csm_distance", "shadow_mode", "procedural_sky", "volfog_temporal", "volfog_resolution", "zi_sky", "hud_palette", "fsr_frame_generation", "upscaler", "upscale_preset", "anisotropy", "cloud_quality", "bloom", "fog_godrays", "fsr_sharpness", "emissive_glow", "light_glare", "ui_language", "ssgi", "volumetric_lights", "dlss_model"};
     char vals[COUNT(keys)][32];
     /* the [controls] keys and their current values come from input.c */
     char ckeys[PORT_INPUT_CONFIG_KEYS][16], cvals[PORT_INPUT_CONFIG_KEYS][32];
@@ -991,31 +984,29 @@ void port_config_save(void)
     snprintf(vals[11], 32, "%d", volfog_steps);
     snprintf(vals[12], 32, "%d", gtao);
     snprintf(vals[13], 32, "%d", env_cubemap);
-    snprintf(vals[14], 32, "%d", hud_vector);
-    snprintf(vals[15], 32, "%d", post_fx);
-    snprintf(vals[16], 32, "%d", shadow_map_size);
-    snprintf(vals[17], 32, "%g", csm_distance);
-    snprintf(vals[18], 32, "%d", shadow_mode);
-    snprintf(vals[19], 32, "%d", procedural_sky);
-    snprintf(vals[20], 32, "%d", volfog_temporal);
-    snprintf(vals[21], 32, "%d", volfog_divisor);
-    snprintf(vals[22], 32, "%d", garage_fx);
-    snprintf(vals[23], 32, "%d", zi_sky);
-    snprintf(vals[24], 32, "%s", hud_palette_keys[port_config_hud_palette()]);
-    snprintf(vals[26], 32, "%s", upscaler_keys[upscaler]);
-    snprintf(vals[27], 32, "%s", upscale_preset_keys[upscale_preset]);
-    snprintf(vals[28], 32, "%d", port_config_anisotropy());
-    snprintf(vals[29], 32, "%s", cloud_quality_keys[cloud_quality]);
-    snprintf(vals[30], 32, "%d", bloom);
-    snprintf(vals[31], 32, "%d", fog_godrays);
-    snprintf(vals[32], 32, "%g", fsr_sharpness);
-    snprintf(vals[33], 32, "%s", emissive_glow_keys[emissive_glow]);
-    snprintf(vals[35], 32, "%s", port_locale_code());
-    snprintf(vals[36], 32, "%d", ssgi);
-    snprintf(vals[37], 32, "%d", local_lights);
-    snprintf(vals[38], 32, "%s", dlss_models[port_config_dlss_model()]);
-    snprintf(vals[34], 32, "%s", light_glare_keys[light_glare]);
-    snprintf(vals[25], 32, "%d", SDL_GetAtomicInt(&fsr_preference));
+    snprintf(vals[14], 32, "%d", post_fx);
+    snprintf(vals[15], 32, "%d", shadow_map_size);
+    snprintf(vals[16], 32, "%g", csm_distance);
+    snprintf(vals[17], 32, "%d", shadow_mode);
+    snprintf(vals[18], 32, "%d", procedural_sky);
+    snprintf(vals[19], 32, "%d", volfog_temporal);
+    snprintf(vals[20], 32, "%d", volfog_divisor);
+    snprintf(vals[21], 32, "%d", zi_sky);
+    snprintf(vals[22], 32, "%s", hud_palette_keys[port_config_hud_palette()]);
+    snprintf(vals[24], 32, "%s", upscaler_keys[upscaler]);
+    snprintf(vals[25], 32, "%s", upscale_preset_keys[upscale_preset]);
+    snprintf(vals[26], 32, "%d", port_config_anisotropy());
+    snprintf(vals[27], 32, "%s", cloud_quality_keys[cloud_quality]);
+    snprintf(vals[28], 32, "%d", bloom);
+    snprintf(vals[29], 32, "%d", fog_godrays);
+    snprintf(vals[30], 32, "%g", fsr_sharpness);
+    snprintf(vals[31], 32, "%s", emissive_glow_keys[emissive_glow]);
+    snprintf(vals[33], 32, "%s", port_locale_code());
+    snprintf(vals[34], 32, "%d", ssgi);
+    snprintf(vals[35], 32, "%d", local_lights);
+    snprintf(vals[36], 32, "%s", dlss_models[port_config_dlss_model()]);
+    snprintf(vals[32], 32, "%s", light_glare_keys[light_glare]);
+    snprintf(vals[23], 32, "%d", SDL_GetAtomicInt(&fsr_preference));
 
     for (int i = 0; i < COUNT(keys); i++)
         video[i] = (PortIniEntry){keys[i], vals[i]};
@@ -1037,15 +1028,15 @@ enum {
     SCENE_DISPLAY_DLSS_MODEL
 };
 enum {
-    SCENE_GFX_FOG, SCENE_GFX_FOG_STEPS, SCENE_GFX_GTAO, SCENE_GFX_CUBEMAP, SCENE_GFX_HUD,
+    SCENE_GFX_FOG, SCENE_GFX_FOG_STEPS, SCENE_GFX_GTAO, SCENE_GFX_CUBEMAP, SCENE_GFX_RESERVED_4,
     SCENE_GFX_POST, SCENE_GFX_SHADOW_SIZE, SCENE_GFX_SHADOW_DISTANCE, SCENE_GFX_SHADOW_MODE,
-    SCENE_GFX_SKY, SCENE_GFX_GARAGE, SCENE_GFX_ZI_SKY, SCENE_GFX_CLOUD_QUALITY,
+    SCENE_GFX_SKY, SCENE_GFX_RESERVED_10, SCENE_GFX_ZI_SKY, SCENE_GFX_CLOUD_QUALITY,
     SCENE_GFX_BLOOM, SCENE_GFX_FOG_TEMPORAL, SCENE_GFX_FOG_RESOLUTION, SCENE_GFX_FOG_GODRAYS,
     SCENE_GFX_EMISSIVE_GLOW, SCENE_GFX_LIGHT_GLARE, SCENE_GFX_PRESET, SCENE_GFX_SSGI, SCENE_GFX_LOCAL_LIGHTS
 };
 
 /* One table drives both application and recognition after edits or INI reload.
-   Resolution, reconstruction, frame generation and HUD are independent. */
+   Resolution, reconstruction, frame generation, glare and HUD are independent. */
 enum { GRAPHICS_LOW, GRAPHICS_MEDIUM, GRAPHICS_HIGH, GRAPHICS_ULTRA, GRAPHICS_COUNT };
 static const char *const graphics_names[GRAPHICS_COUNT] = {"LOW", "MEDIUM", "HIGH", "ULTRA"};
 static const struct {
@@ -1068,10 +1059,8 @@ static const struct {
     {&volfog_temporal,  {1, 1, 1, 1}},
     {&volfog_divisor,   {4, 4, 4, 2}},
     {&fog_godrays,      {0, 0, 1, 1}},
-    {&garage_fx,        {0, 0, 1, 1}},
     {&bloom,            {0, 1, 1, 1}},
     {&emissive_glow,    {0, 1, 2, 3}},
-    {&light_glare,      {0, 0, 1, 2}},
 };
 static const float graphics_distance[GRAPHICS_COUNT] = {500, 1000, 1500, 2000};
 
@@ -1122,7 +1111,7 @@ typedef struct SceneOption {
 static const SceneOption scene_display_options[] = {
     {2, SCENE_DISPLAY_FULLSCREEN}, {2, SCENE_DISPLAY_ASPECT}, {2, SCENE_DISPLAY_VSYNC},
     {2, SCENE_DISPLAY_FPS}, {2, SCENE_DISPLAY_WIDTH}, {2, SCENE_DISPLAY_HEIGHT},
-    {2, SCENE_DISPLAY_HUD}, {4, SCENE_GFX_HUD}, {2, SCENE_DISPLAY_MENU_SCENE},
+    {2, SCENE_DISPLAY_HUD}, {2, SCENE_DISPLAY_MENU_SCENE},
     {2, SCENE_DISPLAY_LANGUAGE}
 };
 static const SceneOption scene_rendering_options[] = {
@@ -1138,7 +1127,7 @@ static const SceneOption scene_shadows_options[] = {
 };
 static const SceneOption scene_lighting_options[] = {
     {4, SCENE_GFX_GTAO}, {4, SCENE_GFX_SSGI}, {4, SCENE_GFX_LOCAL_LIGHTS},
-    {4, SCENE_GFX_CUBEMAP}, {4, SCENE_GFX_GARAGE}
+    {4, SCENE_GFX_CUBEMAP}
 };
 static const SceneOption scene_post_options[] = {
     {4, SCENE_GFX_POST}, {4, SCENE_GFX_BLOOM}, {4, SCENE_GFX_EMISSIVE_GLOW}, {4, SCENE_GFX_LIGHT_GLARE}
@@ -1184,6 +1173,12 @@ static SceneOption scene_option(int tab, int row)
     }
 }
 
+int port_menu_setting_is_rain(int tab, int row)
+{
+    return tab == PORT_CONFIG_WEATHER && row >= 0 && row < COUNT(scene_weather_options) &&
+           scene_weather_options[row].category == 2 && scene_weather_options[row].row == SCENE_DISPLAY_RAIN;
+}
+
 static void get_scene_option(int tab, int row, PortMenuSetting *o)
 {
     static const char *const display[] = {"RENDER SCALE", "ASPECT RATIO", "FULLSCREEN", "VSYNC",
@@ -1196,18 +1191,18 @@ static void get_scene_option(int tab, int row, PortMenuSetting *o)
         "Use the sunset main menu after restarting the game.",
         "Desktop window width in pixels (retained while fullscreen).", "Desktop window height in pixels (retained while fullscreen)."};
     static const char *const enhanced[] = {"VOLUMETRIC FOG", "FOG STEPS", "GTAO", "ENV CUBEMAP",
-        "VECTOR HUD", "POST FX", "SHADOW MAP SIZE", "CSM DISTANCE", "SHADOW MODE", "PROCEDURAL SKY",
-        "GARAGE FX", "PLANET ZI SKY", "CLOUD QUALITY", "BLOOM", "FOG TEMPORAL", "FOG RESOLUTION", "FOG LIGHT SHAFTS", "EMISSIVE GLOW", "LIGHT GLARE"};
+        NULL, "POST FX", "SHADOW MAP SIZE", "CSM DISTANCE", "SHADOW MODE", "PROCEDURAL SKY",
+        NULL, "PLANET ZI SKY", "CLOUD QUALITY", "BLOOM", "FOG TEMPORAL", "FOG RESOLUTION", "FOG LIGHT SHAFTS", "EMISSIVE GLOW", "LIGHT GLARE"};
     static const char *const enhanced_desc[] = {
-        "Ray-marched height fog in supported battles; title fog stays authored.",
+        "Volumetric height fog in the 3D menu and supported battles.",
         "Samples per fog ray. More steps improve quality at a GPU cost.",
         "Contact ambient occlusion in supported scenes.", "Reflect the environment on supported materials.",
-        "Use the vector battle HUD instead of the legacy ImGui HUD.",
+        NULL,
         "Enable the renderer post-processing pass.", "Reallocate the shadow atlas at the next render boundary.",
         "Maximum cascaded-shadow distance in world units.",
         "Choose automatic, disabled or cascaded sun shadows.",
         "Computed sky, sun and clouds in battles; also feeds reflections.",
-        "Enhanced graphics for the VS III garage.",
+        NULL,
         "Planet Zi skies with warm horizons and moons visible through gaps in the clouds.",
         "Higher quality renders clouds in more detail and refreshes them more often.",
         "Soft glow from bright pixels. Costs a small post-processing pass.",
@@ -1409,12 +1404,6 @@ static void get_scene_option(int tab, int row, PortMenuSetting *o)
 #endif
             return;
         }
-        if (row == 10) {
-            o->label = "GARAGE FX";
-            o->description = "Enhanced graphics for the VS III garage.";
-            snprintf(o->value, sizeof o->value, "%s", garage_fx ? "ON" : "OFF");
-            return;
-        }
         if (row == SCENE_GFX_PRESET) {
             int p = graphics_profile();
             o->label = "GRAPHICS PRESET";
@@ -1485,7 +1474,7 @@ static void get_scene_option(int tab, int row, PortMenuSetting *o)
             snprintf(o->value, sizeof o->value, "%s", v ? "ON" : "OFF");
             return;
         }
-        int values[] = {volumetric_fog, volfog_steps, gtao, env_cubemap, hud_vector, post_fx, shadow_map_size, (int)csm_distance};
+        int values[] = {volumetric_fog, volfog_steps, gtao, env_cubemap, 0, post_fx, shadow_map_size, (int)csm_distance};
         v = values[row];
         if (row == 1 || row == 7) { o->kind = PORT_SETTING_SLIDER;
             o->fraction = row == 1 ? (v-16)/48.f : SDL_clamp(v/2000.f, 0.f, 1.f);
@@ -1559,10 +1548,6 @@ static int menu_setting_change(int tab, int row, int dir, int confirm)
             return 0;
 #endif
         }
-        if (tab == 4 && row == 10) {
-            garage_fx = !garage_fx;
-            return 1;
-        }
         if (row == SCENE_GFX_CLOUD_QUALITY) {
             int old = cloud_quality;
             cloud_quality = (cloud_quality + dir + 4) % 4;
@@ -1611,7 +1596,6 @@ static int menu_setting_change(int tab, int row, int dir, int confirm)
             port_dbg_menu_set_env_cubemap(env_cubemap);
 #endif
         }
-        if (row == 4) hud_vector = !hud_vector;
         if (row == 5) post_fx = !post_fx;
         if (row == SCENE_GFX_SHADOW_SIZE)
             shadow_map_size = shadow_choice(shadow_sizes, COUNT(shadow_sizes), shadow_map_size, confirm ? 1 : dir);

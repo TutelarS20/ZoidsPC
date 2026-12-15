@@ -713,7 +713,8 @@ void port_farm_publish_screen(s32 screen)
         }
         for (i = 0; i < 3; i++)
             f.sl[i] = menudispslwindow[i].active ? menudispslwindow[i].anim : -1;
-        f.system_action = menumode == 5 ? menufarmcl[5] : 0;
+        f.system_open = menumode == 5;
+        f.system_action = f.system_open ? menufarmcl[5] : 0;
         f.has_partner = (u8)menuZoidBattleModeSingleTeam == 1;
         for (i = 0; i < 4; i++) {
             f.box[i][0] = port_farm_parts.box[i][0];

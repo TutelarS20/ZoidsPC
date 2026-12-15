@@ -314,6 +314,7 @@ void draw_batches(GfxCmd *cmd, GfxPass *pass, const Frame *f, float alpha, unsig
     struct {
         float params[4], up_view[4], sky_color[4], sky_horizon[4];
         float view[3][4], inv_view[3][4], paint_tune[4][4], drift[DRIFT_LIGHTS][4];
+        float ground[4];
     } wet = {0};
     static const float default_paint_tune[4][4] = {
         {1.60f, 0.60f, 0.70f, 0.45f},
@@ -417,6 +418,7 @@ void draw_batches(GfxCmd *cmd, GfxPass *pass, const Frame *f, float alpha, unsig
             frame_wetness = rain_frame.wetness;
         wet.params[1] = rain_frame.time;
         wet.params[2] = rain_frame.intensity;
+        wet.ground[0] = rain_frame.ground_roughness_boost;
         if (replay_shadow_filter < 0 && f->drift.count)
             memcpy(wet.drift, f->drift.lights, sizeof wet.drift);
         memcpy(wet.view, rain_frame.view, sizeof wet.view);

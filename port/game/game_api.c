@@ -548,13 +548,7 @@ void port_dbg_menu_battle_end(void)
     unsigned char *sp = (unsigned char *)&clear_sky;
     unsigned long si;
     restore_sky_lighting();
-    if (g_menu_scene_sky_saved) {
-        extern int port_config_shadow_mode(void);
-        if (port_config_shadow_mode() >= 0)
-            g_menu_scene_saved_sky.shadow_mode = port_config_shadow_mode();
-        port_dbg_menu_set_sky_config(&g_menu_scene_saved_sky);
-        g_menu_scene_sky_saved = 0;
-    }
+    g_menu_scene_sky_initialized = 0;
     g_sky_time = 0.0f;
     g_surface_wetness = 0.0f;
     g_rain_frame_time = 0.0f;

@@ -220,7 +220,7 @@ u8 frame_has_world; /* this frame marked a view of the world (battles) */
 u8 vn_layout;
 u8 hud_full_width;
 u8 edge_fill; /* perspective menu scenes: edge draws fill to the picture's sides */
-u8 vn_bl_backdrop;
+u8 vn_backdrop;
 s32 anchor; /* port_gx_set_anchor: push 4:3-pixel draws to an edge (-1 left, 0 centre, +1 right) */
 /* lines and points: width / size in 1/6 EFB pixels, the texture coordinate offset across
    them (GXTexOffset) and the coordinates it applies to (GXEnableTexOffsets) */
@@ -1029,9 +1029,9 @@ int prim_setup(Reader *r, u32 prim)
     /* The mount cursor tests against the Zoid, but its native fallback draws
        into the same EFB as the garage. Leave the world's depth intact for AO
        and shadows. Compute this per primitive so it cannot leak to the next draw. */
-    /* BL story illustrations fill the color backdrop. Keep the camera's
+    /* Story illustrations fill the color backdrop. Keep the camera's
        depth state for portraits and dialog drawn after the illustration. */
-    const int backdrop = vn_bl_backdrop && !capture_view();
+    const int backdrop = vn_backdrop && !capture_view();
     pstate.z_compare = backdrop ? 0 : gx_z_compare;
     pstate.z_update = backdrop || garage_cursor ? 0 : gx_z_update;
     pstate.interp_cut = !capture_view() && pstate.layer == PORT_GFX_LAYER_WORLD ? camera_cut() : 0;

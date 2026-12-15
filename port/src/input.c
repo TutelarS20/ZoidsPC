@@ -179,6 +179,12 @@ static SDL_Gamepad *pads[4]; /* by GameCube controller number */
 static int sdl_input(void) { return !g_port.headless; }
 
 static SDL_AtomicInt debug_kill_key;
+static SDL_AtomicInt preview_held;
+
+int port_input_preview_held(void)
+{
+    return SDL_GetAtomicInt(&preview_held);
+}
 
 int port_debug_take_kill_key(void)
 {
@@ -572,13 +578,17 @@ static int pad_read(int chan, PortPad *pad)
     /* Menu navigation is physical, independent of the player's combat bindings.
        Keyboard state reaches here through SDL's window event pump/read_keyboard.
        Scope Q/E and the shoulder aliases to the live scene, not ordinary battles. */
-    if (port_menu_scene_active() && sdl_input()) {
+    const int scene = port_menu_scene_active();
+    int preview = scene && (pad->buttons & 0x800); /* Y */
+    if (scene && sdl_input()) {
         const bool *keys = SDL_GetKeyboardState(NULL);
+        preview |= keys[SDL_SCANCODE_TAB];
         if (keys[SDL_SCANCODE_Q] || (pads[0] && SDL_GetGamepadButton(pads[0], SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)))
             pad->buttons |= 0x40;
         if (keys[SDL_SCANCODE_E] || (pads[0] && SDL_GetGamepadButton(pads[0], SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)))
             pad->buttons |= 0x20;
     }
+    SDL_SetAtomicInt(&preview_held, preview);
     if (dbg_stick) {
         pad->stick_x = dbg_x;
         pad->stick_y = dbg_y;

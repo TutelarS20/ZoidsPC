@@ -135,6 +135,12 @@ void port_ui_title_message(const char *message);
 void port_ui_title_press_start(void);
 }
 
+extern "C" int port_bl_opening_mission(void)
+{
+    return PORT_IS_BL_CAMPAIGN && GameMode.game_type == 4 &&
+           (GameMode.map == 0 || GameMode.map == 19);
+}
+
 int port_scene_load_game(void)
 {
     const int base = GameMode.game_type == 1 ? 6 : 2;

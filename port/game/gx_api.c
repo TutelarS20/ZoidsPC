@@ -13,7 +13,6 @@
 #include "jobj.h"
 #include "cobj.h"
 #include "../src/port_ui_game.h"
-#include "../src/port_game.h"
 #include "zoid_dump.h"
 #include "gx_geom_state.h"
 extern int net_zoids_arena_active(void);
@@ -692,7 +691,7 @@ void GXCopyDisp(void *destination, u8 clear)
     vn_layout = PORT_GX_VN_OFF;
     hud_full_width = 0;
     edge_fill = 0;
-    vn_bl_backdrop = 0;
+    vn_backdrop = 0;
 }
 
 /* ---- API: lines and points -------------------------------------------------------------- */
@@ -841,7 +840,7 @@ void port_gx_set_anchor(int a)
 void port_gx_set_vn_layout(int layout)
 {
     flush();
-    vn_bl_backdrop = layout == PORT_GX_VN_BACKGROUND && PORT_IS_BL_CAMPAIGN;
+    vn_backdrop = layout == PORT_GX_VN_BACKGROUND;
     vn_layout = port_gfx_widen() > 1.001f ? (u8)layout : PORT_GX_VN_OFF;
 }
 

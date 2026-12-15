@@ -476,7 +476,6 @@ void imgui_publish_farm(const PortFarm &f, Uint32 tick) {
     const bool continuous = fresh(snapshot.tick, tick);
     const auto &previous = snapshot.value;
     PortFarm next = f;
-    next.system_open = f.screen == 0 && f.sl[0] >= 1 && f.sl[0] <= 5;
     if (continuous && next.system_open == previous.system_open) {
         next.system_from = previous.system_from;
         next.system_tick = previous.system_tick;
@@ -642,6 +641,9 @@ static void build_mid(unsigned dw, unsigned dh, unsigned visible_h, const Layout
             draw_vs_menu(mid,columns,vs,now);
             draw_pictures(mid,columns,PIC_UNDERLAY,false,&basis);
         } else {
+            // Composite the grid before FARM's black help strip, name plates and portrait.
+            if (!capture && !active && fresh(snapshot.tick, now) && snapshot.value.screen == 0)
+                as_overlay(mid, basis, now, layer.menu_overlay.opacity(now));
             draw_farm_panels(mid,panel,snapshot,now);
             draw_pictures(mid,panel,PIC_UNDERLAY,false,&basis);
         }
@@ -762,7 +764,8 @@ void imgui_layer_build(unsigned w, unsigned h, int ox, int oy, int pw, int ph,
         else
             layer.menu_overlay.update(menu_overlay_target(battle, garage.occluded, now), now);
         const float opacity = layer.menu_overlay.opacity(now);
-        if (opacity > 0.f && (garage.occluded || !map_visible(battle.farm, battle.mapinfo, now)))
+        const bool farm_grid = !garage.occluded && fresh(battle.farm.tick, now) && battle.farm.value.screen == 0;
+        if (!farm_grid && opacity > 0.f && (garage.occluded || !map_visible(battle.farm, battle.mapinfo, now)))
             as_overlay(layer.background, lt, now, opacity);
         if (!garage.occluded) {
             draw_farm(layer.background, farm, battle.farm, now);

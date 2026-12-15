@@ -396,6 +396,7 @@ typedef struct PortDbgRainFrame {
     float projection[7];
     float viewport[6];
     float snow;        /* 0..1 snowfall intensity (Arctic maps); drawn by the rain pass */
+    float ground_roughness_boost; /* campaign adjustment, 0 keeps the usual wet surface */
 } PortDbgRainFrame;
 
 enum { PORT_CSM_CASCADES = 4, PORT_CSM_ALL_TILES = (1u << PORT_CSM_CASCADES) - 1u };

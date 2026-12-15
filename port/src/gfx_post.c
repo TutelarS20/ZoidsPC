@@ -761,7 +761,7 @@ void draw_post(GfxCmd *cmd, const Frame *f, float uniform[POST_FLOATS],
         const unsigned target_h = low_resolution ? EFB_SHOWN_H : DISP_SHOWN_H;
         draw_bloom(cmd, target, target_w, target_h, f->visor_emission, uniform, solar);
 #if defined(ENABLE_DEBUG_MENU) || defined(ENABLE_ENHANCED_SKY)
-        if (!f->garage.active && !port_menu_scene_active())
+        if (!f->garage.active)
             draw_sun_shafts(cmd, target, target_w, target_h, uniform, uniform[8], solar);
 #endif
         draw_ambient_light(cmd, target, target_w, target_h, port_dbg_menu_get_ambient_light());

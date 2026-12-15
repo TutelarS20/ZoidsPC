@@ -186,6 +186,7 @@ s32 menufncMission_Menu_vs3(void)
     menuCursor = 0;
     menuParticles = 0;
     menumode = 0;
+    menu_sDispSaveLoadMenuSet(-1);
     for (i = 0; i < 20; i++) {
         menumodeanm[i] = 0;
     }

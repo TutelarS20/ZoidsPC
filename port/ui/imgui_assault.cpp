@@ -164,18 +164,21 @@ void as_scan_lines(ImDrawList *dl, const LayoutTransform &lt, float x, float y,
 }
 
 void as_overlay(ImDrawList *dl, const LayoutTransform &lt, Uint32 now_ms, float alpha) {
-    if (!dl || port_frame_is_battle() || port_config_hud_palette() == PORT_HUD_PALETTE_DEFAULT) return;
+    if (!dl || port_frame_is_battle()) return;
+    const bool grid_only = port_config_hud_palette() == PORT_HUD_PALETTE_DEFAULT;
     alpha = opacity(alpha);
     const float left = -lt.edge_shift;
     const float right = 1440.0f + lt.edge_shift;
-    dl->AddRectFilledMultiColor(
-        lt.to_px(left, 0), lt.to_px(right, 1080),
-        scale_alpha(IM_COL32(0, 40, 55, 70), alpha),
-        scale_alpha(IM_COL32(0, 40, 55, 70), alpha),
-        scale_alpha(IM_COL32(0, 20, 30, 40), alpha),
-        scale_alpha(IM_COL32(0, 20, 30, 40), alpha));
-
-    const ImU32 grid = scale_alpha(IM_COL32(120, 220, 255, 16), alpha);
+    if (!grid_only) {
+        dl->AddRectFilledMultiColor(
+            lt.to_px(left, 0), lt.to_px(right, 1080),
+            scale_alpha(IM_COL32(0, 40, 55, 70), alpha),
+            scale_alpha(IM_COL32(0, 40, 55, 70), alpha),
+            scale_alpha(IM_COL32(0, 20, 30, 40), alpha),
+            scale_alpha(IM_COL32(0, 20, 30, 40), alpha));
+    }
+    const ImU32 tint = hud_menu_ramp(HudColorRole::Action).light;
+    const ImU32 grid = scale_alpha(tint, alpha * (21.f / 255.f));
     const float first_x = std::floor(left / 90.0f) * 90.0f;
     const int first_ix = static_cast<int>(std::floor(first_x / 90.0f));
     const Uint32 blink_tick = now_ms % 2500u;
@@ -189,8 +192,8 @@ void as_overlay(ImDrawList *dl, const LayoutTransform &lt, Uint32 now_ms, float 
                                 static_cast<Uint32>(iy) * 0x85ebca6bu;
             const float phase = blink_phase + static_cast<float>(hash & 0xffffu) *
                                                (6.2831853f / 65536.0f);
-            const float blink_alpha = (40.0f + 15.0f * std::sin(phase)) / 255.0f;
-            const ImU32 cross = scale_alpha(IM_COL32(120, 220, 255, 255), alpha * blink_alpha);
+            const float blink_alpha = (53.0f + 15.0f * std::sin(phase)) / 255.0f;
+            const ImU32 cross = scale_alpha(tint, alpha * blink_alpha);
             dl->AddLine(lt.to_px(x - 8, y), lt.to_px(x + 8, y), cross, lt.len_px(1));
             dl->AddLine(lt.to_px(x, y - 8), lt.to_px(x, y + 8), cross, lt.len_px(1));
             ++iy;
@@ -201,6 +204,7 @@ void as_overlay(ImDrawList *dl, const LayoutTransform &lt, Uint32 now_ms, float 
         dl->AddLine(lt.to_px(left, y), lt.to_px(right, y), grid, lt.len_px(1));
 
 
+    if (grid_only) return;
     const float screen_width = right - left;
     const float seconds = static_cast<float>(now_ms % 31000u) * 0.001f;
     const float base_x[] = {0.12f, 0.38f, 0.66f, 0.9f};

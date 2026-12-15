@@ -10,7 +10,9 @@
 
 extern MapInfo mgI;
 extern s32 nowStage;
+extern int port_bl_opening_mission(void);
 extern int port_menu_scene_active(void);
+extern int port_menu_preview_rain(void);
 extern float camera_rt_menu_scene_sun_azimuth(void);
 extern char *getenv(const char *name);
 extern float strtof(const char *text, char **end);
@@ -55,8 +57,7 @@ static float g_published_rain_intensity = 0.0f;
 static float g_published_snow_intensity = 0.0f;
 static float g_frame_sky_storm = 0.0f;
 static float sky_storm(const PortDbgSkyConfig *cfg);
-int g_menu_scene_sky_saved = 0;
-PortDbgSkyConfig g_menu_scene_saved_sky;
+int g_menu_scene_sky_initialized = 0;
 static float g_menu_scene_sun_azimuth;
 static float g_menu_scene_sun_offset = 20.0f;
 static float g_menu_scene_sun_elevation = 8.0f;
@@ -105,10 +106,8 @@ float port_sky_cloud_seed(void)
 
 static void menu_scene_sky_configure(void)
 {
-    PortDbgSkyConfig cfg;
-    if (!port_menu_scene_active() || g_menu_scene_sky_saved)
+    if (!port_menu_scene_active() || g_menu_scene_sky_initialized)
         return;
-    port_dbg_menu_get_sky_config(&g_menu_scene_saved_sky);
     /* The Zoid heading is mutable gameplay state, not a celestial reference.
        Capture the spawn heading before the first scene light/camera upload. */
     g_menu_scene_sun_azimuth = camera_rt_menu_scene_sun_azimuth();
@@ -134,19 +133,8 @@ static void menu_scene_sky_configure(void)
             }
         }
     }
-    g_menu_scene_sky_saved = 1;
+    g_menu_scene_sky_initialized = 1;
     sky_new_cloud_seed(-1); /* GOAL B: fresh cloud pattern when the title scene starts */
-    port_dbg_menu_get_sky_config(&cfg);
-    /* GOAL A: sunset framing, but clouds and Zi sky shared with battle. */
-    cfg.enabled = 1;
-    cfg.preset = PORT_DBG_SKY_SUNSET;
-    cfg.custom_sun = 1;
-    cfg.sun_elev_deg = g_menu_scene_sun_elevation;
-    cfg.sun_azim_deg = g_menu_scene_sun_azimuth + g_menu_scene_sun_offset;
-    cfg.sync_lighting = 1;
-    cfg.cloud_coverage = -1.0f;
-    cfg.dynamic_weather = 0;
-    port_dbg_menu_set_sky_config(&cfg);
 }
 
 void port_menu_scene_get_sun(float *offset, float *elevation)
@@ -492,11 +480,15 @@ int port_dbg_menu_sky_begin_camera(void *cam, int single_cam)
             camera_rt_read_basis(cam, rf, rr, ru, &rfov) && camera_rt_read_eye(cam, eye) &&
             camera_rt_read_target_y(cam, &target_y) && camera_rt_read_view(cam, view)) {
             camera_rt_read_gx_projection(cam, projection, viewport);
-            float intensity = port_menu_scene_active() ? 0.0f :
+            const int menu = port_menu_scene_active();
+            const int preview_rain = menu && port_config_rain_mode() == 1 && port_menu_preview_rain();
+            float intensity = menu ? (preview_rain ? 0.75f : 0.0f) :
                 (port_config_rain_mode() == 1 ? port_weather_rain_intensity() : 0.0f);
             rain.stage_id = nowStage;
+            /* Both BL routes open on the rain-soaked city streets. */
+            rain.ground_roughness_boost = nowStage == 16 && port_bl_opening_mission() ? 1.0f : 0.0f;
             float override = port_dbg_menu_get_rain_override();
-            if (port_menu_scene_active() || port_config_rain_mode() == 2) {
+            if ((menu && !preview_rain) || port_config_rain_mode() == 2) {
                 intensity = 0.0f;
                 g_surface_wetness = 0.0f;
             }
@@ -517,7 +509,7 @@ int port_dbg_menu_sky_begin_camera(void *cam, int single_cam)
             }
             g_published_snow_intensity = snow;
             g_published_rain_intensity = intensity;
-            if (override >= 0.0f && port_config_rain_mode() != 2)
+            if (preview_rain || (override >= 0.0f && port_config_rain_mode() != 2))
                 g_surface_wetness = intensity;
             else {
                 float target = intensity;
@@ -552,7 +544,7 @@ int port_dbg_menu_sky_begin_camera(void *cam, int single_cam)
 
     if ((!g_battle_visual_active && !port_menu_scene_active()) ||
         (!single_cam && !port_menu_scene_active()) ||
-        (!port_dbg_menu_sky_enabled() && !port_menu_scene_active())) {
+        !port_dbg_menu_sky_enabled()) {
         port_dbg_menu_publish_sky_frame(&frame);
         return 0;
     }
@@ -560,7 +552,6 @@ int port_dbg_menu_sky_begin_camera(void *cam, int single_cam)
     port_dbg_menu_get_sky_config(&cfg);
     if (port_menu_scene_active()) {
         /* GOAL A: sunset framing, but clouds and Zi sky shared with battle. */
-        cfg.enabled = 1;
         cfg.preset = PORT_DBG_SKY_SUNSET;
         cfg.custom_sun = 1;
         cfg.sun_elev_deg = g_menu_scene_sun_elevation;
@@ -794,7 +785,6 @@ void port_dbg_menu_apply_sky_lighting(void *lobj_head)
     port_dbg_menu_get_sky_config(&cfg);
     if (port_menu_scene_active()) {
         /* GOAL A: sunset framing, but clouds and Zi sky shared with battle. */
-        cfg.enabled = 1;
         cfg.preset = PORT_DBG_SKY_SUNSET;
         cfg.custom_sun = 1;
         cfg.sun_elev_deg = g_menu_scene_sun_elevation;

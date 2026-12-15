@@ -179,6 +179,7 @@ layout(std140, set = 3, binding = 2) uniform WetSurface {
     vec4 inv_view[3];
     vec4 paint_tune[4];
     vec4 drift[4];
+    vec4 ground; /* x = extra roughness on wet pavement */
 } wet;
 // Scene-light tint for alpha-blended smoke (audit V7): the hue of the frame's
 // light, packed by gfx.c as 10-bit RGB in DebugTint flags[2] with bit 30 as
@@ -342,10 +343,10 @@ vec3 stage_wet_film(vec3 ground, vec2 xz, vec3 n, vec3 incident, mat3 view_to_wo
     vec3 reflection = view_to_world * reflect(incident, film_normal);
     vec3 sky = mix(wet.sky_horizon.rgb, wet.sky_color.rgb, clamp(reflection.y, 0.0, 1.0));
     if (wet.sky_horizon.w > 0.5)
-        sky = textureLod(u_env_cube, reflection, mix(4.5, 1.35, film)).rgb;
+        sky = textureLod(u_env_cube, reflection, mix(4.5, 1.35 + 1.25 * wet.ground.x, film)).rgb;
 
     float grazing = 1.0 - clamp(dot(film_normal, -incident), 0.0, 1.0);
-    float fresnel = 0.040 + 0.48 * grazing * grazing * grazing;
+    float fresnel = 0.040 + mix(0.48, 0.17, wet.ground.x) * grazing * grazing * grazing;
     return mix(ground * (1.0 - 0.50 * film), sky, fresnel * film);
 }
 

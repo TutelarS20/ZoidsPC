@@ -606,7 +606,7 @@ void render_frame_with_fsr(Frame *f, float alpha, GfxCmd *cmd, GfxTexture *hudle
 #if defined(ENABLE_DEBUG_MENU) || defined(ENABLE_ENHANCED_SKY)
             /* Only the battle camera has world-space receivers for this sky. */
             if (cloud_shadow && !view && f->sky.active && !f->garage.active &&
-                !port_menu_scene_active() && ao_camera_valid && efb_depth_sampleable &&
+                ao_camera_valid && efb_depth_sampleable &&
                 fog_noise && fog_noise_sampler)
                 post_uniform[POST_CLOUD_SHADE] = 0.28f * SDL_clamp(f->sky.ubo.sun_dir[3], 0.f, 1.f) *
                     SDL_clamp(f->sky.ubo.sun_dir[1] * 2.f, 0.f, 1.f);

@@ -92,7 +92,7 @@ extern u8 frame_has_world; /* this frame marked a view of the world (battles) */
 extern u8 vn_layout;
 extern u8 hud_full_width;
 extern u8 edge_fill; /* perspective menu scenes: edge draws fill to the picture's sides */
-extern u8 vn_bl_backdrop;
+extern u8 vn_backdrop;
 extern s32 anchor; /* port_gx_set_anchor: push 4:3-pixel draws to an edge (-1 left, 0 centre, +1 right) */
 
 extern u8 line_width, point_size, line_tex_offset, point_tex_offset;
