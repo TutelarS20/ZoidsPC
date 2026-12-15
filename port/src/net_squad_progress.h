@@ -7,6 +7,7 @@ typedef struct SquadProgress {
     int8_t flags[ZOIDS_CAMPAIGN_FLAG_BYTES];
     SquadStock stock;
 } SquadProgress;
+unsigned squad_auto_variant(const SquadProgress *progress, unsigned preferred, unsigned roll);
 unsigned squad_final_rank(const SquadProgress *progress, unsigned rank);
 void squad_trace_campaign(const SquadProgress *progress);
 void squad_resume(SquadProgress *progress);

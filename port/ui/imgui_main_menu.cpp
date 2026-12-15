@@ -21,7 +21,7 @@ int port_input_listening(void);
 }
 using namespace imk;
 namespace {
-enum Page { Main, Mission, NewLoad, Versus, SaveList, NewOptions, Config, BattleChoice, HostChoice, Online, OnlineSlots, OnlineIP };
+enum Page { Main, Quit, Mission, NewLoad, Versus, SaveList, NewOptions, Config, BattleChoice, HostChoice, Online, OnlineSlots, OnlineIP };
 struct View { Page page = Main; int cursor = 0, mode = 0, campaign = 0; };
 struct Menu {
     View view, old;
@@ -46,7 +46,9 @@ Menu menu;
 std::optional<Menu> suspended_title;
 std::mutex lock;
 const char *const main_rows[] = {"ZOIDS BATTLE", "MISSION MODE", "VS MODE", "ZOIDS FIST",
-                                "4P BATTLE", "ZOIDS MUSEUM", "CONFIG"};
+                                "4P BATTLE", "ZOIDS MUSEUM", "CONFIG", "QUIT GAME"};
+constexpr int quit_row = IM_ARRAYSIZE(main_rows) - 1;
+const char *const quit_rows[] = {"NO", "YES"};
 const char *const mission_rows[] = {"ZOIDS VS. III STORY", "BATTLE LEGENDS CAMPAIGN"};
 const char *const config_tabs[PORT_CONFIG_TAB_COUNT] = {
     "AUDIO", "GAMEPLAY", "DISPLAY", "RENDERING", "GRAPHICS", "CONTROLS", "MODS",
@@ -83,6 +85,7 @@ const char *const online_ip_rows[] = {"CONNECT", "PASTE", "CLEAR", "KEYPAD"};
 const char *const keypad_rows[] = {"CONNECT", "DELETE", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "."};
 const char *const vs_rows[] = {"CPU BATTLE", "2P BATTLE"};
 const char *const *rows(const View &v) {
+    if (v.page == Quit) return quit_rows;
     return v.page == Main ? main_rows : v.page == Mission ? mission_rows :
            v.page == NewLoad ? load_rows : v.page == Versus ? vs_rows :
            v.page == BattleChoice ? battle_rows : v.page == OnlineIP ? (menu.keypad ? keypad_rows : online_ip_rows) :
@@ -93,7 +96,7 @@ int count(const View &v) {
     if (v.page == OnlineIP) return menu.keypad ? IM_ARRAYSIZE(keypad_rows) : IM_ARRAYSIZE(online_ip_rows);
     if (v.page == BattleChoice || v.page == OnlineSlots) return 4;
     if (v.page == Config) return config_rows(menu.tab);
-    if (v.page == Main) return 7;
+    if (v.page == Main) return IM_ARRAYSIZE(main_rows);
     if (v.page == Mission && !port_bl_available) return 1;
     if (v.page == SaveList) return 4;
     return 2;
@@ -144,6 +147,7 @@ const char *row_label(const View &v, int i) {
 }
 const char *breadcrumb(const View &v) {
     if (v.page == Main) return "MAIN MENU";
+    if (v.page == Quit) return "QUIT GAME?";
     if (v.page == Mission) return "MISSION MODE";
     if (v.page == Versus) return main_rows[v.mode];
     if (v.page == HostChoice) return "ZOIDS BATTLE > HOST";
@@ -498,6 +502,7 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
     }
     if (back) {
         if (v.page == Main) return 0;
+        if (v.page == Quit) { change({Main, quit_row}); return 3; }
         if (v.page == SaveList || v.page == NewOptions)
             change({v.mode == 0 ? BattleChoice : NewLoad, v.mode == 0 && v.page == NewOptions,
                     v.mode, v.campaign});
@@ -515,13 +520,25 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
     menu.view = v;
     if (!confirm) return sound;
     if (v.page == Main) {
-        if (v.cursor == 1) change({Mission, 0, 1, 0});
+        if (v.cursor == quit_row) change({Quit});
+        else if (v.cursor == 1) change({Mission, 0, 1, 0});
         else if (v.cursor == 0) change({BattleChoice});
         else if (v.cursor == 2 || v.cursor == 3) change({Versus, 0, v.cursor, 0});
         else if (v.cursor == 6) {
             open_config();
         }
         else { *choice = {v.cursor, 0, -1, -1, 0}; menu.final = true; }
+    } else if (v.page == Quit) {
+        if (!v.cursor) { change({Main, quit_row}); return 3; }
+        // Use the same shutdown path as closing the window.
+        SDL_Event event{};
+        event.type = SDL_EVENT_QUIT;
+        if (!SDL_PushEvent(&event)) {
+            SDL_Log("Quit request failed: %s", SDL_GetError());
+            return 3;
+        }
+        menu.final = true;
+        return 2;
     } else if (v.page == Mission) {
         change({NewLoad, 0, 1, v.cursor});
     } else {
@@ -706,8 +723,8 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
                 if (!graphics && s.restart) text("(requires restart)",
                     x+width*.46f,y+6.f,16.f,c(190,190,190,200),font_stats);
                 char value[80];
-                if (s.kind==PORT_SETTING_CHOICE) std::snprintf(value,sizeof value,"< %s >",s.value);
-                else std::snprintf(value,sizeof value,"%s",s.value);
+                if (s.kind==PORT_SETTING_CHOICE) std::snprintf(value,sizeof value,"< %s >",port_tr(s.value));
+                else std::snprintf(value,sizeof value,"%s",port_tr(s.value));
                 float value_size=graphics?21.f:23.f;
                 auto *value_font=text_font(font_stats, value);
                 float value_width=value_font ? value_font->CalcTextSizeA(lt.len_px(value_size),10000,0,value).x/lt.scale : 0;

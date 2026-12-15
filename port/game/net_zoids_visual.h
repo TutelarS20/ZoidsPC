@@ -29,6 +29,8 @@ void zb_capture_weapon_hud(int slot, ZbHud *out);
 int zb_camera_lock_match(const void *camera, const float aim[3], const float target[3]);
 void zb_present_weapon_mounts(void);
 int zb_weapon_distances(int slot, float *body_to_model, float *mount_to_model);
+int zb_local_voice_slot(void);
+bool zb_route_friendly_hit(unsigned slot);
 int zb_join_visual_active(void);
 bool zb_intro_ready(unsigned attempt, int player);
 const ZbHud *zb_join_hud(void);

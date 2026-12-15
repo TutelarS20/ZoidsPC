@@ -390,7 +390,7 @@ void game0_vs3(void)
     waitFps = 0;
 #endif
     OSReport(lit_1315);
-    camVoiceOn(Zoid[0].person, 2);
+    camVoiceOn(Zoid[zb_local_voice_slot()].person, 2);
     OSReport(lit_1316);
     gameTime = 36180;
     if (GameMode.game_type == 2 || GameMode.game_type == 3 || GameMode.game_type == 5) {

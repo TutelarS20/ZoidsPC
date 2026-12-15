@@ -317,7 +317,7 @@ void draw_paint_shop(bool setting,
         }
         if (view.has_visor) {
             bool tint = visor[3] > .5f;
-            if (ImGui::Checkbox("Tint visor", &tint)) {
+            if (ImGui::Checkbox(port_tr("Tint visor"), &tint)) {
                 visor[3] = tint ? 1.f : 0.f;
                 command.action = PAINT_SHOP_COLORS;
             }
@@ -330,7 +330,7 @@ void draw_paint_shop(bool setting,
         ImGui::Spacing();
         section("PRESETS", 30.f, HudColorRole::Action);
         ImGui::SetNextItemWidth(-1);
-        if (ImGui::BeginCombo("##preset", "Load saved preset")) {
+        if (ImGui::BeginCombo("##preset", port_tr("Load saved preset"))) {
             for (int i = 0; i < view.preset_count; ++i) {
                 ImGui::PushID(i);
                 if (ImGui::Selectable(view.presets[i])) {
@@ -340,25 +340,25 @@ void draw_paint_shop(bool setting,
                 }
                 ImGui::PopID();
             }
-            if (!view.preset_count) ImGui::TextDisabled("No presets saved yet");
+            if (!view.preset_count) ImGui::TextDisabled("%s", port_tr("No presets saved yet"));
             ImGui::EndCombo();
         }
         ImGui::SetNextItemWidth(-1);
-        ImGui::InputTextWithHint("##name", "Preset name", name, sizeof name);
+        ImGui::InputTextWithHint("##name", port_tr("Preset name"), name, sizeof name);
         bool existing = false;
         for (int i = 0; i < view.preset_count; ++i)
             existing |= std::strcmp(name, view.presets[i]) == 0;
         ImGui::BeginDisabled(!name[0]);
-        if (ImGui::Button(existing ? "Replace and apply" : "Save and apply")) {
+        if (ImGui::Button(port_tr(existing ? "Replace and apply" : "Save and apply"))) {
             command.action = PAINT_SHOP_SAVE;
             SDL_strlcpy(command.name, name, sizeof command.name);
         }
         ImGui::EndDisabled();
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::Button("Back [B / Esc]")) command.action = PAINT_SHOP_CLOSE;
-        if (existing) ImGui::TextWrapped("Only this Zoid will change.");
-        if (view.message[0]) ImGui::TextWrapped("%s", view.message);
+        if (ImGui::Button(port_tr("Back [B / Esc]"))) command.action = PAINT_SHOP_CLOSE;
+        if (existing) ImGui::TextWrapped("%s", port_tr("Only this Zoid will change."));
+        if (view.message[0]) ImGui::TextWrapped("%s", port_tr(view.message));
     }
     ImGui::End();
     ImGui::PopFont();

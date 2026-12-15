@@ -3,6 +3,30 @@
 #include <assert.h>
 #include <string.h>
 
+static void campaign_routes(void)
+{
+    SquadProgress p = {0};
+    // Reproduce a save with B000, B004 ... B036 cleared.
+    memset(p.flags + 10, 0x11, 5);
+    for (unsigned roll = 0; roll < 3; ++roll)
+        assert(squad_auto_variant(&p, 0, roll) == roll + 1);
+    for (unsigned mask = 0; mask < 16; ++mask) {
+        p.flags[14] = (int8_t)((mask << 4) | 15);
+        for (unsigned last = 0; last < 4; ++last) {
+            p.variant = last;
+            unsigned seen = 0;
+            for (unsigned roll = 0; roll < 4; ++roll) {
+                unsigned next = squad_auto_variant(&p, last, roll);
+                assert(next < 4);
+                seen |= 1u << next;
+            }
+            unsigned expected = !mask ? 1u << last :
+                mask == 15 ? 15 ^ (1u << last) : 15 ^ mask;
+            assert(seen == expected);
+        }
+    }
+}
+
 static void campaign_loop(void)
 {
     SquadProgress p = {.bp = STOCK_MAX_BP - 1, .variant = 3};
@@ -41,6 +65,7 @@ static void exclusive_models(void)
 int main(void)
 {
     exclusive_models();
+    campaign_routes();
     campaign_loop();
     SquadStock stock = {0}, loaded;
     unsigned bp = 100;

@@ -1129,7 +1129,7 @@ void game1_vs3(void)
         case 1:
             gameStartTm++;
             if (gameStartTm == 0x3c) {
-                zdVoiceSc(Zoid, 2);
+                zdVoiceSc(&Zoid[zb_local_voice_slot()], 2);
             }
             if (gameStartTm > 0x12c) {
                 gameStartZoid_vs3();
@@ -1571,7 +1571,7 @@ void voiceSet_vs3(s32 who)
         if (GameMode.game_type == 1 || GameMode.game_type == 3) {
             TeaBgm(who == 1 ? 9 : 10);
             if (who == 1) {
-                zdVoiceSc(&Zoid[0], 7);
+                zdVoiceSc(&Zoid[zb_local_voice_slot()], 7);
             } else {
                 for (i = 1; i < 16; i++) {
                     z = &Zoid[i];

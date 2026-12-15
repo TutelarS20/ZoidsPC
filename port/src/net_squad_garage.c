@@ -140,8 +140,8 @@ int squad_start(int host, const PortOnlineLobbyActions *action)
     team.active = 1;
     team.host = host;
     if (host && load) {
-        team.shop.route_locked = team.progress.stage != ZOIDS_BATTLE_STAGES;
         squad_resume(&team.progress);
+        team.shop.route_locked = team.progress.stage != 0;
     }
     if (host && !load) {
         zoids_native_initial_flags(team.progress.flags);
@@ -324,7 +324,8 @@ int squad_entry_confirm(unsigned pilot, unsigned route)
     SquadProfile *profile = &team.profiles[seat];
     if (!squad_profile_edit(profile, seat, SQUAD_PILOT, pilot)) return 0;
     if (team.host && !team.shop.route_locked) {
-        team.progress.variant = route ? route - 1 : (unsigned)zoids_native_variant(pilot);
+        team.progress.variant = route ? route - 1 :
+            squad_auto_variant(&team.progress, zoids_native_variant(pilot), SDL_rand_bits());
         select_arena();
         team.shop.route_locked = 1;
         ++team.shop.revision;

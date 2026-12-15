@@ -496,8 +496,8 @@ void draw_save_terminal(ImDrawList *dl, const LayoutTransform &lt, const PortSav
             draw_box_text(dl, font, 25, detail, lt, info_x + info_w - date_w, y + 10,
                           date_w, h * .46f, AlignH::Right, secondary);
         const int seconds = row.seconds;
-        SDL_snprintf(detail, sizeof detail, "%s %02d     PLAY TIME  %02d:%02d:%02d",
-                     save.mission ? "STAGE" : row.farm ? "FARM" : "BATTLE", row.stage,
+        SDL_snprintf(detail, sizeof detail, "%s %02d     %s  %02d:%02d:%02d",
+                     port_tr(save.mission ? "STAGE" : row.farm ? "FARM" : "BATTLE"), row.stage, port_tr("PLAY TIME"),
                      seconds / 3600, seconds / 60 % 60, seconds % 60);
         const float stats_w = info_w * .34f;
         draw_box_text(dl, font, 26, detail, lt, info_x, y + h * .53f,

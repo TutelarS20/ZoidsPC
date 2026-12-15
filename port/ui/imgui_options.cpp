@@ -550,7 +550,7 @@ static void draw_pc_options(ImDrawList *dl, const LayoutTransform &right, const 
         const char *value = port_pc_option_value(option, &restart);
         char text[64];
         std::snprintf(text, sizeof text, "%s %s %s", port_pc_option_can(option, -1) ? "<" : " ",
-                      value, port_pc_option_can(option, 1) ? ">" : " ");
+                      port_tr(value), port_pc_option_can(option, 1) ? ">" : " ");
         draw_label(dl, right, text, x + width - 18, AlignH::Right, y + (restart ? 17 : 24),
                    25, 2, COL_WHITE, COL_OUTLINE, 1.0f, 2.0f, true);
         if (restart) {

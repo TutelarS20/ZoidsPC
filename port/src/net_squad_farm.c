@@ -59,7 +59,7 @@ void squad_victory(SquadProgress *progress, const BattleConfig *config, const Zo
     memcpy(progress->flags, flags.system_flags, sizeof progress->flags);
     progress->bp = save.money;
     progress->stage = save.next_stage;
-    progress->variant = progress->stage ? config->arena_variant : 0;
+    progress->variant = config->arena_variant; // Remember the last route across the stage-zero save.
     progress->ranked = progress->stage ? progress->ranked + 1 : 0;
     progress->rank_sum = progress->stage ? progress->rank_sum + (result->rank ? result->rank : 1) : 0;
 }

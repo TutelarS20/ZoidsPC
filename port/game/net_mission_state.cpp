@@ -180,7 +180,7 @@ static ZbMotion zb_last_motion[2];
 /* Optional cosmetic datagram. The last few ticks overlap between sends;
    attempt + serial deduplicate retries without a reliable queue. */
 enum { ZB_FX_HISTORY = 20, ZB_FX_PENDING = 40, ZB_FX_AGE = 8 };
-enum { ZB_FX_MOVEMENT = 4, ZB_FX_DRIFT = 5, ZB_FX_SKID = 0x39, ZB_FX_JUMP = 0x3c };
+enum { ZB_FX_MOVEMENT = 4, ZB_FX_DRIFT = 5, ZB_FX_FRIENDLY_HIT = 8, ZB_FX_SKID = 0x39, ZB_FX_JUMP = 0x3c };
 constexpr int ZB_FX_HEADER = 2 * sizeof(u32);
 struct ZbFxEvent {
     u32 tick;
@@ -284,6 +284,33 @@ void zb_record_effect(int type, int mode, const float *pos,
     zb_fx_record(e);
 }
 
+int zb_local_voice_slot(void)
+{
+    if (!net_zoids_session()) return 0;
+    const int slot = zoids_roster_slot_for_identity(zoids_lobby_player());
+    return slot >= 0 && slot < ZOIDS_NET_MAX_SLOTS ? slot : 0;
+}
+
+// The host detects friendly fire. Reuse the ordered, deduplicated event
+// stream so only the victim's machine runs its native reaction script.
+bool zb_route_friendly_hit(unsigned slot)
+{
+    if (!net_zoids_arena_active()) return true;
+    const int owner = zoids_roster_identity_for_slot(slot);
+    const int local = zoids_lobby_player();
+    if (getenv("ZOIDS_SQUAD_TRACE"))
+        OSReport("SQUAD: friendly hit slot=%u owner=%d local=%d\n", slot, owner, local);
+    if (owner < 0 || owner == local) return true;
+    if (local == ZOIDS_HOST) {
+        ZbFxEvent e = {};
+        e.mode = ZB_FX_FRIENDLY_HIT;
+        e.slot = (u8)slot;
+        e.mount = ZB_FX_WORLD;
+        zb_fx_record(e);
+    }
+    return false;
+}
+
 void zb_record_footstep(const float *pos, float vx, float vz)
 {
     if (!net_zoids_arena_active() || zoids_lobby_player() != 0) return;
@@ -372,6 +399,9 @@ static int zb_fx_rx(const u8 *data, int length)
             (i && e.tick < packet.events[i - 1].tick)) return 0;
         if (!e.mode) {
             if (e.slot != ZB_FX_WORLD || e.mount != ZB_FX_WORLD) return 0;
+        } else if (e.mode == ZB_FX_FRIENDLY_HIT) {
+            if (e.type || e.mount != ZB_FX_WORLD || e.slot >= ZOIDS_NET_MAX_SLOTS ||
+                !zb_roster_slot(e.slot)) return 0;
         } else if (e.mode == ZB_FX_DRIFT) {
             if ((e.type != ZB_FX_SKID && e.type != ZB_FX_JUMP && e.type != ZB_FX_FOOTSTEP) ||
                 e.slot >= DRIFT_SURFACES || e.mount != ZB_FX_WORLD ||
@@ -405,6 +435,12 @@ static void zb_fx_play(u32 tick)
         if (e.tick > tick) break;
         ++zb_fx_read;
         if (tick - e.tick > 2 * ZB_FX_AGE) continue;
+        if (e.mode == ZB_FX_FRIENDLY_HIT) {
+            if (zb_join_visual_active() && e.slot == zb_local_voice_slot() &&
+                Zoid[e.slot].health > 0)
+                zdVoiceSc(&Zoid[e.slot], 14);
+            continue;
+        }
         if (!e.type) {
             float pos[3] = {e.matrix[0][3], e.matrix[1][3], e.matrix[2][3]};
             zoid_footstep_push_xyz(pos, e.matrix[0][0], e.matrix[0][1]);
@@ -771,6 +807,8 @@ extern "C" int port_net_zoids_replica_step(u32 attempt)
     ++zb_visual_ticks;
     if (const ZbHud *h = zb_join_hud()) {
         /* Only the renderer's intro phase; never run the start transition. */
+        if (h->start == 1 && gameStartTm < 60 && h->intro_tick >= 60)
+            zdVoiceSc(&Zoid[zb_local_voice_slot()], 2);
         gameStartF = h->start;
         gameStartTm = h->intro_tick;
         zb_present_target(zoids_roster_slot_for_identity(zoids_lobby_player()), h->target);

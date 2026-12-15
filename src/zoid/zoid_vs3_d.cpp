@@ -560,6 +560,7 @@ void zdVoiceSc_vs3(ZoidState *zoid, s32 id)
     s32 voice;
 
     if (!zoid || !zoid->joint || !zoid->field_0028) return;
+    if (id == 14 && !zb_route_friendly_hit(zoid->index)) return;
     script = (VoiceEntry *)binB(zoid->field_0028, id);
     if (!script) {
         OSReport("no script ---------[%d] \n", id);
@@ -567,7 +568,7 @@ void zdVoiceSc_vs3(ZoidState *zoid, s32 id)
     }
 
     flag = GameMode.game_type == 2 || GameMode.game_type == 3;
-    if (!flag && (zoid == &Zoid[0] || zoid == &Zoid[2])) flag = 1;
+    if (!flag && (zoid == &Zoid[zb_local_voice_slot()] || zoid == &Zoid[2])) flag = 1;
     if (!flag) {
         if (!camTmp || camTmp->zoid_distance[zoid->index] > 500.0f) return;
     }
