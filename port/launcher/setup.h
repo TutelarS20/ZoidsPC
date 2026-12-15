@@ -14,7 +14,7 @@ struct SetupWizard {
     std::string base, folder, image[2], patch, dolphin, error, result, last_log;
     bool existing = false;
     DiscImage disc_info[2];
-    bool selected[3]{}, paint = false;
+    bool selected[3]{};
     struct Task { int game; const char *runtime, *title; };
     std::vector<Task> tasks;
     size_t current = 0;

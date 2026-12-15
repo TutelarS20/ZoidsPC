@@ -38,16 +38,15 @@ enum class Destination { Missing, Directory, Blocked };
 Destination install_destination(const std::string &path);
 
 struct InstallJob {
-    enum Phase { Extracting, CancelRequested, Finishing, Painting, SkipPaint, Done };
+    enum Phase { Extracting, CancelRequested, Finishing, Done };
     enum Step { Preparing, Converting, ReadingPatch, Patching, Unpacking, ConvertingData };
     std::atomic<Phase> phase{Extracting};
-    std::atomic<bool> skip_paint{false};
     std::atomic<Step> step{Preparing};
     std::atomic<float> progress{0.f};
     std::string base, extractor, image, log, message, dolphin, patch;
     const InstallGame *game = nullptr;
     bool replace = false, desktop = false, start_menu = false;
-    bool success = false, prepare_models = false;
+    bool success = false;
     std::string runtime;
 
     void cancel();

@@ -301,7 +301,7 @@ void draw_startup_settings(Settings &draft)
 
     checkbox(port_tr("Start in fullscreen"), draft, Fullscreen);
     checkbox(port_tr("Skip opening movies and title demos"), draft, SkipMovies);
-    checkbox(port_tr("Prepare missing paint at startup"), draft, PreparePaint);
+    checkbox(port_tr("Prepare missing paint on the game loading screen"), draft, PreparePaint);
 }
 
 void draw_settings_tabs(Settings &draft,

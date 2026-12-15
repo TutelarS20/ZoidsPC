@@ -298,7 +298,7 @@ if(WIN32)
         "${ZOIDS_IMGUI_SRC}" "${ZOIDS_IMGUI_SRC}/backends")
     target_include_directories(zoids_launcher SYSTEM PRIVATE "${ZOIDS_VULKAN_HEADERS}" "${ZOIDS_VOLK_SRC}")
     target_compile_definitions(zoids_launcher PRIVATE IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS VK_NO_PROTOTYPES)
-    target_compile_definitions(zoids_launcher PRIVATE ZOIDS_LAUNCHER_VERSION="0.1.9-alpha")
+    target_compile_definitions(zoids_launcher PRIVATE ZOIDS_LAUNCHER_VERSION="0.1.10-alpha")
     if(ENABLE_DEBUG_MENU)
         target_compile_definitions(zoids_launcher PRIVATE ZOIDS_LAUNCHER_DEBUG_MENU=1)
     endif()
@@ -323,7 +323,7 @@ if(WIN32)
     set(UPDATE_EXE "${CMAKE_CURRENT_BINARY_DIR}/zoids_update.exe")
     file(TO_NATIVE_PATH "${UPDATE_EXE}" UPDATE_OUT)
     add_custom_command(OUTPUT "${UPDATE_EXE}"
-        COMMAND "${ZOIDS_CSC}" /nologo /optimize+ /platform:x64
+        COMMAND "${ZOIDS_CSC}" /nologo /target:winexe /optimize+ /platform:x64
             /reference:System.IO.Compression.dll,System.IO.Compression.FileSystem.dll,System.Web.Extensions.dll
             "/out:${UPDATE_OUT}" Update.cs
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/launcher"

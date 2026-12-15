@@ -444,39 +444,6 @@ void publish(InstallJob &job, const std::string &stage, const std::string &id)
 
 // VS III is already installed at this point. A missing or interrupted cache
 // must never roll back the game or invalidate a previously saved palette.
-void prepare_paint(InstallJob &job, const std::string &work, SDL_IOStream *log)
-{
-    const auto tool = std::string(SDL_GetBasePath()) + "PrepararPintura.exe";
-    if (!is_path_type(tool, SDL_PATHTYPE_FILE)) {
-        job.message += "\nPaint Workshop unavailable. PrepararPintura.exe is missing.";
-        return;
-    }
-    const auto stop = work + "/skip-paint";
-    const char *args[] = {tool.c_str(), "--quiet", "--root", job.base.c_str(),
-                          "--stop-file", stop.c_str(), nullptr};
-    const auto installed = job.message;
-    job.progress = 0.f;
-    job.phase = InstallJob::Painting;
-    if (job.skip_paint.load()) {
-        job.message += "\nPaint preparation skipped. Run PrepararPintura.exe to resume.";
-        return;
-    }
-    SDL_IOprintf(log, "\nPreparing VS III paint cache...\n");
-    bool signaled = false;
-    const bool ok = run_child(job, args, log, "PrepararPintura.exe",
-        [&](const std::string &line) {
-            unsigned done, total;
-            if (std::sscanf(line.c_str(), "%u/%u", &done, &total) == 2 && total && done <= total)
-                progress_at_least(job, float(done) / total);
-        }, [&] {
-            if (!signaled && job.phase.load() == InstallJob::SkipPaint)
-                signaled = SDL_SaveFile(stop.c_str(), "1", 1);
-        });
-    if (!ok) {
-        const auto detail = signaled ? std::string(port_tr("Paint preparation skipped.")) : job.message;
-        job.message = installed + "\n" + detail + "\nRun PrepararPintura.exe to resume.";
-    }
-}
 } // namespace
 
 DiscImage inspect_disc(const std::string &image)
@@ -582,12 +549,8 @@ Destination install_destination(const std::string &path)
 void InstallJob::cancel()
 {
     if (!runtime.empty()) return; // Do not interrupt verified DLL publication.
-    skip_paint = true;
     Phase expected = Extracting;
-    if (!phase.compare_exchange_strong(expected, CancelRequested)) {
-        expected = Painting;
-        phase.compare_exchange_strong(expected, SkipPaint);
-    }
+    phase.compare_exchange_strong(expected, CancelRequested);
 }
 
 void InstallJob::run()
@@ -642,8 +605,6 @@ void InstallJob::run()
                 Phase expected = Extracting;
                 if (phase.compare_exchange_strong(expected, Finishing)) {
                     publish(*this, stage, id);
-                    if (success && prepare_models && game == &install_games[1])
-                        prepare_paint(*this, work, output);
                     if (success) progress = 1.f;
                 } else
                     message = port_tr("Installation canceled.");

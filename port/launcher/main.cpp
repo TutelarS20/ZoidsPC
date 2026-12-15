@@ -894,6 +894,8 @@ int run(SDL_Window *window, SDL_Renderer *renderer, const char *base, const std:
                 launcher.refresh_installs();
         };
         const bool vsync = SDL_SetRenderVSync(renderer, 1);
+        // Bring the launcher forward once after startup checks, without pinning it above other apps.
+        SDL_RaiseWindow(window);
         while (!quit && !launcher.done) {
             SDL_Event event;
             if ((launcher.game_run.running() || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)) &&

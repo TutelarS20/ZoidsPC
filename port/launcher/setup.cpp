@@ -111,7 +111,6 @@ void SetupWizard::discs()
         ImGui::TextWrapped("%s", port_tr("The patch requires a clean Japanese disc. Use Reinstall for local data-vs3 or choose a new data folder."));
     if (!image[1].empty()) {
         row(Pick::Patch, port_tr("English patch"), patch, port_tr("Optional .rar, .zip or .xdelta for a clean Japanese disc"), true);
-        ImGui::Checkbox(port_tr("Prepare Paint Workshop after extraction"), &paint);
     }
     row(Pick::BL, "Battle Legends", image[0], port_tr("Optional US disc or Japanese VS II"), true);
     row(Pick::Dolphin, "DolphinTool.exe", dolphin, requires_converter() ?
@@ -178,7 +177,6 @@ std::unique_ptr<InstallJob> SetupWizard::next()
         job->extractor = base + "zoids_extract.exe";
         job->dolphin = dolphin;
         if (task.game) job->patch = patch;
-        job->prepare_models = paint;
     }
     return job;
 }
@@ -219,7 +217,8 @@ SetupWizard::Pick SetupWizard::draw(bool pending, InstallJob *job, const std::st
             ImGui::Text("%s    %s: %s", startup.enabled(Fullscreen) ? port_tr("Fullscreen") : port_tr("Windowed"), port_tr("Opening movies"),
                         startup.enabled(SkipMovies) ? port_tr("Skip") : port_tr("Play"));
             if (!image[0].empty() || !image[1].empty()) ImGui::TextWrapped("%s: %s", port_tr("Game data"), folder.c_str());
-            if (!image[1].empty()) ImGui::Text("Paint Workshop: %s", paint ? port_tr("Prepare") : port_tr("Skip"));
+            ImGui::Text("%s: %s", port_tr("Paint during game loading"),
+                        startup.enabled(PreparePaint) ? port_tr("Prepare") : port_tr("Skip"));
             for (const auto &t : tasks) {
                 ImGui::BulletText("%s", port_tr(t.title));
                 ImGui::TextWrapped("%s", t.runtime ? base.c_str() : image[t.game].c_str());
@@ -289,10 +288,6 @@ void draw_install_progress(InstallJob *job)
         status = port_tr("Canceling and removing partial data...");
     else if (phase == InstallJob::Finishing)
         status = port_tr("Finishing...");
-    else if (phase == InstallJob::Painting)
-        status = port_tr("Preparing Paint Workshop. This may take several minutes...");
-    else if (phase == InstallJob::SkipPaint)
-        status = port_tr("Finishing the current paint models...");
     else
         switch (job->step.load()) {
         case InstallJob::Converting: status = port_tr("Converting to ISO with DolphinTool..."); break;
@@ -304,8 +299,8 @@ void draw_install_progress(InstallJob *job)
         }
     ImGui::TextWrapped("%s", status);
     ImGui::ProgressBar(progress, {-1.f, 0.f});
-    ImGui::BeginDisabled(!job->runtime.empty() || (phase != InstallJob::Extracting && phase != InstallJob::Painting));
-    if (ImGui::Button(phase == InstallJob::Painting ? port_tr("Skip paint preparation") : port_tr("Cancel")))
+    ImGui::BeginDisabled(!job->runtime.empty() || phase != InstallJob::Extracting);
+    if (ImGui::Button(port_tr("Cancel")))
         job->cancel();
     ImGui::EndDisabled();
 }

@@ -132,7 +132,9 @@ int port_launcher(int argc, char **argv)
     append_arg(cmd, sizeof cmd, "--child");
     STARTUPINFOA si = {sizeof si};
     PROCESS_INFORMATION pi;
-    if (!CreateProcessA(exe, cmd, NULL, NULL, TRUE, CREATE_SUSPENDED, NULL, NULL, &si, &pi))
+    // Keep an interactive terminal when launched from one, otherwise stay console-free.
+    const DWORD flags = CREATE_SUSPENDED | (GetConsoleWindow() ? 0 : CREATE_NO_WINDOW);
+    if (!CreateProcessA(exe, cmd, NULL, NULL, TRUE, flags, NULL, NULL, &si, &pi))
         port_fatal("launcher: cannot start the game (error %lu)\n", GetLastError());
     AssignProcessToJobObject(job, pi.hProcess);
     ResumeThread(pi.hThread);
