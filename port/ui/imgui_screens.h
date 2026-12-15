@@ -45,7 +45,7 @@ int saveload_slot_at(const PortSaveLoad *s, float y);
 void draw_threat(ImDrawList *dl, const imk::LayoutTransform &lt, const ImSnapshot<int> &snapshot, Uint32 now);
 void draw_hud(ImDrawList *dl, const imk::LayoutTransform &lt, const ImSnapshot<PortHud> &snapshot, Uint32 now);
 void draw_title(ImDrawList *dl, const imk::LayoutTransform &lt, const ImTitleMenu &snapshot, Uint32 now);
-void draw_main_menu(ImDrawList *dl, const imk::LayoutTransform &lt, Uint32 now);
+bool draw_main_menu(ImDrawList *dl, const imk::LayoutTransform &lt, Uint32 now);
 bool draw_farm_config(ImDrawList *dl, const imk::LayoutTransform &lt, Uint32 now);
 bool main_menu_join_key(const SDL_KeyboardEvent &key);
 void draw_pause(ImDrawList *dl, const imk::LayoutTransform &lt, const ImSnapshot<PortPause> &snapshot, Uint32 now);

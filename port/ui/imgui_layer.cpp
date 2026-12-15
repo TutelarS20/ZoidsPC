@@ -781,10 +781,17 @@ void imgui_layer_build(unsigned w, unsigned h, int ox, int oy, int pw, int ph,
         if (online_pause || online_result.visible) battle.hud.value.timer = -1;
         if (online_pause) battle.hud.value.paused = 1;
         if (native_text && online_pause) draw_pause(dl, tw::root("pause",lt), battle.pause, now);
+        // CONFIG supplies its own neutral grays. Keep the amber HUD tint off its vertices.
+        int config_begin = 0, config_end = 0;
         if (!native_text) {
-            if (!port_menu_scene_active())
+            if (port_menu_scene_active()) {
+                config_begin = dl->VtxBuffer.Size;
+                if (draw_main_menu(dl, tw::root("title",lt), now))
+                    config_end = dl->VtxBuffer.Size;
+            } else {
                 draw_hud(dl, tw::root("hud",lt), battle.hud, now);
-            draw_title(dl, tw::root("title",lt), title, now);
+                draw_title(dl, tw::root("title",lt), title, now);
+            }
         }
         if (!port_menu_scene_active())
             draw_threat(dl, lt, battle.threat, now);
@@ -793,7 +800,13 @@ void imgui_layer_build(unsigned w, unsigned h, int ox, int oy, int pw, int ph,
         auto text = tw::root(nullptr,lt);
         const auto *slots = fresh(battle.saveload.tick,now) && battle.saveload.value.on
                            ? &battle.saveload.value : nullptr;
-        const bool terminal = draw_farm_config(dl,lt,now) || draw_game_terminal(dl,lt);
+        const int farm_begin = dl->VtxBuffer.Size;
+        const bool farm_config = draw_farm_config(dl,lt,now);
+        if (farm_config) {
+            config_begin = farm_begin;
+            config_end = dl->VtxBuffer.Size;
+        }
+        const bool terminal = farm_config || draw_game_terminal(dl,lt);
         if (!terminal && !draw_entry_hud(dl,lt)) {
             draw_pictures(dl,text,PIC_OVERLAY,garage.occluded,nullptr,slots);
             if (!garage.occluded)
@@ -818,7 +831,7 @@ void imgui_layer_build(unsigned w, unsigned h, int ox, int oy, int pw, int ph,
                           opacity*.13f,4,IM_COL32_BLACK);
         const int preset = port_config_hud_palette();
         hud_palette_apply(layer.background, preset);
-        hud_palette_apply(dl, preset);
+        hud_palette_apply(dl, preset, config_begin, config_end);
         const auto loading = port_battle_loading_state();
         if (loading != PORT_LOAD_HIDDEN || port_frame_is_loading())
             as_battle_loading(dl, lt, now, loading == PORT_LOAD_HIDDEN ? PORT_LOAD_SOLO : loading, preset);

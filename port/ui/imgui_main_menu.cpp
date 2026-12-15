@@ -584,9 +584,11 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
 
 static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 now, bool terminal);
 
-void draw_main_menu(ImDrawList *dl, const LayoutTransform &lt, Uint32 now) {
+bool draw_main_menu(ImDrawList *dl, const LayoutTransform &lt, Uint32 now) {
     std::lock_guard<std::mutex> guard(lock);
-    if (!suspended_title) draw_menu_locked(dl,lt,now,false);
+    if (suspended_title) return false;
+    draw_menu_locked(dl,lt,now,false);
+    return menu.view.page == Config;
 }
 
 bool draw_farm_config(ImDrawList *dl, const LayoutTransform &lt, Uint32 now) {
@@ -596,24 +598,29 @@ bool draw_farm_config(ImDrawList *dl, const LayoutTransform &lt, Uint32 now) {
     return true;
 }
 
-// Match FARM's action bars and header plates in both CONFIG entry points.
-static ImU32 config_gold() {
-    return bl_palette::active() ? bl_palette::gold : VS3_GOLD;
+// Battle Legends uses neutral CONFIG panels with orange for the current selection.
+static ImU32 config_accent() {
+    return bl_palette::active() ? bl_palette::orange : VS3_GOLD;
 }
 
 static void config_focus(ImDrawList *dl, const LayoutTransform &lt, float x, float y,
                          float w, float h, float alpha, bool tab = false) {
+    if (bl_palette::active()) {
+        rect(dl,lt,x,y,w,h,scale_alpha(bl_palette::orange,alpha));
+        rect(dl,lt,x,y,w,2,scale_alpha(IM_COL32(255,184,95,255),alpha));
+        return;
+    }
     as_bar(dl, lt, x, y, w, h, nullptr, AsState::Selected, AlignH::Left, 0, alpha,
            tab ? HudColorRole::Header : HudColorRole::Action);
-    if (!tab) rect(dl, lt, x+2, y+2, 6, h-4, scale_alpha(config_gold(), alpha));
+    if (!tab) rect(dl, lt, x+2, y+2, 6, h-4, scale_alpha(config_accent(), alpha));
 }
 
 static void graphics_details(ImDrawList *dl, const LayoutTransform &lt, float x, float end,
                              const PortMenuSetting &setting, bool terminal, float opacity) {
     const float w = end-x;
     const bool bl = bl_palette::active();
-    const ImU32 accent = scale_alpha(config_gold(),opacity);
-    rect(dl,lt,x,326,w,612,scale_alpha(bl ? IM_COL32(2,37,28,229) : IM_COL32(3,17,35,229),opacity*(terminal ? 1.f : .9f)));
+    const ImU32 accent = scale_alpha(config_accent(),opacity);
+    rect(dl,lt,x,326,w,612,scale_alpha(bl ? IM_COL32(39,39,39,255) : IM_COL32(3,17,35,229),opacity*(terminal ? 1.f : .9f)));
     rect(dl,lt,x,326,w,3,accent);
 
     auto paragraph = [&](ImFont *font, float size, float y, ImU32 ink, const char *str) {
@@ -626,7 +633,7 @@ static void graphics_details(ImDrawList *dl, const LayoutTransform &lt, float x,
         return y + font->CalcTextSizeA(px,10000,wrap,str).y / lt.scale;
     };
     const float title_end = paragraph(font_main,29,358,accent,setting.label);
-    rect(dl,lt,x+28,title_end+22,w-56,1,scale_alpha(AS_BAR,opacity*.6f));
+    rect(dl,lt,x+28,title_end+22,w-56,1,scale_alpha(bl ? IM_COL32(135,135,135,255) : AS_BAR,opacity*.6f));
     paragraph(font_message,34,title_end+50,scale_alpha(AS_TEXT,opacity),setting.description);
     if (setting.restart)
         paragraph(font_stats,21,876,accent,"RESTART REQUIRED");
@@ -648,19 +655,22 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
             return;
         float pl=left-40, pr=edge+w*.94f+40;
         const bool bl = bl_palette::active();
-        const ImU32 frame = bl ? bl_palette::green : VS3_NAVY;
+        const ImU32 frame = bl ? IM_COL32(53,53,53,255) : VS3_NAVY;
         if (terminal) dl->AddRectFilled(dl->GetClipRectMin(),dl->GetClipRectMax(),IM_COL32_BLACK);
-        rect(dl,lt,pl,110,pr-pl,940,bl ? color(1,23,17,226) : color(3,12,26,222));
+        rect(dl,lt,pl,110,pr-pl,940,bl ? color(8,8,8,247) : color(3,12,26,222));
         border(dl,lt,pl,110,pr-pl,940,2,scale_alpha(frame,alpha));
         rect(dl,lt,pl,110,pr-pl,54,scale_alpha(frame,alpha));
         const float plate = terminal ? 520.f : 320.f;
-        as_bar(dl,lt,pl,110,plate,54,nullptr,AsState::Selected,AlignH::Left,0,alpha,HudColorRole::Header);
+        if (bl)
+            config_focus(dl,lt,pl,110,plate,54,alpha,true);
+        else
+            as_bar(dl,lt,pl,110,plate,54,nullptr,AsState::Selected,AlignH::Left,0,alpha,HudColorRole::Header);
         for (float cx : {pl+19, pl+plate-19}) {
-            dl->AddCircleFilled(lt.to_px(cx,137),lt.len_px(8),color(20,16,8,255));
-            dl->AddLine(lt.to_px(cx-4,141),lt.to_px(cx+4,133),scale_alpha(config_gold(),alpha),lt.len_px(2));
+            dl->AddCircleFilled(lt.to_px(cx,137),lt.len_px(8),bl ? color(14,14,14,255) : color(20,16,8,255));
+            dl->AddLine(lt.to_px(cx-4,141),lt.to_px(cx+4,133),scale_alpha(config_accent(),alpha),lt.len_px(2));
         }
         rect(dl,lt,pl,976,pr-pl,74,scale_alpha(frame,alpha));
-        rect(dl,lt,pl,976,pr-pl,3,scale_alpha(config_gold(),alpha));
+        rect(dl,lt,pl,976,pr-pl,3,scale_alpha(config_accent(),alpha));
     }
     auto text = [&](const char *s,float x,float y,float size,ImU32 c,ImFont *font) {
         s = port_tr(s);
@@ -687,6 +697,8 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
         bool listening = port_input_listening() >= 0;
         for (int t=0;t<PORT_CONFIG_MAIN_COUNT;++t) {
             float x=tab_left+t*tab_width;
+            if (bl_palette::active() && t!=main_tab(menu.tab))
+                rect(dl,lt,x,269,tab_width-5,45,color(49,49,49,255));
             if (t==main_tab(menu.tab)) config_focus(dl,lt,x,269,tab_width-5,45,alpha,true);
             const char *label = port_tr(config_tabs[t]);
             auto *font = text_font(font_main, label);
@@ -740,22 +752,22 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
                     port_menu_setting_get(tab,tab==PORT_CONFIG_AUDIO?r-3:r,&s);
                 }
                 float y=row_top+(r-first)*row_height, x=left+offset;
-                const bool mint = bl_palette::active() && r == cursor;
-                const ImU32 contrast = c(0,35,26,255);
+                const bool orange = bl_palette::active() && r == cursor;
+                const ImU32 contrast = c(12,12,12,255);
                 bool disabled=s.kind==PORT_SETTING_DISABLED;
-                text(s.label,x,y,graphics?22.f:(disabled?25.f:27.f),mint?contrast:disabled?c(120,120,120,170):
+                text(s.label,x,y,graphics?22.f:(disabled?25.f:27.f),orange?contrast:disabled?c(120,120,120,170):
                     r==cursor?c(255,255,255,255):c(210,210,210,220),font_main);
                 if (graphics && r==cursor)
                     graphics_details(dl,lt,list_end+32,right+offset,s,terminal,alpha*opacity);
                 if (!graphics && s.restart) text("(requires restart)",
-                    x+width*.46f,y+6.f,16.f,mint?contrast:c(190,190,190,200),font_stats);
+                    x+width*.46f,y+6.f,16.f,orange?contrast:c(190,190,190,200),font_stats);
                 char value[80];
                 if (s.kind==PORT_SETTING_CHOICE) std::snprintf(value,sizeof value,"< %s >",port_tr(s.value));
                 else std::snprintf(value,sizeof value,"%s",port_tr(s.value));
                 float value_size=graphics?21.f:23.f;
                 auto *value_font=text_font(font_stats, value);
                 float value_width=value_font ? value_font->CalcTextSizeA(lt.len_px(value_size),10000,0,value).x/lt.scale : 0;
-                text(value,list_end-value_width-12,y+2,value_size,mint?contrast:c(235,235,235,255),font_stats);
+                text(value,list_end-value_width-12,y+2,value_size,orange?contrast:c(235,235,235,255),font_stats);
                 if (s.palette_preview) {
                     const ImU32 swatches[] = {
                         hud_menu_ramp(HudColorRole::Battle).light,
@@ -768,9 +780,9 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
                 }
                 if (s.kind==PORT_SETTING_SLIDER) {
                     float bx=list_end-(graphics?280.f:350.f);
-                    dl->AddRectFilled(lt.to_px(bx,y+13),lt.to_px(bx+180,y+23),c(90,90,90,180));
+                    dl->AddRectFilled(lt.to_px(bx,y+13),lt.to_px(bx+180,y+23),orange ? c(255,220,176,230) : c(90,90,90,180));
                     dl->AddRectFilled(lt.to_px(bx,y+13),lt.to_px(bx+180*s.fraction,y+23),
-                                      scale_alpha(config_gold(),opacity*alpha));
+                                      orange ? contrast : scale_alpha(config_accent(),opacity*alpha));
                 }
                 dl->AddLine(lt.to_px(x,y+(graphics?30.f:45.f)),lt.to_px(list_end,y+(graphics?30.f:45.f)),c(255,255,255,35));
                 const float hit_y = y-(graphics?6.f:8.f);
@@ -820,7 +832,7 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
         text(opens_page ? "A  Open" : "A  Change / Rebind",left,993,27,color(240,240,240,255),font_message);
         text(menu.tab >= PORT_CONFIG_MAIN_COUNT ? "B  Back" : "B  Save & Back",left+350,993,27,color(240,240,240,255),font_message);
         if (preview) {
-            const ImU32 accent = scale_alpha(bl_palette::active() ? AS_TEXT : config_gold(), alpha);
+            const ImU32 accent = scale_alpha(bl_palette::active() ? AS_TEXT : config_accent(), alpha);
             const float x = left + width * .46f;
             border(dl,lt,x,990,110,43,2,accent);
             draw_box_text(dl,font_message,25,"Tab / Y",lt,x,990,110,43,AlignH::Center,accent);

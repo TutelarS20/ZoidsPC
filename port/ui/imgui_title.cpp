@@ -2,7 +2,6 @@
 #include "imgui_menu_style.h"
 #include <cmath>
 #include <cstring>
-extern "C" int port_menu_scene_active(void);
 
 using namespace imk;
 namespace {
@@ -17,10 +16,6 @@ TitleAnimation anim;
 void reset_title_animation() { anim = {}; }
 
 void draw_title(ImDrawList *dl, const LayoutTransform &lt, const ImTitleMenu &m, Uint32 now) {
-    if (port_menu_scene_active()) {
-        draw_main_menu(dl, lt, now);
-        return;
-    }
     ImTitleMenu &last = anim.displayed;
     const int previous_cursor = last.cursor;
     bool menu = fresh(m.tick, now) && m.count > 0;

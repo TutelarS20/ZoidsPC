@@ -76,7 +76,7 @@ ImU32 hud_palette_color(ImU32 color, int preset)
                     mix(warm_b, mix(lower.b, upper->b, t, span), accent, 100), a);
 }
 
-void hud_palette_apply(ImDrawList *draw, int preset)
+void hud_palette_apply(ImDrawList *draw, int preset, unsigned skip_begin, unsigned skip_end)
 {
     if (preset == PORT_HUD_PALETTE_DEFAULT || draw->VtxBuffer.empty())
         return;
@@ -89,7 +89,7 @@ void hud_palette_apply(ImDrawList *draw, int preset)
             continue;
         for (unsigned i = 0; i < cmd.ElemCount; ++i) {
             const unsigned vertex = cmd.VtxOffset + draw->IdxBuffer[cmd.IdxOffset + i];
-            if (colored[vertex]) continue;
+            if (colored[vertex] || (vertex >= skip_begin && vertex < skip_end)) continue;
             colored[vertex] = true;
             auto &ink = draw->VtxBuffer[vertex].col;
             ink = hud_palette_color(ink, preset);

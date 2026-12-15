@@ -30,4 +30,4 @@ inline bool active() { return port_config_hud_palette() == PORT_HUD_PALETTE_BATT
 HudColorRamp hud_menu_ramp(HudColorRole role);
 HudColorRamp hud_battle_legends_ramp(HudColorRole role);
 ImU32 hud_palette_color(ImU32 color, int preset);
-void hud_palette_apply(ImDrawList *draw, int preset);
+void hud_palette_apply(ImDrawList *draw, int preset, unsigned skip_begin = 0, unsigned skip_end = 0);
