@@ -36,6 +36,8 @@ def decode_cmpr_bytes(data):
     width = height = 512
     if len(data) < width * height // 2:
         raise ValueError("truncated CMPR atlas")
+    if np is not None:
+        return _decode_tiles(data)
     output = bytearray(width * height * 4)
 
     def rgb565(value):
@@ -124,14 +126,130 @@ def nearest(features, centers):
         a = np.asarray(features, dtype=np.float32)
         b = np.asarray(centers, dtype=np.float32)
         # Bound temporary memory even with many source variants.
-        result = []
+        result = np.empty(len(a), dtype=np.intp)
         for start in range(0, len(a), 8192):
             d = ((a[start:start+8192, None] - b[None]) ** 2).sum(axis=2)
-            result.extend(d.argmin(axis=1).tolist())
+            result[start:start+8192] = d.argmin(axis=1)
         return result
     return [min(range(len(centers)),
                 key=lambda c: sum((x-y)**2 for x, y in zip(f, centers[c])))
             for f in features]
+
+
+def _decode_tiles(data):
+    # Each 8x8 tile consists of four 4x4 blocks in row-major order.
+    blocks = np.frombuffer(data, dtype=">u2", count=65536).reshape(-1, 4)
+    endpoints = blocks[:, :2].astype(np.uint16)
+    r, g, b = endpoints >> 11, (endpoints >> 5) & 63, endpoints & 31
+    rgb = np.stack(((r << 3) | (r >> 2), (g << 2) | (g >> 4),
+                    (b << 3) | (b >> 2)), axis=-1)
+    first, second = rgb[:, 0], rgb[:, 1]
+    opaque = endpoints[:, 0] > endpoints[:, 1]
+    palette = np.full((len(blocks), 4, 4), 255, dtype=np.uint8)
+    palette[:, :2, :3] = rgb
+    palette[:, 2, :3] = np.where(opaque[:, None], (5*first + 3*second) >> 3,
+                                 (first + second) >> 1)
+    palette[:, 3, :3] = np.where(opaque[:, None], (3*first + 5*second) >> 3, second)
+    palette[~opaque, 3, 3] = 0
+    shifts = np.arange(14, -1, -2, dtype=np.uint16)
+    indices = ((blocks[:, 2:, None] >> shifts) & 3).reshape(-1, 16)
+    pixels = palette[np.arange(len(blocks))[:, None], indices]
+    tiles = pixels.reshape(64, 64, 2, 2, 4, 4, 4)
+    return Image.fromarray(tiles.transpose(0, 2, 4, 1, 3, 5, 6).reshape(512, 512, 4))
+
+
+def _cluster_pixels(data, ref, k):
+    nv, n, _ = data.shape
+    delta = np.delete(data, ref, axis=0).astype(np.int16)
+    if nv > 1:
+        delta -= data[ref]
+        features = np.ascontiguousarray(delta.transpose(1, 0, 2)).reshape(n, -1)
+    else:
+        features = np.zeros((n, 1), dtype=np.int16)
+    # Group equal deltas before measuring distances. Expand the sample in
+    # original pixel order so the fit keeps its weights and rounding.
+    keys = features.view(np.dtype((np.void, features.strides[0]))).ravel()
+    _, first, inverse = np.unique(keys, return_index=True, return_inverse=True)
+    unique = features[first] / 255.
+    sample_ids = inverse[::13]
+    sample = unique[sample_ids]
+    centers = sample[random.Random(53).sample(range(len(sample)), k)]
+    for _ in range(18):
+        labels = nearest(unique, centers)[sample_ids]
+        counts = np.bincount(labels, minlength=k)
+        for j in range(sample.shape[1]):
+            sums = np.bincount(labels, weights=sample[:, j], minlength=k)
+            np.divide(sums, counts, out=centers[:, j], where=counts > 0)
+    print("Assigning delta channels", flush=True)
+    labels = nearest(unique, centers)[inverse]
+    members = [np.flatnonzero(labels == i) for i in range(k)]
+    cols = [(data[:, ids].sum(axis=1) / max(1, len(ids))).tolist() for ids in members]
+    return labels, members, cols
+
+
+def _solve_masks(data, ref, labels, variation, cols, order, signatures, norms, cross,
+                 base_bytes, masks, fixed, candidate):
+    # A colour tuple shared by multiple pixels has exactly the same solution.
+    # Solve it once, then scatter before the spatial component filter.
+    nv, n, _ = data.shape
+    colors = np.ascontiguousarray(data.transpose(1, 0, 2))
+    keys = colors.reshape(n, -1).view(np.dtype((np.void, 3 * nv))).ravel()
+    _, first, inverse = np.unique(keys, return_index=True, return_inverse=True)
+    pixels = colors[first].astype(np.float64)
+    varying = ((np.asarray(variation)[labels[first]] > 25) &
+               (np.abs(pixels - pixels[:, ref:ref+1]).max(axis=(1, 2)) > 8))
+    fixed_pixels = np.frombuffer(fixed, np.uint8).reshape(n, 4)
+    constant = ~varying[inverse]
+    fixed_pixels[constant, :3] = data[ref, constant]
+    fixed_pixels[constant, 3] = 255
+    if not varying.any():
+        return
+
+    # Bound temporary arrays for custom textures with many unique colours.
+    colors_by_channel = np.asarray(cols)[order]
+    norms, cross = np.asarray(norms), np.asarray(cross)
+    base = np.zeros(len(first), dtype=np.uint8)
+    weights = np.zeros((len(first), len(order)), dtype=np.uint8)
+    residual = np.zeros(len(first), dtype=np.uint8)
+    active = np.flatnonzero(varying)
+    for start in range(0, len(active), 8192):
+        ids = active[start:start+8192]
+        rgb = pixels[ids]
+        values = rgb.copy()
+        values[:, ref] *= 2
+        values = values.reshape(len(ids), -1)
+        dots = np.einsum('ij,kj->ik', values, signatures)
+        energy = np.einsum('ij,ij->i', values, values)
+        errors = energy[:, None] - dots**2 / np.maximum(norms, 1e-9)
+        a = errors.argmin(axis=1)
+        row = np.arange(len(a))
+        da = dots[row, a]
+        best = errors[row, a]
+        b = a.copy()
+        u = np.maximum(0., da / np.maximum(1e-9, norms[a]))
+        v = np.zeros_like(u)
+        for j in range(len(order)):
+            det = norms[a] * norms[j] - cross[a, j]**2
+            valid = det > 1e-6
+            det[~valid] = 1.
+            x = (da * norms[j] - dots[:, j] * cross[a, j]) / det
+            y = (dots[:, j] * norms[a] - da * cross[a, j]) / det
+            err = energy - x * da - y * dots[:, j]
+            take = valid & (x > 0) & (y > 0) & (err < best)
+            best[take], b[take] = err[take], j
+            u[take], v[take] = x[take], y[take]
+        total = np.maximum(1e-9, u + v)
+        base[ids] = np.minimum(255, np.rint(total * 128))
+        wb = np.rint(255 * v / total).astype(np.uint8)
+        weights[ids, a] = 255 - wb
+        weights[ids, b] += wb
+        predicted = (u[:, None, None] * colors_by_channel[a] +
+                     v[:, None, None] * colors_by_channel[b])
+        outliers = np.abs(rgb - predicted).sum(axis=2) > 72
+        residual[ids] = outliers.sum(axis=1) >= max(2, math.ceil(nv*.55))
+    np.frombuffer(base_bytes, np.uint8)[:] = base[inverse]
+    np.frombuffer(masks, np.uint8).reshape(n, -1)[:] = weights[inverse]
+    np.frombuffer(candidate, np.uint8)[:] = residual[inverse]
 
 
 def bake(model, found, out, reference, roots, *, diagnostics=True):
@@ -143,66 +261,74 @@ def bake(model, found, out, reference, roots, *, diagnostics=True):
     def pixels(im):
         rgb = im.convert("RGB")
         return list(rgb.get_flattened_data() if hasattr(rgb, "get_flattened_data") else rgb.getdata())
-    data = [pixels(im) for im in images]
+    data = (np.stack([np.asarray(im.convert("RGB")).reshape(-1, 3) for im in images])
+            if np is not None else [pixels(im) for im in images])
     embedded = []
     for block in embedded_atlases(model, roots):
         embedded_image = decode_cmpr_bytes(block).convert("RGB")
-        embedded_pixels = list(embedded_image.get_flattened_data()
-                                if hasattr(embedded_image, "get_flattened_data")
-                                else embedded_image.getdata())
-        distances = {
-            letter: sum(abs(a[q] - b[q]) for a, b in zip(embedded_pixels, variant_pixels)
-                        for q in range(3)) / (512 * 512 * 3)
-            for letter, variant_pixels in zip(letters, data)
-        }
+        if np is not None:
+            embedded_pixels = np.asarray(embedded_image, dtype=np.int16).reshape(-1, 3)
+            distances = {letter: np.abs(embedded_pixels - variant).mean()
+                         for letter, variant in zip(letters, data)}
+        else:
+            embedded_pixels = list(embedded_image.get_flattened_data()
+                                    if hasattr(embedded_image, "get_flattened_data")
+                                    else embedded_image.getdata())
+            distances = {
+                letter: sum(abs(a[q] - b[q]) for a, b in zip(embedded_pixels, variant_pixels)
+                            for q in range(3)) / (512 * 512 * 3)
+                for letter, variant_pixels in zip(letters, data)
+            }
         letter = min(letters, key=lambda candidate: distances[candidate])
         digest = fingerprint(block)
         print(f"embedded {digest} -> {letter} mad={distances[letter]:.6f}", flush=True)
         embedded.append((digest, letter))
     n, nv, k = 512*512, len(images), 8
     # Same delta-space clustering as the prototype, on a deterministic sample.
-    sample = list(range(0, n, 13))
-    def feature(i):
-        return tuple((data[v][i][q]-data[ref][i][q])/255
-                     for v in range(nv) if v != ref for q in range(3)) or (0.,)
-    features = [feature(i) for i in sample]
-    rng = random.Random(53)
-    centers = [features[i] for i in rng.sample(range(len(sample)), k)]
-    for _ in range(18):
-        labels = nearest(features, centers)
-        sums = [[0.]*len(features[0]) for _ in range(k)]
-        counts = [0]*k
-        for f, c in zip(features, labels):
-            counts[c] += 1
-            for q, x in enumerate(f):
-                sums[c][q] += x
-        centers = [[x/counts[c] for x in sums[c]] if counts[c] else centers[c]
-                   for c in range(k)]
-    print("Assigning delta channels", flush=True)
-    labels = []
-    for start in range(0, n, 8192):
-        labels.extend(nearest([feature(i) for i in range(start, min(n, start+8192))], centers))
-    members = [[] for _ in range(k)]
-    for i, c in enumerate(labels):
-        members[c].append(i)
-    cols = []
-    for ids in members:
-        cols.append([[sum(data[v][i][q] for i in ids)/max(1, len(ids))
-                      for q in range(3)] for v in range(nv)])
+    if np is not None:
+        labels, members, cols = _cluster_pixels(data, ref, k)
+    else:
+        sample = list(range(0, n, 13))
+        def feature(i):
+            return tuple((data[v][i][q]-data[ref][i][q])/255
+                         for v in range(nv) if v != ref for q in range(3)) or (0.,)
+        features = [feature(i) for i in sample]
+        rng = random.Random(53)
+        centers = [features[i] for i in rng.sample(range(len(sample)), k)]
+        for _ in range(18):
+            labels = nearest(features, centers)
+            sums = [[0.]*len(features[0]) for _ in range(k)]
+            counts = [0]*k
+            for f, c in zip(features, labels):
+                counts[c] += 1
+                for q, x in enumerate(f):
+                    sums[c][q] += x
+            centers = [[x/counts[c] for x in sums[c]] if counts[c] else centers[c]
+                       for c in range(k)]
+        print("Assigning delta channels", flush=True)
+        labels = []
+        for start in range(0, n, 8192):
+            labels.extend(nearest([feature(i) for i in range(start, min(n, start+8192))], centers))
+        members = [[] for _ in range(k)]
+        for i, c in enumerate(labels):
+            members[c].append(i)
+        cols = []
+        for ids in members:
+            cols.append([[sum(data[v][i][q] for i in ids)/max(1, len(ids))
+                          for q in range(3)] for v in range(nv)])
     variation = [sum((cols[c][v][q]-cols[c][ref][q])**2
                      for v in range(nv) for q in range(3))/max(1, (nv-1)*3)
                  for c in range(k)]
     order = sorted(range(k), key=lambda c: variation[c], reverse=True)
     # A *scalar* base: unlike the prototype's RGB fit, the exported greyscale
     # PNG is exactly the representation that is measured and used at runtime.
-    base = [1.]*n
     print("Fitting scalar-detail ALS", flush=True)
     for c, ids in enumerate(members):
-        if not ids:
+        if not len(ids):
             continue
         weights = [max(.08, sum(col)/765) for col in cols[c]]
         if np is not None:
-            y = np.asarray([[data[v][i] for i in ids] for v in range(nv)], dtype=np.float32)
+            y = np.ascontiguousarray(data[:, ids], dtype=np.float32)
             b = np.ones(len(ids), dtype=np.float32)
             w = np.asarray(weights)[:, None]
             for _ in range(15):
@@ -212,8 +338,6 @@ def bake(model, found, out, reference, roots, *, diagnostics=True):
                 b /= scale
                 color *= scale
             cols[c] = color.tolist()
-            for i, x in zip(ids, b.tolist()):
-                base[i] = x
         else:
             # Portable slower ALS, fitting a representative sample then projecting
             # all texels. No numpy is required to produce the same pack format.
@@ -229,10 +353,6 @@ def bake(model, found, out, reference, roots, *, diagnostics=True):
                 scale = max(1e-9, sum(b)/len(b))
                 b = [x/scale for x in b]
                 cols[c] = [[x*scale for x in col] for col in cols[c]]
-            den = max(1e-9, sum(weights[v]*x*x for v in range(nv) for x in cols[c][v]))
-            for i in ids:
-                base[i] = sum(weights[v]*cols[c][v][q]*data[v][i][q]
-                              for v in range(nv) for q in range(3))/den
     # Soft NNLS mixture of the two best channels. It models CMPR boundary
     # interpolation without blurring masks across unrelated UV islands.
     # Anchor the reference without copying paint into the fixed layer. Minority
@@ -248,41 +368,45 @@ def bake(model, found, out, reference, roots, *, diagnostics=True):
     logo = bytearray(n*4)
     candidate = bytearray(n)
     print("Solving soft masks", flush=True)
-    for i in range(n):
-        c = labels[i]
-        values = [x*math.sqrt(fit_weights[j]) for j, x in
-                  enumerate(x for v in range(nv) for x in data[v][i])]
-        delta = max(abs(data[v][i][q]-data[ref][i][q]) for v in range(nv) for q in range(3))
-        if variation[c] <= 25 or delta <= 8:
-            fixed[4*i:4*i+4] = bytes((*data[ref][i], 255))
-            continue
-        dots = [sum(x*y for x, y in zip(values, sig)) for sig in signatures]
-        errors = [sum(x*x for x in values)-d*d/max(1e-9, nn) for d, nn in zip(dots, norms)]
-        a = min(range(k), key=lambda j: errors[j])
-        best = (errors[a], a, 0., max(0., dots[a]/max(1e-9, norms[a])))
-        # Coefficients are base * weight; test a second component analytically.
-        for b in range(k):
-            det = norms[a]*norms[b]-cross[a][b]**2
-            if det <= 1e-6:
+    if np is not None:
+        _solve_masks(data, ref, labels, variation, cols, order, signatures, norms, cross,
+                     base_bytes, masks, fixed, candidate)
+    else:
+        for i in range(n):
+            c = labels[i]
+            values = [x*math.sqrt(fit_weights[j]) for j, x in
+                      enumerate(x for v in range(nv) for x in data[v][i])]
+            delta = max(abs(data[v][i][q]-data[ref][i][q]) for v in range(nv) for q in range(3))
+            if variation[c] <= 25 or delta <= 8:
+                fixed[4*i:4*i+4] = bytes((*data[ref][i], 255))
                 continue
-            u = (dots[a]*norms[b]-dots[b]*cross[a][b])/det
-            v = (dots[b]*norms[a]-dots[a]*cross[a][b])/det
-            if u <= 0 or v <= 0:
-                continue
-            err = sum(x*x for x in values)-u*dots[a]-v*dots[b]
-            if err < best[0]:
-                best = (err, b, v, u)
-        _, b, v, u = best
-        total = max(1e-9, u+v)
-        base_bytes[i] = min(255, round(total*128))
-        wb = round(255*v/total)
-        masks[i*8+a] = 255-wb
-        masks[i*8+b] += wb
-        # Multi-variant residuals, followed by connected-component filtering.
-        residuals = [sum(abs(data[vv][i][q] -
-                         (u*cols[order[a]][vv][q]+v*cols[order[b]][vv][q]))
-                         for q in range(3))/3 for vv in range(nv)]
-        candidate[i] = sum(x > 24 for x in residuals) >= max(2, math.ceil(nv*.55))
+            dots = [sum(x*y for x, y in zip(values, sig)) for sig in signatures]
+            errors = [sum(x*x for x in values)-d*d/max(1e-9, nn) for d, nn in zip(dots, norms)]
+            a = min(range(k), key=lambda j: errors[j])
+            best = (errors[a], a, 0., max(0., dots[a]/max(1e-9, norms[a])))
+            # Coefficients are base * weight; test a second component analytically.
+            for b in range(k):
+                det = norms[a]*norms[b]-cross[a][b]**2
+                if det <= 1e-6:
+                    continue
+                u = (dots[a]*norms[b]-dots[b]*cross[a][b])/det
+                v = (dots[b]*norms[a]-dots[a]*cross[a][b])/det
+                if u <= 0 or v <= 0:
+                    continue
+                err = sum(x*x for x in values)-u*dots[a]-v*dots[b]
+                if err < best[0]:
+                    best = (err, b, v, u)
+            _, b, v, u = best
+            total = max(1e-9, u+v)
+            base_bytes[i] = min(255, round(total*128))
+            wb = round(255*v/total)
+            masks[i*8+a] = 255-wb
+            masks[i*8+b] += wb
+            # Multi-variant residuals, followed by connected-component filtering.
+            residuals = [sum(abs(data[vv][i][q] -
+                             (u*cols[order[a]][vv][q]+v*cols[order[b]][vv][q]))
+                             for q in range(3))/3 for vv in range(nv)]
+            candidate[i] = sum(x > 24 for x in residuals) >= max(2, math.ceil(nv*.55))
     components = []
     seen = bytearray(n)
     for i, on in enumerate(candidate):
@@ -321,8 +445,8 @@ def bake(model, found, out, reference, roots, *, diagnostics=True):
     base_image.save(out/"base.png")
     for group in range(2):
         buf = bytearray(n*4)
-        for i in range(n):
-            buf[i*4:i*4+4] = masks[i*8+group*4:i*8+group*4+4]
+        for channel in range(4):
+            buf[channel::4] = masks[group*4+channel::8]
         Image.frombytes("RGBA", (512, 512), bytes(buf)).save(out/f"mask{group}.png")
     Image.frombytes("RGBA", (512, 512), bytes(fixed)).save(out/"fixed.png")
     Image.frombytes("RGBA", (512, 512), bytes(logo)).save(out/"logo.png")
@@ -344,7 +468,7 @@ def bake(model, found, out, reference, roots, *, diagnostics=True):
                 x = x*(1-logo[i*4+3]/255)+logo[i*4+q]*logo[i*4+3]/255
                 value = max(0, min(255, round(x)))
                 rebuilt[i*4+q] = value
-                err += (value-data[vv][i][q])**2
+                err += (value-int(data[vv][i][q]))**2
             rebuilt[i*4+3] = images[vv].getpixel((i % 512, i//512))[3]
         metrics[letter] = round(10*math.log10(255**2/max(1e-12, err/(n*3))), 3)
         Image.frombytes("RGBA", (512, 512), bytes(rebuilt)).save(out/f"rebuilt_{letter}.png")

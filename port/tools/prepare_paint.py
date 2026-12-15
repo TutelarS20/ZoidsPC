@@ -103,7 +103,9 @@ def main():
                     if args.stop_file and args.stop_file.exists():
                         return 2
                     time.sleep(.5)
-        workers = min(4, os.cpu_count() or 1)
+        cpus = os.cpu_count() or 1
+        # Keep the old limit on smaller PCs. Each worker holds a full atlas.
+        workers = min(cpus, 4) if cpus <= 8 else min(8, cpus // 2)
         result = build(models, root, cache, args.stop_file, workers)
         if not result:
             (cache / ".ready-v3").write_bytes(b"1")
