@@ -21,7 +21,7 @@ constexpr ImU32 AS_TEXT_DK = IM_COL32(0x08, 0x16, 0x1a, 255);
 enum class AsState { Normal, Selected, Disabled };
 enum class AsIcon { Entry, Setting, Shop, Map, System, Battle, Zoid, Save, Load, Title, Paint };
 
-void as_overlay(ImDrawList *dl, const LayoutTransform &lt, Uint32 now_ms, float alpha);
+void as_overlay(ImDrawList *dl, const LayoutTransform &lt, Uint32 now_ms, float alpha, bool farm = false);
 void as_battle_loading(ImDrawList *dl, const LayoutTransform &lt, Uint32 now_ms,
                        PortBattleLoad state, int preset);
 void as_scan_lines(ImDrawList *dl, const LayoutTransform &lt, float x, float y,

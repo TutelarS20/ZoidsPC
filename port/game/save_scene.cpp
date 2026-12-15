@@ -9,51 +9,11 @@ extern "C" {
    occupied marker and checksum as TEA_mcLoadFile0_vs3, without mounting a card,
    touching IveSave or publishing a native save/load screen. */
 extern "C" long long port_card_io(int, const char *, void *, long long, long long, int);
-extern "C" int port_scene_save_sector(int campaign, int battle)
+extern "C" int port_read_scene_save(int campaign, int battle, int slot, GameSaveRecord *result)
 {
+    if (!result || slot < 0 || slot >= 4) return 0;
+    GameSaveRecord &data = *result;
     const char *name = campaign ? "ZOIDSBL3.TEA" : "ZOIDSVS2.TEA";
-    GameSaveRecord data;
-    for (int i = 0; i < 4; ++i) {
-        int sector = (battle ? 6 : 2) + i;
-        if (port_card_io(0, name, &data, sector * 0x2000, SAVE_REC_SIZE, 0) != SAVE_REC_SIZE)
-            continue;
-        const u8 *bytes = (const u8 *)&data;
-        u8 sum = 0;
-        int signature = 1;
-        for (int j = 0; j < 5; ++j) if (data.sig[j] != "Tears"[j]) signature = 0;
-        for (int j = 0; j < SAVE_REC_SIZE - 10; ++j) sum += bytes[j];
-        if (data.has_data && signature &&
-            bytes[SAVE_REC_SIZE - 6] == sum)
-            return sector;
-    }
-    return -1;
-}
-extern "C" unsigned port_scene_save_mask(int campaign, int battle)
-{
-    const char *name = campaign ? "ZOIDSBL3.TEA" : "ZOIDSVS2.TEA";
-    unsigned mask = 0;
-    for (int i = 0; i < 4; ++i) {
-        GameSaveRecord data;
-        int sector = (battle ? 6 : 2) + i;
-        if (port_card_io(0, name, &data, sector * 0x2000, SAVE_REC_SIZE, 0) != SAVE_REC_SIZE)
-            continue;
-        const u8 *bytes = (const u8 *)&data;
-        u8 sum = 0;
-        int signature = 1;
-        for (int j = 0; j < 5; ++j) if (data.sig[j] != "Tears"[j]) signature = 0;
-        for (int j = 0; j < SAVE_REC_SIZE - 10; ++j) sum += bytes[j];
-        if (data.has_data && signature && bytes[SAVE_REC_SIZE - 6] == sum)
-            mask |= 1u << i;
-    }
-    return mask;
-}
-extern "C" int port_scene_save_info(int campaign, int battle, int slot,
-                                     PortMainMenuSave *info)
-{
-    if (!info || slot < 0 || slot >= 4) return 0;
-    memset(info, 0, sizeof(*info));
-    const char *name = campaign ? "ZOIDSBL3.TEA" : "ZOIDSVS2.TEA";
-    GameSaveRecord data;
     int sector = (battle ? 6 : 2) + slot;
     if (port_card_io(0, name, &data, sector * 0x2000, SAVE_REC_SIZE, 0) != SAVE_REC_SIZE)
         return 0;
@@ -63,6 +23,35 @@ extern "C" int port_scene_save_info(int campaign, int battle, int slot,
     int signature = 1;
     for (int j = 0; j < 5; ++j) if (data.sig[j] != "Tears"[j]) signature = 0;
     if (!data.has_data || !signature || bytes[SAVE_REC_SIZE - 6] != sum) return 0;
+    return 1;
+}
+
+extern "C" int port_scene_save_sector(int campaign, int battle)
+{
+    GameSaveRecord data;
+    for (int i = 0; i < 4; ++i)
+        if (port_read_scene_save(campaign, battle, i, &data))
+            return (battle ? 6 : 2) + i;
+    return -1;
+}
+
+extern "C" unsigned port_scene_save_mask(int campaign, int battle)
+{
+    GameSaveRecord data;
+    unsigned mask = 0;
+    for (int i = 0; i < 4; ++i)
+        if (port_read_scene_save(campaign, battle, i, &data))
+            mask |= 1u << i;
+    return mask;
+}
+
+extern "C" int port_scene_save_info(int campaign, int battle, int slot,
+                                     PortMainMenuSave *info)
+{
+    if (!info || slot < 0 || slot >= 4) return 0;
+    memset(info, 0, sizeof(*info));
+    GameSaveRecord data;
+    if (!port_read_scene_save(campaign, battle, slot, &data)) return 0;
     info->occupied = 1;
     info->stage = data.stage;
     info->zoids = data.owned_zoid_count;

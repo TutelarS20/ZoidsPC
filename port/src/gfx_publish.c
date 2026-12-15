@@ -34,6 +34,11 @@ static int efb_clear = 1;
 /* The title menu also draws the battle world. Keep its menu effects. */
 static int recorded_battle;
 static int recorded_loading;
+static PortBootProgress boot_progress;
+void port_boot_progress(PortBootPhase phase, int done, int total)
+{
+    boot_progress = (PortBootProgress){phase, done, total};
+}
 void port_gfx_mark_loading(void)
 {
     recorded_loading = 1;
@@ -553,6 +558,7 @@ void port_gfx_copy_disp(int clear)
     f->garage = recorded_garage;
     f->battle_scene = recorded_battle;
     f->loading_screen = recorded_loading;
+    f->boot = recorded_loading ? boot_progress : (PortBootProgress){0};
     /* FARM keeps the selected lens tint without emitting light or bloom. */
     f->visor_emission = f->garage.active ? 0.0f : port_game_visor_emission();
     f->zoid_ground = recorded_zoid_ground;

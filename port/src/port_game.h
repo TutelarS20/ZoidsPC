@@ -75,6 +75,13 @@ void port_scene_fade_begin(void);
 typedef enum {
     PORT_LOAD_HIDDEN, PORT_LOAD_LOCAL, PORT_LOAD_WAIT_PEER, PORT_LOAD_READY, PORT_LOAD_SOLO
 } PortBattleLoad;
+/* The producer records boot progress with each loading frame. */
+typedef enum { PORT_BOOT_NONE, PORT_BOOT_PAINT, PORT_BOOT_DATA, PORT_BOOT_PORTRAITS } PortBootPhase;
+typedef struct { PortBootPhase phase; int done, total; } PortBootProgress;
+void port_boot_progress(PortBootPhase phase, int done, int total);
+PortBootProgress port_frame_boot_progress(void);
+void port_boot_prepare_paint(void);
+int port_boot_cancel_paint(void);
 void port_battle_loading_begin(void);
 void port_battle_loading_update(PortBattleLoad state);
 PortBattleLoad port_battle_loading_state(void);

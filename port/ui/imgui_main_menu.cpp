@@ -640,10 +640,11 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
     float left = edge + w*.06f;
     float entrance = -32*(1-alpha);
     auto color = [alpha](int r, int g, int b, int a) { return IM_COL32(r,g,b,int(a*alpha)); };
+    const bool preview = menu.view.page == Config && !terminal &&
+        (main_tab(menu.tab) == PORT_CONFIG_GRAPHICS || menu.tab == PORT_CONFIG_RENDERING ||
+         menu.tab == PORT_CONFIG_DISPLAY);
     if (menu.view.page == Config) {
-        const int tab = main_tab(menu.tab);
-        if (!terminal && (tab == PORT_CONFIG_GRAPHICS || tab == PORT_CONFIG_RENDERING ||
-                          tab == PORT_CONFIG_DISPLAY) && port_input_preview_held())
+        if (preview && port_input_preview_held())
             return;
         float pl=left-40, pr=edge+w*.94f+40;
         if (!bl_palette::active()) {
@@ -685,8 +686,6 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
             return main_tab(tab) == PORT_CONFIG_GRAPHICS;
         };
         const bool graphics_tab = has_preview(menu.tab);
-        if (!terminal && (graphics_tab || menu.tab == PORT_CONFIG_RENDERING || menu.tab == PORT_CONFIG_DISPLAY))
-            text("HOLD TAB / Y FOR 3D PREVIEW",right-370,125,20,color(205,220,230,230),font_stats);
         float tab_left = left+98, tab_width = (width-196)/PORT_CONFIG_MAIN_COUNT;
         text("LB/Q",left,280,22,color(200,200,200,220),font_stats);
         text("RB/E",right-78,280,22,color(200,200,200,220),font_stats);
@@ -828,7 +827,15 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
         const bool opens_page = graphics_page(menu.tab, menu.view.cursor) >= 0;
         text(opens_page ? "A  Open" : "A  Change / Rebind",left,993,27,color(240,240,240,255),font_message);
         text(menu.tab >= PORT_CONFIG_MAIN_COUNT ? "B  Back" : "B  Save & Back",left+350,993,27,color(240,240,240,255),font_message);
-        if (!opens_page) text("LEFT / RIGHT  Adjust",right-325,993,23,color(190,190,190,230),font_message);
+        if (preview) {
+            const ImU32 accent = scale_alpha(bl_palette::active() ? AS_CYAN_HI : VS3_GOLD, alpha);
+            const float x = left + width * .46f;
+            border(dl,lt,x,990,110,43,2,accent);
+            draw_box_text(dl,font_message,25,"Tab / Y",lt,x,990,110,43,AlignH::Center,accent);
+            draw_box_text(dl,font_message,24,port_tr("Hold to hide UI"),lt,x+122,990,
+                          width * .27f - 122,43,AlignH::Left,accent);
+        }
+        if (!opens_page) text("LEFT / RIGHT  Adjust",preview ? left + width * .75f : right-325,993,23,color(190,190,190,230),font_message);
         if (!listening && ImGui::IsMouseClicked(1)) menu.mouse=2;
         return;
     }

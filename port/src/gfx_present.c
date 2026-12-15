@@ -34,6 +34,11 @@ int port_frame_is_battle(void)
 {
     return ui_frame && ui_frame->battle_scene;
 }
+PortBootProgress port_frame_boot_progress(void)
+{
+    return ui_frame ? ui_frame->boot : (PortBootProgress){0};
+}
+
 int port_frame_is_loading(void)
 {
     return ui_frame && ui_frame->loading_screen;

@@ -271,7 +271,8 @@ void port_refresh_painted_portraits(MenuArchive *back, const GameSaveRecord *sav
     pending_view = -1;
 }
 
-static void precache_portraits(const GameSaveRecord *save, bool faces_only)
+static void precache_portraits(const GameSaveRecord *save, bool faces_only,
+                               int boot_offset = 0, int boot_total = 0)
 {
     const char *log = getenv("ZOIDS_GARAGE_FX_LOG");
     const bool verbose = log && log[0] == '1' && !log[1];
@@ -287,6 +288,7 @@ static void precache_portraits(const GameSaveRecord *save, bool faces_only)
         const int zi = save ? save->owned_zoids[slot] : slot;
         if (zi < 0 || zi >= 300 || !Tea_zoiddat[zi].file[0])
             continue;
+        if (boot_total) port_boot_progress(PORT_BOOT_PORTRAITS, boot_offset++, boot_total);
         // Assigned models use the network build and paint captured by squad_capture_faces.
         if (faces_only && squad_model_owner(zi) >= 0) continue;
         const unsigned long long views[] = {
@@ -355,9 +357,36 @@ void port_precache_farm_faces(const GameSaveRecord *save)
     precache_portraits(save, true);
 }
 
+extern int port_read_scene_save(int campaign, int battle, int slot, GameSaveRecord *result);
+
 void port_boot_portrait_precache(void)
 {
-    port_precache_portraits(0);
+    // Snapshot valid local inventories without mounting the card or changing the active save.
+    GameSaveRecord records[12]; // four slots each for VS III story, BL story and Battle
+    int catalog = 0;
+    for (int zi = 0; zi < 300; ++zi)
+        if (Tea_zoiddat[zi].file[0]) ++catalog;
+    int count = 0, total = catalog;
+    for (int group = 0; group < 3; ++group) {
+        for (int slot = 0; slot < 4; ++slot) {
+            GameSaveRecord &save = records[count];
+            if (port_read_scene_save(group == 1, group == 2, slot, &save) &&
+                save.owned_zoid_count > 0 && save.owned_zoid_count <= 30) {
+                total += save.owned_zoid_count;
+                ++count;
+            }
+        }
+    }
+    port_boot_progress(PORT_BOOT_PORTRAITS, 0, total);
+    port_vs3_loading_frame(0);
+    precache_portraits(0, false, 0, total);
+    int offset = catalog;
+    for (int i = 0; i < count; ++i) {
+        precache_portraits(&records[i], false, offset, total);
+        offset += records[i].owned_zoid_count;
+    }
+    port_boot_progress(PORT_BOOT_PORTRAITS, total, total);
+    port_vs3_loading_frame(0);
 }
 
 #endif

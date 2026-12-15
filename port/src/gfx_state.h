@@ -178,6 +178,7 @@ typedef struct Frame {
     unsigned long long portrait_precache_hash;
     int battle_scene;
     int loading_screen;
+    PortBootProgress boot;
     PortGarageView garage;
     int ui_mark;
     struct PortTextRect ordered_text[TEXT_CAP];

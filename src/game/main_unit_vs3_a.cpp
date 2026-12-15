@@ -713,6 +713,7 @@ c2:
     debug11();
     debug11();
     dspLoadF = 1;
+    port_boot_prepare_paint();
     OSReport("load ok=================\n");
     sReadPre();
     debug11();
@@ -721,6 +722,7 @@ c2:
     debug11();
     sReadPre();
     TEA_SoundDefLoad();
+    port_boot_progress(PORT_BOOT_DATA, 1, 1);
     debug11();
     OSReport("\n end sound def load  \n");
     debug11();
@@ -743,6 +745,7 @@ c2:
     menu_saveloadiconp = LoadArc2("menu/saveload/mc/icon.dat");
     OSReport("icon ok\n");
     menu_yesnop = LoadArc2("menu/caution/caution.dat");
+    port_boot_progress(PORT_BOOT_NONE, 0, 0);
     dspLoadF = 0;
     while (1) {
         initPtcl();

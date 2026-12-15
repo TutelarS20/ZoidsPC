@@ -643,7 +643,7 @@ static void build_mid(unsigned dw, unsigned dh, unsigned visible_h, const Layout
         } else {
             // Composite the grid before FARM's black help strip, name plates and portrait.
             if (!capture && !active && fresh(snapshot.tick, now) && snapshot.value.screen == 0)
-                as_overlay(mid, basis, now, layer.menu_overlay.opacity(now));
+                as_overlay(mid, basis, now, layer.menu_overlay.opacity(now), true);
             draw_farm_panels(mid,panel,snapshot,now);
             draw_pictures(mid,panel,PIC_UNDERLAY,false,&basis);
         }

@@ -309,6 +309,10 @@ void port_pump_events(void)
         switch (ev.type) {
         case SDL_EVENT_QUIT:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+            if (port_boot_cancel_paint()) {
+                SDL_HideWindow(window);
+                return;
+            }
             port_log("window closed: quitting\n");
             if (threaded) { /* the game thread may be using the device: just leave */
                 if (port_renderer_vulkan()) port_vk_save_cache();

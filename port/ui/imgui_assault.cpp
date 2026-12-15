@@ -1,3 +1,4 @@
+#include "../src/localization.h"
 #include "imgui_assault.h"
 #include "../src/port_ui_game.h"
 
@@ -112,7 +113,7 @@ void as_icon(ImDrawList *dl, const LayoutTransform &lt, float cx, float cy,
 
 static void loading_sweep(ImDrawList *dl, const LayoutTransform &lt, Uint32 now, ImU32 ink, ImU32 light) {
     constexpr float start = 250, end = 990, y = 468;
-    const float x = start - 90 + (end - start + 180) * (now % 1500u) / 1500.f;
+    const float x = start - 90 + (1182 - start + 180 + 64) * (now % 1500u) / 1500.f;
     dl->AddRectFilled(lt.to_px(start, y - 8), lt.to_px(end, y + 8), ink);
     dl->PushClipRect(lt.to_px(start, y - 36), lt.to_px(end, y + 36), true);
     auto flare = [&](float width, float height, float alpha) {
@@ -129,8 +130,30 @@ static void loading_sweep(ImDrawList *dl, const LayoutTransform &lt, Uint32 now,
 
     for (int i = 0; i < 3; ++i) {
         const float top = y + 36 * i;
-        const ImVec2 v[] = {lt.to_px(end - 4, top), lt.to_px(1084, top + 64), lt.to_px(1182, top - 4)};
-        dl->AddPolyline(v, 3, ink, 0, lt.len_px(18));
+        const float pulse = x - 32 * i;
+        auto height = [&](float u) { return top + 64 - std::abs(u) * (u < 0 ? 64 : 68); };
+        // Sample both arms so the highlight can pass through the bend.
+        ImVec2 v[25];
+        for (int j = -12; j <= 12; ++j) {
+            const float u = j / 12.f;
+            v[j + 12] = lt.to_px(1084 + 98 * u, height(u));
+        }
+        const int first = dl->VtxBuffer.Size;
+        dl->AddPolyline(v, 25, ink, 0, lt.len_px(18));
+        if (pulse < end - 120 || pulse > 1290) continue;
+        const float center = lt.to_px(pulse, top).x;
+        for (int j = first; j < dl->VtxBuffer.Size; ++j) {
+            ImDrawVert &vertex = dl->VtxBuffer[j];
+            const float intensity = 1.f - std::abs(vertex.pos.x - center) / lt.len_px(108);
+            vertex.col = (vertex.col & IM_COL32_A_MASK) |
+                         (lerp_color(ink, light, intensity) & ~IM_COL32_A_MASK);
+        }
+        const float u = std::clamp((pulse - 1084) / 98, -1.f, 1.f);
+        const float cx = 1084 + 98 * u;
+        const float fade = opacity(1.f - std::abs(cx - pulse) / 64);
+        for (int ring = 1; ring <= 8; ++ring)
+            dl->AddCircleFilled(lt.to_px(cx, height(u)), lt.len_px(10 + 4 * ring),
+                                scale_alpha(light, fade * (.10f - .01f * ring)), 24);
     }
 }
 
@@ -150,7 +173,21 @@ void as_battle_loading(ImDrawList *dl, const LayoutTransform &lt, Uint32 now,
     const char *status = state == PORT_LOAD_LOCAL ? "LOADING ARENA" :
                          state == PORT_LOAD_WAIT_PEER ? "YOU'RE READY  /  WAITING FOR PARTNER" :
                          "BOTH PLAYERS READY";
-    if (state != PORT_LOAD_SOLO)
+    const auto boot = port_frame_boot_progress();
+    if (boot.phase != PORT_BOOT_NONE) {
+        const float part = boot.total > 0 ? opacity(float(boot.done) / boot.total) : 0.f;
+        const float progress = boot.phase == PORT_BOOT_PAINT ? .45f * part :
+                               boot.phase == PORT_BOOT_DATA ? .45f + .05f * part : .5f + .5f * part;
+        const char *label = boot.phase == PORT_BOOT_PAINT ? "PAINT" :
+                            boot.phase == PORT_BOOT_DATA ? "DATA" : "PORTRAITS";
+        char percent[12];
+        SDL_snprintf(percent, sizeof percent, "%d%%", int(progress * 100));
+        const float tip = 252 + 930 * progress;
+        dl->AddRectFilled(lt.to_px(252, 634), lt.to_px(1182, 642), scale_alpha(ink, .24f));
+        dl->AddRectFilledMultiColor(lt.to_px(252, 634), lt.to_px(tip, 642), ink, light, light, ink);
+        draw_box_text(dl, font_main, 28, port_tr(label), lt, 252, 650, 700, 40, AlignH::Left, light);
+        draw_box_text(dl, font_main, 28, percent, lt, 982, 650, 200, 40, AlignH::Right, light);
+    } else if (state != PORT_LOAD_SOLO)
         draw_box_text(dl, font_main, 34, status, lt, 252, 572, 716, 48, AlignH::Left, ink);
     as_scan_lines(dl, lt, left, 0, right - left, 1080, .24f, 4, IM_COL32_BLACK);
 }
@@ -163,13 +200,13 @@ void as_scan_lines(ImDrawList *dl, const LayoutTransform &lt, float x, float y,
                     scale_alpha(color, alpha), lt.len_px(1));
 }
 
-void as_overlay(ImDrawList *dl, const LayoutTransform &lt, Uint32 now_ms, float alpha) {
+void as_overlay(ImDrawList *dl, const LayoutTransform &lt, Uint32 now_ms, float alpha, bool farm) {
     if (!dl || port_frame_is_battle()) return;
-    const bool grid_only = port_config_hud_palette() == PORT_HUD_PALETTE_DEFAULT;
+    const bool is_default = port_config_hud_palette() == PORT_HUD_PALETTE_DEFAULT;
     alpha = opacity(alpha);
     const float left = -lt.edge_shift;
     const float right = 1440.0f + lt.edge_shift;
-    if (!grid_only) {
+    if (!is_default) {
         dl->AddRectFilledMultiColor(
             lt.to_px(left, 0), lt.to_px(right, 1080),
             scale_alpha(IM_COL32(0, 40, 55, 70), alpha),
@@ -204,7 +241,8 @@ void as_overlay(ImDrawList *dl, const LayoutTransform &lt, Uint32 now_ms, float 
         dl->AddLine(lt.to_px(left, y), lt.to_px(right, y), grid, lt.len_px(1));
 
 
-    if (grid_only) return;
+    if (is_default && !farm) return;
+    const ImU32 radar = is_default ? tint : IM_COL32(120, 220, 255, 255);
     const float screen_width = right - left;
     const float seconds = static_cast<float>(now_ms % 31000u) * 0.001f;
     const float base_x[] = {0.12f, 0.38f, 0.66f, 0.9f};
@@ -218,8 +256,8 @@ void as_overlay(ImDrawList *dl, const LayoutTransform &lt, Uint32 now_ms, float 
                          120.0f * std::cos(phase * 0.83f);
         for (int ring = 0; ring < 6; ++ring) {
             const float fraction = static_cast<float>(ring + 1) / 6.0f;
-            const ImU32 glow = scale_alpha(IM_COL32(120, 220, 255, 6 - ring),
-                                           alpha);
+            const ImU32 glow = scale_alpha(is_default && (i & 1) ? VS3_GOLD : radar,
+                                           alpha * ((6 - ring) / 255.f));
             dl->AddCircleFilled(lt.to_px(cx, cy), lt.len_px(radii[i] * fraction), glow, 24);
         }
     }
@@ -227,8 +265,8 @@ void as_overlay(ImDrawList *dl, const LayoutTransform &lt, Uint32 now_ms, float 
     const Uint32 scan_cycle = now_ms % 7200u;
     if (scan_cycle < 3200u) {
         const float scan_y = -35.0f + 1150.0f * (static_cast<float>(scan_cycle) / 3200.0f);
-        const ImU32 clear = scale_alpha(IM_COL32(120, 220, 255, 0), alpha);
-        const ImU32 peak = scale_alpha(IM_COL32(120, 220, 255, 22), alpha);
+        const ImU32 clear = scale_alpha(radar, alpha * (0.f / 255.f));
+        const ImU32 peak = scale_alpha(radar, alpha * (22.f / 255.f));
         const ImVec2 top = lt.to_px(left, scan_y);
         const ImVec2 middle = lt.to_px(right, scan_y + 35.0f);
         const ImVec2 bottom = lt.to_px(right, scan_y + 70.0f);
@@ -240,7 +278,7 @@ void as_overlay(ImDrawList *dl, const LayoutTransform &lt, Uint32 now_ms, float 
     const float border_breath = 0.8f + 0.2f * std::sin(
         static_cast<float>(border_tick) * (6.2831853f / 4000.0f));
     dl->AddRect(lt.to_px(left, 0), lt.to_px(right, 1080),
-                scale_alpha(IM_COL32(120, 220, 255, 30), alpha * border_breath),
+                scale_alpha(radar, alpha * (30.f / 255.f) * border_breath),
                 0.0f, 0, 1.0f);
 }
 

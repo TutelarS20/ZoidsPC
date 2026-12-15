@@ -47,7 +47,7 @@ struct InstallJob {
     std::string base, extractor, image, log, message, dolphin, patch;
     const InstallGame *game = nullptr;
     bool replace = false, desktop = false, start_menu = false;
-    bool success = false, prepare_models = true;
+    bool success = false, prepare_models = false;
     std::string runtime;
 
     void cancel();
