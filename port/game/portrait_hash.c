@@ -58,7 +58,7 @@ unsigned long long port_portrait_hash_values(int zoid_id, int color,
    the model-relative angle is generated under a different cache key. */
 unsigned long long port_portrait_hash_owned(unsigned long long appearance)
 {
-    static const unsigned char version[] = "owned-thumbnail-angle-v2";
+    static const unsigned char version[] = "owned-thumbnail-unlit-visor-v3";
     if (!appearance)
         return 0;
     for (unsigned i = 0; i + 1 < sizeof(version); ++i)

@@ -262,9 +262,16 @@ GfxPipeline *pipeline(unsigned key)
     for (int i = 0; i < npipes; i++)
         if (pipes[i].key == key)
             return pipes[i].p;
-    if (npipes == (int)(sizeof pipes / sizeof pipes[0]))
-        return (key & ((1u << 23) | (1u << 25))) ? NULL : pipes[0].p;
+    if (npipes == (int)(sizeof pipes / sizeof pipes[0])) {
+        /* Startup paint pipelines require extra bindings. Never substitute
+           one of them for a regular draw when the cache is exhausted. */
+        if (key & ((1u << 23) | (1u << 25))) return NULL;
+        for (int i = 0; i < npipes; i++)
+            if (!(pipes[i].key & (1u << 26))) return pipes[i].p;
+        return NULL;
+    }
     GfxPipeline *p = build_pipeline(key, NULL, 0);
+    if (!p) return NULL;
     pipes[npipes].key = key;
     pipes[npipes].p = p;
     npipes++;

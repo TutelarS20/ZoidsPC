@@ -210,7 +210,7 @@ float port_game_zoid_ambient_gain(void)
 float port_game_visor_emission(void)
 {
     if (!g_battle_visual_active)
-        return 0.65f; /* Preview the lens in the garage and paint workshop. */
+        return port_menu_scene_active() ? 0.65f : 0.0f;
 
     PortDbgSkyFrame sky;
     if (port_dbg_menu_read_sky_frame(&sky) && sky.stage_id == nowStage &&
@@ -400,8 +400,16 @@ static void sky_storm_gray(int preset, float out[3])
 static void sky_world_sun(const PortDbgSkyConfig *cfg, int preset, int zi_mode, float dir[3])
 {
     float elevation = zi_mode == 2 ? 14.0f : g_sky_presets[preset].sun_elev;
+    float azimuth = (float)((nowStage * 47 + 125) % 360);
+    /* B032/B017/B010/B007 share a steep basin. Clear its rim with the
+       same direction for the lunar disc, terrain shadows and model light. */
+    if (PORT_IS_VS3 && !PORT_IS_BL_CAMPAIGN && nowStage == 24 &&
+        preset == PORT_DBG_SKY_NIGHT && cfg->preset == PORT_DBG_SKY_AUTO) {
+        elevation = 42.0f;
+        azimuth = 125.0f;
+    }
     float el = (cfg->custom_sun ? cfg->sun_elev_deg : elevation) * (3.14159265f / 180.0f);
-    float az = (cfg->custom_sun ? cfg->sun_azim_deg : (float)((nowStage * 47 + 125) % 360)) * (3.14159265f / 180.0f);
+    float az = (cfg->custom_sun ? cfg->sun_azim_deg : azimuth) * (3.14159265f / 180.0f);
     float ce = cosf(el);
     dir[0] = sinf(az) * ce;
     dir[1] = sinf(el);

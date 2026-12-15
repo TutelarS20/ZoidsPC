@@ -553,7 +553,8 @@ void port_gfx_copy_disp(int clear)
     f->garage = recorded_garage;
     f->battle_scene = recorded_battle;
     f->loading_screen = recorded_loading;
-    f->visor_emission = port_game_visor_emission();
+    /* FARM keeps the selected lens tint without emitting light or bloom. */
+    f->visor_emission = f->garage.active ? 0.0f : port_game_visor_emission();
     f->zoid_ground = recorded_zoid_ground;
     f->zoid_footsteps = recorded_zoid_footsteps;
     f->garage.depth_valid = f->garage.valid && post_camera_pending && split != 0;

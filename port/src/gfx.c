@@ -28,6 +28,7 @@
 #include "gfx_dust_internal.h"
 #include "gfx_options_internal.h"
 #include "gfx_particles_internal.h"
+#include "gfx_pipeline_internal.h"
 #include "gfx_post_internal.h"
 #include "gfx_replay_internal.h"
 #include "gfx_gpu.h"
@@ -845,6 +846,28 @@ int port_gfx_init(GfxDevice *device)
         port_log("gfx: render targets failed: %s\n", SDL_GetError());
         gpu = NULL;
         return 0;
+    }
+    /* GX state for opaque and alpha-blended Zoid meshes. World draws use
+       raw vertices and MRT, FARM portraits use a separate coverage target.
+       Keep these flags in sync with the draw keys in gfx_draw.c. */
+    if (paint_fs && g_port.prepare_paint && PORT_IS_VS3) {
+        const unsigned paint = 1u << 26, portrait = 1u << 28;
+        const unsigned world = (1u << 19) | (1u << 21) |
+            (port_config_emissive_glow() > 0 ? 1u << 31 : 0);
+        const unsigned opaque = 0x20178u, blend = 0x26278u;
+        const unsigned velocity = 1u << 22, translucent = 1u << 27;
+        const unsigned alpha_write = 1u << 18;
+        const unsigned keys[] = {
+            0x201f8u, /* FARM menu, depth compare ALWAYS */
+            paint | world | velocity | opaque,
+            paint | world | translucent | blend,
+            paint | world | translucent | (blend & ~8u),
+            paint | portrait | alpha_write | opaque,
+            paint | portrait | alpha_write | blend,
+            paint | portrait | alpha_write | (blend & ~8u)
+        };
+        for (unsigned i = 0; i < SDL_arraysize(keys); ++i)
+            pipeline(keys[i]);
     }
     port_log("gfx: EFB %ux%u (%.3gx, %.3f wide), 2D %ux%u, depth %s\n", EFB_W, EFB_H, EFB_SCALE, widen, DISP_W, DISP_H,
              depth_format == SDL_GPU_TEXTUREFORMAT_D32_FLOAT ? "D32F" : "D24");
