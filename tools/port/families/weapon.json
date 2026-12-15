@@ -1,0 +1,14 @@
+﻿{
+    "prefix":  "WS",
+    "embed":  [
+
+              ],
+    "family":  "WeaponState3,Weapon3,TgtWeapon:0x6D8",
+    "passive":  [
+                    "WeaponState:0x624",
+                    "HomeWeapon:0x42C",
+                    "ParabolaWeapon:0x3C",
+                    "StraightWeapon:0x3F0"
+                ],
+    "array":  "sWeapon"
+}

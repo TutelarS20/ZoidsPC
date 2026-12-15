@@ -1,0 +1,7 @@
+Input Prompts (1.0) by Kenney (www.kenney.nl), created 20-01-2024.
+
+License: Creative Commons Zero, CC0 - http://creativecommons.org/publicdomain/zero/1.0/
+
+You can use this content for personal, educational, and commercial purposes. Support by crediting 'Kenney' or 'www.kenney.nl' (this is not a requirement).
+
+Source of these files: SVGs from https://github.com/icculus/ControllerImage (art/kenney), rasterised to 96x96 PNG for the Zoids PC port.

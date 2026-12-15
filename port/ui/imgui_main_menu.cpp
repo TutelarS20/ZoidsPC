@@ -1,0 +1,936 @@
+#include "imgui_screens.h"
+#include "imgui_menu_style.h"
+#include "join_address.h"
+#include "../src/config_file.h"
+#include "../src/port_main_menu.h"
+#include "../src/port_game.h"
+#include "../src/port_menu_settings.h"
+#include "../src/port_vanilla_config.h"
+#include "../../include/game_difficulty.h"
+#include <cctype>
+#include <mutex>
+#include <optional>
+#include <cstring>
+
+extern "C" {
+const char *port_config_ini_path(void);
+void port_log(const char *, ...);
+void port_config_save(void);
+void port_input_config_get(int, char *, int, char *, int);
+int port_input_listening(void);
+}
+using namespace imk;
+namespace {
+enum Page { Main, Mission, NewLoad, Versus, SaveList, NewOptions, Config, BattleChoice, Online, OnlineSlots, OnlineIP };
+struct View { Page page = Main; int cursor = 0, mode = 0, campaign = 0; };
+struct Menu {
+    View view, old;
+    Uint32 changed = 0, revealed = 0;
+    Transition bar;
+    int hover = -1, mouse = 0;
+    bool message = false, final = false;
+    unsigned saves = 0;
+    PortMainMenuSave save_info[12]{};
+    int selected_slot = -1;
+    int tab = 0, old_tab = 0, tab_direction = 1, clicked_tab = -1, mouse_dir = 0;
+    Uint32 tab_changed = 0;
+    std::string config_before;
+    std::string audio_before;
+    bool open_battle = false, classic_battle = false, online_load = false;
+    JoinAddress address;
+    bool keypad = false;
+    PortOnlineLobbySnapshot online{};
+    PortOnlineLobbyActions online_action{};
+};
+Menu menu;
+std::optional<Menu> suspended_title;
+std::mutex lock;
+const char *const main_rows[] = {"ZOIDS BATTLE", "MISSION MODE", "VS MODE", "ZOIDS FIST",
+                                "4P BATTLE", "ZOIDS MUSEUM", "CONFIG"};
+const char *const mission_rows[] = {"ZOIDS VS. III STORY", "BATTLE LEGENDS CAMPAIGN"};
+const char *const config_tabs[PORT_CONFIG_TAB_COUNT] = {
+    "AUDIO", "GAMEPLAY", "DISPLAY", "RENDERING", "GRAPHICS", "CONTROLS", "MODS",
+    "SHADOWS", "LIGHTING", "POSTPROCESSING", "WEATHER"
+};
+const char *const graphics_help[] = {
+    "Shadow mode, resolution and draw distance.",
+    "Ambient occlusion, indirect lighting, reflections and garage lighting.",
+    "Post FX, bloom, emissive glow and glare.",
+    "Sky, clouds, rain and volumetric fog."
+};
+static_assert(IM_ARRAYSIZE(graphics_help) == PORT_CONFIG_TAB_COUNT - PORT_CONFIG_MAIN_COUNT);
+
+int main_tab(int tab) {
+    return tab >= PORT_CONFIG_MAIN_COUNT ? PORT_CONFIG_GRAPHICS : tab;
+}
+
+int config_rows(int tab) {
+    if (tab == PORT_CONFIG_GAMEPLAY) return 4;
+    int rows = port_menu_setting_count(tab);
+    if (tab == PORT_CONFIG_AUDIO) rows += 3;
+    if (tab == PORT_CONFIG_GRAPHICS) rows += IM_ARRAYSIZE(graphics_help);
+    return rows;
+}
+
+int graphics_page(int tab, int row) {
+    if (tab != PORT_CONFIG_GRAPHICS || row < port_menu_setting_count(tab)) return -1;
+    return PORT_CONFIG_MAIN_COUNT + row - port_menu_setting_count(tab);
+}
+const char *const load_rows[] = {"NEW GAME", "LOAD GAME"};
+const char *const battle_rows[] = {"LOAD", "NEW", "LOAD", "NEW"};
+const char *const online_rows[] = {"HOST", "JOIN"};
+const char *const online_ip_rows[] = {"CONNECT", "PASTE", "CLEAR", "KEYPAD"};
+const char *const keypad_rows[] = {"CONNECT", "DELETE", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "."};
+const char *const vs_rows[] = {"CPU BATTLE", "2P BATTLE"};
+const char *const *rows(const View &v) {
+    return v.page == Main ? main_rows : v.page == Mission ? mission_rows :
+           v.page == NewLoad ? load_rows : v.page == Versus ? vs_rows :
+           v.page == BattleChoice ? battle_rows : v.page == OnlineIP ? (menu.keypad ? keypad_rows : online_ip_rows) :
+           v.page == Online ? online_rows : nullptr;
+}
+int count(const View &v) {
+    if (v.page == Online) return menu.online.state == PORT_ONLINE_LOBBY_ROLE_SELECT ||
+        !menu.online.state ? IM_ARRAYSIZE(online_rows) : 1;
+    if (v.page == OnlineIP) return menu.keypad ? IM_ARRAYSIZE(keypad_rows) : IM_ARRAYSIZE(online_ip_rows);
+    if (v.page == BattleChoice || v.page == OnlineSlots) return 4;
+    if (v.page == Config) return config_rows(menu.tab);
+    if (v.page == Main) return 7;
+    if (v.page == Mission && !port_bl_available) return 1;
+    if (v.page == SaveList) return 4;
+    return 2;
+}
+struct MenuLayout {
+    float cx, width, top, step;
+    float left() const { return cx-width*.5f; }
+    float cell_x(int index) const { return cx+35+(index%2)*108; }
+    float cell_y(int index) const { return top+(index/2)*step; }
+};
+
+MenuLayout menu_layout(const View &v, const LayoutTransform &lt) {
+    const bool slots = v.page == SaveList || v.page == OnlineSlots;
+    const bool join = v.page == OnlineIP;
+    const bool grid = v.page == BattleChoice;
+    const float width = join ? 408.f : grid ? 520.f : 468.f;
+    const float screen = 1440+2*lt.edge_shift;
+    const float cx = std::min(screen*.84f,screen-width*.5f-36)-lt.edge_shift;
+    const float step = slots ? 86.f : grid ? 58.f : join ? 36.f : 46.f;
+    const int lines = grid ? 2 : count(v);
+    const float height = lines*step;
+    return {cx,width,std::min(720-height*.5f,926-height),step};
+}
+
+bool easy_selected(const View &v, int row) {
+    return row == (v.mode == 0 ? ZOIDS_BATTLE_EASY : 0);
+}
+const char *new_option_description(const View &v) {
+    if (v.mode == 1 && v.campaign == 1)
+        return v.cursor == 0 ? "Follow the Republic route through the campaign."
+                             : "Follow the Empire route through the campaign.";
+    return easy_selected(v, v.cursor) ? "A gentler challenge for a first campaign."
+                                      : "The standard challenge and intended balance.";
+}
+const char *row_label(const View &v, int i) {
+    if (v.page == Online && count(v) == 1) {
+        if (menu.online.state == PORT_ONLINE_LOBBY_ERROR) return "BACK";
+        if (menu.online.can_launch) return "START CO-OP";
+        if (menu.online.state == PORT_ONLINE_LOBBY_CONNECTING) return "WAITING FOR TEAM";
+        return "SYNCING GARAGE";
+    }
+    if (v.page == SaveList || v.page == OnlineSlots) return "SAVE SLOT";
+    if (v.page == NewOptions) {
+        if (v.mode == 1 && v.campaign == 1) return i ? "EMPIRE ROUTE" : "REPUBLIC ROUTE";
+        return easy_selected(v, i) ? "EASY" : "NORMAL";
+    }
+    return rows(v)[i];
+}
+const char *breadcrumb(const View &v) {
+    if (v.page == Main) return "MAIN MENU";
+    if (v.page == Mission) return "MISSION MODE";
+    if (v.page == Versus) return main_rows[v.mode];
+    if (v.page == Online || v.page == OnlineIP || v.page == OnlineSlots)
+        return menu.online_load ? "ZOIDS BATTLE > ONLINE > LOAD" : "ZOIDS BATTLE > ONLINE > NEW";
+    if (v.page == SaveList) return v.campaign ? "MISSION MODE > BATTLE LEGENDS > LOAD GAME" :
+        v.mode == 0 ? "ZOIDS BATTLE > LOAD GAME" : "MISSION MODE > VS. III STORY > LOAD GAME";
+    if (v.page == NewOptions) return v.campaign ? "MISSION MODE > BATTLE LEGENDS > NEW GAME" :
+        v.mode == 0 ? "ZOIDS BATTLE > NEW GAME" : "MISSION MODE > VS. III STORY > NEW GAME";
+    if (v.mode == 0) return "ZOIDS BATTLE";
+    const char *base = v.campaign ? "MISSION MODE > BATTLE LEGENDS" : "MISSION MODE > VS. III STORY";
+    return base;
+}
+void change(View v) {
+    menu.old = menu.view;
+    menu.view = v;
+    menu.changed = SDL_GetTicks();
+    menu.bar = {};
+    menu.bar.to = menu.bar.from = float(v.cursor);
+    menu.message = false;
+    menu.hover = -1;
+}
+
+void open_join() {
+    menu.keypad = false;
+    menu.address = {};
+    port_ini_load_section(port_config_ini_path(), "[online]", [](const char *key, const char *value, void *) {
+        if (!SDL_strcasecmp(key, "last_host_ipv4") && JoinAddress::valid(value)) menu.address.text = value;
+    }, nullptr);
+    change({OnlineIP});
+}
+
+void paste_address() {
+    char *clipboard = SDL_GetClipboardText();
+    menu.address.paste(clipboard ? clipboard : "");
+    SDL_free(clipboard);
+    menu.view.cursor = 0;
+    menu.hover = -1;
+}
+
+int join_action(int row) {
+    auto &ip = menu.address;
+    if (row == 0) {
+        if (ip.error) return 3;
+        if (!JoinAddress::valid(ip.text)) {
+            ip.error = "ENTER A VALID HOST IPV4";
+            return 3;
+        }
+        const PortIniEntry entry{"last_host_ipv4", ip.text.c_str()};
+        port_ini_save_section(port_config_ini_path(), "[online]", &entry, 1, port_log);
+        menu.online_action.action = PORT_ONLINE_SQUAD_JOIN;
+        SDL_strlcpy(menu.online_action.ipv4, ip.text.c_str(), sizeof menu.online_action.ipv4);
+    } else if (menu.keypad) {
+        if (row == 1) ip.erase();
+        else ip.append(keypad_rows[row][0]);
+    } else if (row == 1) {
+        if (SDL_IsMainThread()) {
+            paste_address();
+            return 2;
+        }
+        SDL_RunOnMainThread([](void *) {
+            std::lock_guard<std::mutex> guard(lock);
+            if (menu.view.page == OnlineIP) paste_address();
+        }, nullptr, false);
+    } else if (row == 2) {
+        ip.clear();
+        menu.view.cursor = 0;
+    } else {
+        menu.keypad = true;
+        menu.view.cursor = 0;
+        menu.bar = {};
+    }
+    return 2;
+}
+float ease(float x) { x = std::clamp(x, 0.f, 1.f); return 1 - (1-x)*(1-x)*(1-x); }
+std::string settings_signature() {
+    std::string result;
+    for (int t=0;t<PORT_CONFIG_TAB_COUNT;++t) for (int r=0;r<port_menu_setting_count(t);++r) {
+        PortMenuSetting s; port_menu_setting_get(t,r,&s);
+        result += s.value; result += '\n';
+    }
+    return result;
+}
+std::string audio_signature() {
+    std::string result;
+    for (int i=0;i<port_vcfg_count();++i) result += char('0'+port_vcfg_get(i));
+    return result;
+}
+void change_tab(int tab, int direction) {
+    menu.old_tab = menu.tab;
+    menu.tab = tab;
+    menu.tab_direction = direction;
+    menu.tab_changed = SDL_GetTicks();
+    menu.view.cursor = tab == PORT_CONFIG_GRAPHICS && menu.old_tab >= PORT_CONFIG_MAIN_COUNT
+        ? port_menu_setting_count(tab) + menu.old_tab - PORT_CONFIG_MAIN_COUNT : 0;
+    menu.bar = {};
+    menu.hover = -1;
+    SDL_Log("scene config tab=%d", menu.tab);
+}
+}
+
+bool main_menu_join_key(const SDL_KeyboardEvent &key) {
+    std::lock_guard<std::mutex> guard(lock);
+    if (menu.view.page != OnlineIP || (key.mod & SDL_KMOD_ALT)) return false;
+    auto &ip = menu.address;
+    if (key.mod & SDL_KMOD_CTRL) {
+        if (key.key == SDLK_V) paste_address();
+        else if (key.key == SDLK_A) { ip.selected = true; ip.error = nullptr; }
+        else return false;
+    } else if (key.key >= SDLK_0 && key.key <= SDLK_9) ip.append(char(key.key));
+    else if (key.key >= SDLK_KP_1 && key.key <= SDLK_KP_9) ip.append(char('1' + key.key - SDLK_KP_1));
+    else if (key.key == SDLK_KP_0) ip.append('0');
+    else if (key.key == SDLK_PERIOD || key.key == SDLK_KP_PERIOD || key.key == SDLK_KP_DECIMAL) ip.append('.');
+    else if (key.key == SDLK_BACKSPACE) ip.erase();
+    else if (key.key == SDLK_DELETE) ip.clear();
+    else if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
+        if (key.repeat) return true;
+        menu.mouse = 1;
+    } else return false;
+    menu.hover = -1;
+    menu.view.cursor = 0;
+    return true;
+}
+
+static void open_config() {
+    menu.config_before = settings_signature();
+    menu.audio_before = audio_signature();
+    menu.tab = menu.old_tab = 0;
+    menu.tab_changed = 0;
+    change({Config,0,6,0});
+    SDL_Log("scene config opened");
+}
+
+extern "C" void port_farm_config_open(void) {
+    std::lock_guard<std::mutex> guard(lock);
+    if (suspended_title) return;
+    suspended_title.emplace(std::move(menu));
+    menu = {};
+    open_config();
+}
+
+extern "C" int port_farm_config_active(void) {
+    std::lock_guard<std::mutex> guard(lock);
+    return suspended_title.has_value();
+}
+
+extern "C" void port_farm_config_close(void) {
+    std::lock_guard<std::mutex> guard(lock);
+    if (!suspended_title) return;
+    menu = std::move(*suspended_title);
+    suspended_title.reset();
+}
+
+extern "C" void port_main_menu_reset(void) {
+    std::lock_guard<std::mutex> guard(lock);
+    const auto online = menu.online;
+    const bool in_lobby = online.state >= PORT_ONLINE_LOBBY_CONNECTING;
+    const bool load = menu.online_load;
+    const bool battle = menu.open_battle;
+    const bool classic = menu.classic_battle;
+    menu = {};
+    if (in_lobby) {
+        menu.online = online;
+        menu.online_load = load;
+        menu.classic_battle = classic;
+        menu.view.page = Online;
+    } else if (battle) {
+        menu.view.page = BattleChoice;
+        menu.classic_battle = true;
+    }
+    menu.revealed = SDL_GetTicks();
+}
+
+extern "C" void port_main_menu_open_battle(void) {
+    std::lock_guard<std::mutex> guard(lock);
+    menu.open_battle = true;
+}
+
+extern "C" void port_main_menu_publish_online(const PortOnlineLobbySnapshot *snapshot) {
+    std::unique_lock<std::mutex> guard(lock);
+    const bool connected = menu.online.state < PORT_ONLINE_LOBBY_CONNECTING &&
+                           snapshot->state >= PORT_ONLINE_LOBBY_CONNECTING;
+    menu.online = *snapshot;
+    if (connected || (menu.view.page == Online && menu.view.cursor >= count(menu.view))) {
+        change({Online});
+    }
+}
+
+extern "C" int port_main_menu_take_online_action(PortOnlineLobbyActions *action) {
+    std::lock_guard<std::mutex> guard(lock);
+    *action = menu.online_action;
+    menu.online_action = {};
+    return action->action != PORT_ONLINE_LOBBY_NO_ACTION;
+}
+
+extern "C" int port_main_menu_update(int step, int horizontal, int tab, int confirm, int back, unsigned saves,
+                                      const PortMainMenuSave *save_info, PortMainMenuChoice *choice) {
+    std::unique_lock<std::mutex> guard(lock);
+    choice->mode = -1;
+    if (menu.final) return 0;
+    menu.saves = saves;
+    if (save_info) std::memcpy(menu.save_info, save_info, sizeof(menu.save_info));
+    if (menu.view.page == Config && port_input_listening() >= 0) {
+        menu.hover = -1; menu.mouse = 0; menu.clicked_tab = -1; menu.mouse_dir = 0;
+        return 0;
+    }
+    View v = menu.view;
+    int sound = 0;
+    if (menu.hover >= 0 && menu.hover < count(v) && v.cursor != menu.hover) {
+        v.cursor = menu.hover;
+        sound = 1;
+    }
+    menu.hover = -1;
+    confirm |= menu.mouse == 1;
+    back |= menu.mouse == 2;
+    menu.mouse = 0;
+    if (v.page == Online || v.page == OnlineSlots || v.page == OnlineIP) {
+        if (back || (confirm && v.page == Online && menu.online.state == PORT_ONLINE_LOBBY_ERROR)) {
+            if (v.page == OnlineIP && menu.keypad) {
+                menu.keypad = false;
+                menu.view.cursor = 0;
+                menu.bar = {};
+            } else if (v.page == OnlineIP) change({Online, 1});
+            else if (v.page == OnlineSlots) change({Online});
+            else {
+                menu.online_action.action = PORT_ONLINE_LOBBY_CANCEL;
+                change({BattleChoice, menu.online_load ? 2 : 3});
+            }
+            return 3;
+        }
+        if (step) v.cursor = (v.cursor + step + count(v)) % count(v);
+        menu.view = v;
+        if (!confirm) return step || sound ? 1 : 0;
+        menu.online_action.load = menu.online_load;
+        if (v.page == OnlineSlots) {
+            if (menu.online.slots[v.cursor].status != int(menu.online_load)) return 3;
+            menu.online_action.action = PORT_ONLINE_SQUAD_HOST;
+            menu.online_action.slot = v.cursor;
+        } else if (v.page == OnlineIP) {
+            return join_action(v.cursor);
+        } else if (count(v) == 1) {
+            if (!menu.online.can_launch) return 0;
+            menu.online_action.action = PORT_ONLINE_SQUAD_LAUNCH;
+        } else {
+            if (v.cursor == 1) open_join();
+            else {
+                menu.online_action.action = PORT_ONLINE_SQUAD_SLOTS;
+                change({OnlineSlots});
+            }
+        }
+        return 2;
+    }
+    if (v.page == BattleChoice) {
+        if (back) {
+            if (menu.classic_battle) {
+                choice->mode = PORT_MAIN_MENU_BACK_TO_CLASSIC;
+                menu.final = true;
+                return 3;
+            }
+            change({Main});
+            return 3;
+        }
+        if (step) { v.cursor ^= 2; sound = 1; }
+        if (horizontal) { v.cursor = (v.cursor & 2) | (horizontal > 0); sound = 1; }
+        menu.view = v;
+        if (!confirm) return sound;
+        if (v.cursor >= 2) {
+            menu.online_load = v.cursor == 2;
+            change({Online});
+        } else if (v.cursor == 0) {
+            change({SaveList});
+            menu.message = !(menu.saves & 15u);
+        } else change({NewOptions, ZOIDS_BATTLE_NORMAL});
+        return 2;
+    }
+    if (v.page == Config) {
+        if (back && menu.tab >= PORT_CONFIG_MAIN_COUNT) {
+            change_tab(PORT_CONFIG_GRAPHICS, -1);
+            return 3;
+        }
+        if (back) {
+            const bool save_pc = settings_signature() != menu.config_before;
+            const bool save_vanilla = audio_signature() != menu.audio_before;
+            const bool farm = suspended_title.has_value();
+            if (!farm) change({Main,6,6,0});
+            /* Vanilla card saving pumps frames. Never hold the menu mutex
+               across it: render holds gfx_lock while drawing this menu. */
+            guard.unlock();
+            if (save_pc) {
+                port_config_save();
+                SDL_Log("scene config saved");
+            }
+            if (save_vanilla) port_vcfg_save();
+            if (farm) port_farm_config_close();
+            SDL_Log("scene config save complete");
+            return 3;
+        }
+        if (tab || menu.clicked_tab >= 0) {
+            int target = menu.clicked_tab >= 0 ? menu.clicked_tab : (main_tab(menu.tab)+tab+PORT_CONFIG_MAIN_COUNT)%PORT_CONFIG_MAIN_COUNT;
+            menu.clicked_tab = -1;
+            if (target != menu.tab) change_tab(target, tab ? tab : target > menu.tab ? 1 : -1);
+            return 1;
+        }
+        if (step) { v.cursor = (v.cursor+step+count(v))%count(v); sound = 1; }
+        menu.view = v;
+        horizontal = menu.mouse_dir ? menu.mouse_dir : horizontal;
+        menu.mouse_dir = 0;
+        if (horizontal || confirm) {
+            if (int page = graphics_page(menu.tab, v.cursor); page >= 0) {
+                if (!confirm && horizontal < 0) return sound;
+                change_tab(page, 1);
+                return 2;
+            }
+            int changed = 0;
+            if (menu.tab == PORT_CONFIG_GAMEPLAY) {
+                static const int options[]={3,4,5,6};
+                int option=options[v.cursor], old=port_vcfg_get(option);
+                int values=port_vcfg_value_count(option);
+                port_vcfg_set(option,(old+(horizontal ? horizontal : 1)+values)%values);
+                changed=old!=port_vcfg_get(option);
+                } else if (menu.tab == PORT_CONFIG_AUDIO && v.cursor < 3) {
+                int old = port_vcfg_get(v.cursor);
+                port_vcfg_set(v.cursor,std::clamp(old+(horizontal ? horizontal : 1),0,10));
+                changed = old != port_vcfg_get(v.cursor);
+            } else {
+                int row = menu.tab == PORT_CONFIG_AUDIO ? v.cursor-3 : v.cursor;
+                changed = port_menu_setting_change(menu.tab,row,horizontal ? horizontal : 1,confirm);
+            }
+            if (changed) {
+                if (menu.tab==PORT_CONFIG_GAMEPLAY) {
+                    static const char *labels[]={"RUMBLE","VS TIME LIMIT","VS MODE","BP LIMIT"};
+                    static const int options[]={3,4,5,6};
+                    int option=options[v.cursor];
+                    SDL_Log("scene config: %s=%s",labels[v.cursor],
+                        port_vcfg_value_label(option,port_vcfg_get(option)));
+                } else if (menu.tab == PORT_CONFIG_AUDIO && v.cursor < 3) {
+                    SDL_Log("scene config: %s=%d", port_vcfg_label(v.cursor), port_vcfg_get(v.cursor));
+                } else {
+                    PortMenuSetting s; port_menu_setting_get(menu.tab,menu.tab == PORT_CONFIG_AUDIO ? v.cursor-3 : v.cursor,&s);
+                    SDL_Log("scene config: %s=%s",s.label,s.value);
+                }
+                return 2;
+            }
+        }
+        return sound;
+    }
+    if (back) {
+        if (v.page == Main) return 0;
+        if (v.page == SaveList || v.page == NewOptions)
+            change({v.mode == 0 ? BattleChoice : NewLoad, v.mode == 0 && v.page == NewOptions,
+                    v.mode, v.campaign});
+        else if (v.page == Mission) change({Main, 1, 1, 0});
+        if (v.page == NewLoad && v.mode == 1)
+            change({Mission, v.campaign, 1, v.campaign});
+        else if (v.page == NewLoad || v.page == Versus) change({Main, v.mode, v.mode, 0});
+        return 3;
+    }
+    if (step) {
+        v.cursor = (v.cursor + step + count(v)) % count(v);
+        menu.message = false;
+        sound = 1;
+    }
+    menu.view = v;
+    if (!confirm) return sound;
+    if (v.page == Main) {
+        if (v.cursor == 1) change({Mission, 0, 1, 0});
+        else if (v.cursor == 0) change({BattleChoice});
+        else if (v.cursor == 2 || v.cursor == 3) change({Versus, 0, v.cursor, 0});
+        else if (v.cursor == 6) {
+            open_config();
+        }
+        else { *choice = {v.cursor, 0, -1, -1, 0}; menu.final = true; }
+    } else if (v.page == Mission) {
+        change({NewLoad, 0, 1, v.cursor});
+    } else {
+        if (v.page == NewLoad && v.cursor == 1) {
+            change({SaveList, 0, v.mode, v.campaign});
+            const int shift = v.mode == 0 ? 0 : v.campaign ? 8 : 4;
+            menu.message = (((menu.saves >> shift) & 15u) == 0);
+            return 2;
+        }
+        if (v.page == NewLoad && v.cursor == 0) {
+            change({NewOptions, 0, v.mode, v.campaign});
+            return 2;
+        }
+        if (v.page == SaveList) {
+            int mask_shift = v.mode == 0 ? 0 : v.campaign ? 8 : 4;
+            unsigned mask = (menu.saves >> mask_shift) & 15u;
+            if (!(mask & (1u << v.cursor))) {
+                menu.message = true;
+                return 3;
+            }
+            menu.selected_slot = v.cursor;
+            *choice = {v.mode, v.campaign, 1, v.cursor, 0};
+            menu.final = true;
+            return 2;
+        }
+        if (v.page == NewOptions) {
+            *choice = {v.mode, v.campaign, PORT_MAIN_MENU_SELECTOR_NEW, -1, v.cursor};
+            menu.final = true;
+            return 2;
+        }
+        *choice = {v.mode, v.campaign, v.page == Versus ? 1-v.cursor : v.cursor, -1, 0};
+        menu.final = true;
+    }
+    SDL_Log("scene menu: %s / %s", breadcrumb(v), rows(v)[v.cursor]);
+    return 2;
+}
+
+static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 now, bool terminal);
+
+void draw_main_menu(ImDrawList *dl, const LayoutTransform &lt, Uint32 now) {
+    std::lock_guard<std::mutex> guard(lock);
+    if (!suspended_title) draw_menu_locked(dl,lt,now,false);
+}
+
+bool draw_farm_config(ImDrawList *dl, const LayoutTransform &lt, Uint32 now) {
+    std::lock_guard<std::mutex> guard(lock);
+    if (!suspended_title || menu.view.page != Config) return false;
+    draw_menu_locked(dl,lt,now,true);
+    return true;
+}
+
+static void graphics_details(ImDrawList *dl, const LayoutTransform &lt, float x, float end,
+                             const PortMenuSetting &setting, bool terminal, float opacity) {
+    const float w = end-x;
+    const ImU32 accent = scale_alpha(AS_CYAN_HI,opacity);
+    rect(dl,lt,x,326,w,612,scale_alpha(menu_style::inset,opacity*(terminal ? 1.f : .9f)));
+    rect(dl,lt,x,326,w,3,accent);
+
+    auto paragraph = [&](ImFont *font, float size, float y, ImU32 ink, const char *str) {
+        str = port_tr(str);
+        font = text_font(font, str);
+        if (!font || !str) return y;
+        const float wrap = lt.len_px(w-56);
+        const float px = lt.len_px(size);
+        dl->AddText(font,px,lt.to_px(x+28,y),ink,str,nullptr,wrap);
+        return y + font->CalcTextSizeA(px,10000,wrap,str).y / lt.scale;
+    };
+    const float title_end = paragraph(font_main,29,358,accent,setting.label);
+    rect(dl,lt,x+28,title_end+22,w-56,1,scale_alpha(AS_BAR,opacity*.6f));
+    paragraph(font_message,34,title_end+50,scale_alpha(AS_TEXT,opacity),setting.description);
+    if (setting.restart)
+        paragraph(font_stats,21,876,accent,"RESTART REQUIRED");
+}
+
+static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 now, bool terminal) {
+    if (!terminal && port_scene_fade_alpha() > 0.f) { menu.revealed = 0; return; }
+    if (!menu.revealed) menu.revealed = now;
+    float alpha = terminal ? 1.f : ease(float(now-menu.revealed)/350.f);
+    float w = 1440 + 2*lt.edge_shift, edge = -lt.edge_shift;
+    float left = edge + w*.06f;
+    float entrance = -32*(1-alpha);
+    auto color = [alpha](int r, int g, int b, int a) { return IM_COL32(r,g,b,int(a*alpha)); };
+    if (menu.view.page == Config) {
+        float pl=left-40, pr=edge+w*.94f+40;
+        if (terminal) {
+            dl->AddRectFilled(dl->GetClipRectMin(),dl->GetClipRectMax(),IM_COL32_BLACK);
+            rect(dl,lt,pl,110,pr-pl,940,IM_COL32_BLACK);
+            border(dl,lt,pl,110,pr-pl,940,2,AS_CYAN);
+            rect(dl,lt,pl,110,pr-pl,54,AS_CYAN);
+            as_scan_lines(dl,lt,pl,164,pr-pl,884,.12f,5,AS_CYAN_DK);
+            rect(dl,lt,pl+2,976,pr-pl-4,72,AS_PANEL);
+        } else {
+            menu_style::panel(dl,lt,pl,110,pr-pl,940,alpha);
+            rect(dl,lt,pl,976,pr-pl,74,scale_alpha(menu_style::inset,alpha));
+        }
+    }
+    auto text = [&](const char *s,float x,float y,float size,ImU32 c,ImFont *font) {
+        s = port_tr(s);
+        font = text_font(font, s);
+        if (font) dl->AddText(font,lt.len_px(size),lt.to_px(x+entrance,y),c,s);
+    };
+    if (menu.view.page == Config) {
+        float right = edge+w*.94f, width = right-left;
+        text(terminal ? "SYSTEM  /  CONFIG" : "CONFIG",left,119,30,
+             terminal ? AS_TEXT_DK : scale_alpha(AS_CYAN_HI,alpha),font_main);
+        text(config_tabs[menu.tab],left,195,38,scale_alpha(AS_TEXT,alpha),font_main);
+        auto has_preview = [](int tab) {
+            return main_tab(tab) == PORT_CONFIG_GRAPHICS;
+        };
+        const bool graphics_tab = has_preview(menu.tab);
+        if (!terminal && graphics_tab)
+            text("LIVE 3D PREVIEW",right-205,126,17,color(205,220,230,220),font_stats);
+        float tab_left = left+98, tab_width = (width-196)/PORT_CONFIG_MAIN_COUNT;
+        text("LB/Q",left,280,22,color(200,200,200,220),font_stats);
+        text("RB/E",right-78,280,22,color(200,200,200,220),font_stats);
+        ImGuiIO &io=ImGui::GetIO();
+        auto hit = [&](float x,float y,float ww,float hh) {
+            ImVec2 a=lt.to_px(x,y), b=lt.to_px(x+ww,y+hh);
+            return io.MousePos.x>=a.x && io.MousePos.x<b.x && io.MousePos.y>=a.y && io.MousePos.y<b.y;
+        };
+        bool listening = port_input_listening() >= 0;
+        for (int t=0;t<PORT_CONFIG_MAIN_COUNT;++t) {
+            float x=tab_left+t*tab_width;
+            if (t==main_tab(menu.tab)) menu_style::focus(dl,lt,x,269,tab_width-5,45,alpha);
+            const char *label = port_tr(config_tabs[t]);
+            auto *font = text_font(font_main, label);
+            float measured = font ? font->CalcTextSizeA(lt.len_px(22),10000,0,label).x / lt.scale : 0;
+            float size = 22.f * std::min(1.f, (tab_width-18) / std::max(measured, 1.f));
+            text(config_tabs[t],x+7,280,size,scale_alpha(t==main_tab(menu.tab) ? AS_TEXT : menu_style::muted,alpha),font_main);
+            if (!listening && hit(x,265,tab_width,60) && ImGui::IsMouseClicked(0)) menu.clicked_tab=t;
+        }
+        float progress = menu.tab_changed ? ease(float(now-menu.tab_changed)/120.f) : 1.f;
+        auto content = [&](int tab,float offset,float opacity,bool current) {
+            int n=config_rows(tab);
+            const bool graphics = has_preview(tab);
+            const float list_width = graphics ? width*.58f : width;
+            const float list_end = left + list_width + offset;
+            if (graphics && !terminal)
+                rect(dl,lt,left-32+offset,326,list_width+32,612,color(0,0,0,int(140*opacity)));
+            const int visible=graphics?13:10;
+            const float row_height=graphics?45.f:53.f;
+            const float row_top=graphics?332.f:353.f;
+            int cursor=current?menu.view.cursor:0;
+            int first=std::clamp(cursor-visible+1,0,std::max(0,n-visible));
+            auto c=[&](int r,int g,int b,int a){return color(r,g,b,int(a*opacity));};
+            // Keep the highlighted graphics row and its description on the same frame.
+            float selected = float(cursor-first);
+            if (current && !graphics) selected = menu.bar.update(selected,now,120);
+            selected *= row_height;
+            float yy=row_top+selected;
+            menu_style::focus(dl,lt,left-32+offset,yy-(graphics?6.f:8.f),
+                              list_width+32,row_height-2,opacity*alpha);
+            for (int r=first;r<std::min(n,first+visible);++r) {
+                PortMenuSetting s{};
+                if (tab==PORT_CONFIG_GAMEPLAY) {
+                    static const char *labels[]={"RUMBLE","VS TIME LIMIT","VS MODE","BP LIMIT"};
+                    static const int options[]={3,4,5,6};
+                    int option=options[r], val=port_vcfg_get(option);
+                    s.label=labels[r]; s.kind=PORT_SETTING_CHOICE;
+                    std::snprintf(s.value,sizeof s.value,"%s",port_vcfg_value_label(option,val));
+                    if (option==4)
+                        for (char *p=s.value;*p;++p) *p=(char)std::toupper((unsigned char)*p);
+                } else if (tab==PORT_CONFIG_AUDIO && r<3) {
+                    static const char *labels[]={"MUSIC","VOICES","SOUND EFFECTS"};
+                    s.label=labels[r]; s.kind=PORT_SETTING_SLIDER;
+                    int val=port_vcfg_get(r); std::snprintf(s.value,sizeof s.value,"%d",val);
+                    s.fraction=val/10.f;
+                } else if (int page = graphics_page(tab, r); page >= 0) {
+                    s.kind = PORT_SETTING_ACTION;
+                    s.label = config_tabs[page];
+                    s.description = graphics_help[page - PORT_CONFIG_MAIN_COUNT];
+                    std::snprintf(s.value, sizeof s.value, ">");
+                } else {
+                    port_menu_setting_get(tab,tab==PORT_CONFIG_AUDIO?r-3:r,&s);
+                }
+                float y=row_top+(r-first)*row_height, x=left+offset;
+                bool disabled=s.kind==PORT_SETTING_DISABLED;
+                text(s.label,x,y,graphics?22.f:(disabled?25.f:27.f),disabled?c(120,120,120,170):
+                    r==cursor?c(255,255,255,255):c(210,210,210,220),font_main);
+                if (graphics && r==cursor)
+                    graphics_details(dl,lt,list_end+32,right+offset,s,terminal,alpha*opacity);
+                if (!graphics && s.restart) text("(requires restart)",
+                    x+width*.46f,y+6.f,16.f,c(190,190,190,200),font_stats);
+                char value[80];
+                if (s.kind==PORT_SETTING_CHOICE) std::snprintf(value,sizeof value,"< %s >",s.value);
+                else std::snprintf(value,sizeof value,"%s",s.value);
+                float value_size=graphics?21.f:23.f;
+                auto *value_font=text_font(font_stats, value);
+                float value_width=value_font ? value_font->CalcTextSizeA(lt.len_px(value_size),10000,0,value).x/lt.scale : 0;
+                text(value,list_end-value_width-12,y+2,value_size,c(235,235,235,255),font_stats);
+                if (s.palette_preview) {
+                    const ImU32 swatches[] = {
+                        hud_menu_ramp(HudColorRole::Battle).light,
+                        hud_menu_ramp(HudColorRole::Action).light,
+                        hud_menu_ramp(HudColorRole::Header).light,
+                    };
+                    for (int i = 0; i < IM_ARRAYSIZE(swatches); ++i)
+                        rect(dl, lt, right + offset - value_width - 136 + i * 30, y + 6,
+                             24, 22, scale_alpha(swatches[i], opacity));
+                }
+                if (s.kind==PORT_SETTING_SLIDER) {
+                    float bx=list_end-(graphics?280.f:350.f);
+                    dl->AddRectFilled(lt.to_px(bx,y+13),lt.to_px(bx+180,y+23),c(90,90,90,180));
+                    dl->AddRectFilled(lt.to_px(bx,y+13),lt.to_px(bx+180*s.fraction,y+23),
+                                      scale_alpha(AS_CYAN_HI,opacity*alpha));
+                }
+                dl->AddLine(lt.to_px(x,y+(graphics?30.f:45.f)),lt.to_px(list_end,y+(graphics?30.f:45.f)),c(255,255,255,35));
+                const float hit_y = y-(graphics?6.f:8.f);
+                if (current && progress==1 && !listening && hit(left-30,hit_y,list_width+30,row_height)) {
+                    if (io.MouseDelta.x || io.MouseDelta.y || ImGui::IsMouseClicked(0)) menu.hover=r;
+                    if (ImGui::IsMouseClicked(0)) {
+                        menu.mouse=1;
+                        if (s.kind==PORT_SETTING_SLIDER || s.kind==PORT_SETTING_CHOICE)
+                            menu.mouse_dir=hit(left-30,hit_y,list_width*.75f,row_height)?-1:1;
+                    }
+                }
+            }
+        };
+        dl->PushClipRect(lt.to_px(left-40,graphics_tab?320.f:335.f),lt.to_px(right+5,graphics_tab?950.f:885.f),true);
+        if (progress<1) content(menu.old_tab,-menu.tab_direction*width*progress,1-progress,false);
+        content(menu.tab,menu.tab_direction*width*(1-progress),progress,true);
+        dl->PopClipRect();
+        const int rows = count(menu.view);
+        if (rows > (graphics_tab?13:10)) {
+            char position[40];
+            std::snprintf(position, sizeof position, "%d / %d   UP / DOWN TO SCROLL", menu.view.cursor + 1, rows);
+            text(position, left, 895, 19, color(190,190,190,220), font_stats);
+        }
+        PortMenuSetting selected{};
+        const char *description = nullptr;
+        if (menu.tab==PORT_CONFIG_AUDIO && menu.view.cursor<3) {
+            static const char *descriptions[]={"Adjust music volume.","Adjust voice volume.","Adjust sound effects volume."};
+            description=descriptions[menu.view.cursor];
+        } else if (menu.tab==PORT_CONFIG_GAMEPLAY) {
+            static const char *descriptions[]={
+                "Enable or disable controller vibration.",
+                "Adjust the time limit for VS, Fist and 4P modes.",
+                port_vcfg_get(5)==0
+                    ? "Mode 1 selects the first split-screen layout for VS and Fist."
+                    : "Mode 2 selects the second split-screen layout for VS and Fist.",
+                "Sets the BP cap: No Limit, 100,000 BP, or 300,000 BP."
+            };
+            description=descriptions[menu.view.cursor];
+        } else if (!graphics_tab) {
+            port_menu_setting_get(menu.tab,menu.tab==PORT_CONFIG_AUDIO?menu.view.cursor-3:menu.view.cursor,&selected);
+            description=selected.description;
+        }
+        if (!graphics_tab)
+            text(listening?"Press a key or pad button...  ESC cancels":description,
+                left,936,24,color(220,220,220,230),font_message);
+        const bool opens_page = graphics_page(menu.tab, menu.view.cursor) >= 0;
+        text(opens_page ? "A  Open" : "A  Change / Rebind",left,993,27,color(240,240,240,255),font_message);
+        text(menu.tab >= PORT_CONFIG_MAIN_COUNT ? "B  Back" : "B  Save & Back",left+350,993,27,color(240,240,240,255),font_message);
+        if (!opens_page) text("LEFT / RIGHT  Adjust",right-325,993,23,color(190,190,190,230),font_message);
+        if (!listening && ImGui::IsMouseClicked(1)) menu.mouse=2;
+        return;
+    }
+    const auto layout=menu_layout(menu.view,lt);
+    const float cx=layout.cx, top=layout.top, spacing=layout.step;
+    float slide = menu.changed ? ease(float(now-menu.changed)/220.f) : 1.f;
+    auto centered = [&](const char *s,float center,float y,float size,ImU32 c,ImFont *font) {
+        s = port_tr(s);
+        font = text_font(font, s);
+        if (!font) return;
+        float width=font->CalcTextSizeA(lt.len_px(size),10000,0,s).x/lt.scale;
+        const float max_width=2*std::max(0.f,std::min(cx-edge,edge+w-cx)-12);
+        if (width>max_width) {
+            size*=max_width/width;
+            width=max_width;
+        }
+        int a=(c>>24)&255;
+        dl->AddText(font,lt.len_px(size),lt.to_px(center-width/2+entrance+2,y+2),
+                    IM_COL32(0,0,0,int(a*170/255)),s);
+        dl->AddText(font,lt.len_px(size),lt.to_px(center-width/2+entrance+1,y+1),
+                    IM_COL32(0,0,0,int(a*120/255)),s);
+        dl->AddText(font,lt.len_px(size),lt.to_px(center-width/2+entrance,y),c,s);
+        dl->AddText(font,lt.len_px(size),lt.to_px(center-width/2+entrance+.6f,y),c,s);
+    };
+    auto list = [&](const View &v,float offset,float opacity,bool current) {
+        auto c=[&](int r,int g,int b,int a) { return color(r,g,b,int(a*opacity)); };
+        auto box=menu_layout(v,lt);
+        box.cx+=offset;
+        const float x0=box.left()+entrance, view_top=box.top, view_spacing=box.step;
+        const float a=alpha*opacity;
+        const bool grid=v.page==BattleChoice, join=v.page==OnlineIP;
+        const bool slots=v.page==SaveList || v.page==OnlineSlots;
+        const float header=join ? 145.f : 62.f;
+        const float height=(grid ? 2 : count(v))*view_spacing;
+        if (v.page!=Main)
+            menu_style::panel(dl,lt,x0,view_top-header,box.width,header+height+14,a);
+        if (!join) {
+            const char *title=port_tr(breadcrumb(v));
+            const float measured=font_stats ? font_stats->CalcTextSizeA(lt.len_px(19),FLT_MAX,0,title).x/lt.scale : 0;
+            const float size=19.f*std::min(1.f,(box.width-40)/std::max(1.f,measured));
+            centered(title,box.cx,view_top-44,size,scale_alpha(AS_CYAN_HI,a),font_stats);
+            if (v.page!=Main)
+                rect(dl,lt,x0+16,view_top-12,box.width-32,1,scale_alpha(AS_BAR,a*.42f));
+        }
+        if (grid) {
+            for (int i=0;i<4;++i) {
+                const float x=box.cell_x(i), y=box.cell_y(i);
+                if (!(i%2))
+                    centered(i ? "ONLINE" : "SINGLE PLAYER",box.cx-120,y+4,22,
+                             scale_alpha(i/2==v.cursor/2 ? AS_TEXT : menu_style::muted,a),font_main);
+                if (i==v.cursor) menu_style::focus(dl,lt,x+entrance-49,y-5,98,44,a);
+                else rect(dl,lt,x+entrance-49,y-5,98,44,scale_alpha(menu_style::inset,a));
+                centered(battle_rows[i],x,y+3,24,scale_alpha(i==v.cursor ? AS_TEXT : menu_style::muted,a),font_main);
+            }
+            return;
+        }
+        const float selected=current?menu.bar.update(float(v.cursor),now,120):float(v.cursor);
+        const float focus_y=view_top+selected*view_spacing-5;
+        if (v.page==Main) {
+            const auto tint=scale_alpha(AS_CYAN_DK,.8f*a);
+            const float mid=box.cx+entrance;
+            dl->AddRectFilledMultiColor(lt.to_px(x0,focus_y),lt.to_px(mid,focus_y+view_spacing-2),
+                                        0,tint,tint,0);
+            dl->AddRectFilledMultiColor(lt.to_px(mid,focus_y),lt.to_px(x0+box.width,focus_y+view_spacing-2),
+                                        tint,0,0,tint);
+            rect(dl,lt,mid-139,focus_y+view_spacing-3,278,2,scale_alpha(AS_CYAN_HI,a));
+        } else menu_style::focus(dl,lt,x0+14,focus_y,box.width-28,view_spacing-2,a);
+        if (join) {
+            const auto &ip = menu.address;
+            const float x = box.cx, y = view_top - 94.f;
+            centered("JOIN  /  HOST IPV4",x,y-36,20,c(225,240,245,230),font_stats);
+            rect(dl,lt,x-184+entrance,y,368,53,c(5,19,28,215));
+            rect(dl,lt,x-184+entrance,y+51,368,2,ip.error ? c(255,110,80,255) : c(60,200,240,245));
+            if (ip.selected && !ip.text.empty())
+                rect(dl,lt,x-165+entrance,y+7,330,38,c(10,159,208,110));
+            centered(ip.text.empty() ? "TYPE OR PASTE IP" : ip.text.c_str(),x,y+9,
+                     ip.text.empty() ? 23 : 30,c(245,250,255,255),font_stats);
+            centered(ip.error ? ip.error : "CTRL+V  PASTE      ENTER  CONNECT",x,y+59,16,
+                     ip.error ? c(255,155,115,255) : c(210,230,240,235),font_stats);
+        }
+        for (int i=0;i<count(v);++i) {
+            float row=view_top+i*view_spacing+(join ? 0.f : 4.f);
+            char slot_label[32];
+            const char *label=row_label(v,i);
+            if (slots) {
+                std::snprintf(slot_label,sizeof(slot_label),"SLOT %d",i+1);
+                label=slot_label;
+            }
+            float size=v.page == SaveList ? 24.f : 26.f;
+            bool occupied = v.page != SaveList ||
+                ((menu.saves >> (v.mode == 0 ? 0 : v.campaign ? 8 : 4)) & (1u << i));
+            centered(label,box.cx,row,size,i==v.cursor ? c(255,255,255,255) :
+                     !occupied ? c(170,185,190,180) : c(225,235,240,225),font_main);
+            if (v.page == OnlineSlots) {
+                char summary[64];
+                const auto &slot = menu.online.slots[i];
+                if (slot.status > 0 && slot.stage == 10)
+                    std::snprintf(summary, sizeof summary, "CO-OP   CLEAR - REPLAY WITH GEAR   %u BP", slot.bp);
+                else if (slot.status > 0)
+                    std::snprintf(summary, sizeof summary, "CO-OP   %u / 10 CLEARED   %u BP",slot.stage,slot.bp);
+                else std::snprintf(summary, sizeof summary, "%s", slot.status ? "UNREADABLE" : "EMPTY SLOT");
+                centered(summary, box.cx, row+32.f, 17, scale_alpha(menu_style::muted,a), font_stats);
+            }
+            if (v.page == SaveList) {
+                char info[64];
+                const int index = (v.mode == 0 ? 0 : v.campaign ? 8 : 4) + i;
+                const PortMainMenuSave &save = menu.save_info[index];
+                if (occupied) std::snprintf(info,sizeof(info),"STAGE %02d  ZOIDS %02d  %d BP",
+                    save.stage,save.zoids,save.money);
+                else std::snprintf(info,sizeof(info),"EMPTY SLOT");
+                centered(info,box.cx,row+30,16,scale_alpha(menu_style::muted,a),font_stats);
+                if (occupied) {
+                    char detail[64];
+                    std::snprintf(detail,sizeof(detail),"%02d:%02d  %04d-%02d-%02d",
+                        save.play_time/3600,(save.play_time/60)%60,save.year,save.month,save.day);
+                    centered(detail,box.cx,row+50,14,scale_alpha(menu_style::muted,a),font_stats);
+                }
+            }
+        }
+    };
+    dl->PushClipRect(lt.to_px(edge,230),lt.to_px(edge+w,960),true);
+    if (slide<1 && menu.old.page != Config && menu.old.page != Online)
+        list(menu.old,-w*slide,1-slide,false);
+    list(menu.view,w*(1-slide),slide,true);
+    dl->PopClipRect();
+    if (menu.view.page == Online || menu.view.page == OnlineSlots || menu.view.page == OnlineIP) {
+        if (menu.online.message[0])
+            centered(menu.online.message,cx,940,17,color(230,230,230,245),font_stats);
+    }
+    if (menu.message)
+        centered("NO SAVED GAME FOUND FOR THIS CAMPAIGN",cx,936,16,color(230,230,230,240),font_stats);
+    if (menu.view.page == NewOptions)
+        centered(new_option_description(menu.view),cx,top+count(menu.view)*spacing+24,20,color(220,220,220,220),font_message);
+    const char *controls=port_tr("A  CONFIRM     B  BACK");
+    auto *control_font=text_font(font_stats, controls);
+    float controls_width=control_font ? control_font->CalcTextSizeA(lt.len_px(18),10000,0,controls).x/lt.scale : 0;
+    text(controls,edge+w-70-controls_width,1000,18,color(220,220,220,200),font_stats);
+    // Queue mouse actions only; game thread owns sounds and handoff decisions.
+    ImGuiIO &io=ImGui::GetIO();
+    if (alpha>.95f && slide==1 && !menu.final) {
+        if (menu.view.page == BattleChoice) {
+            for (int i = 0; i < 4; ++i) {
+                const float x=layout.cell_x(i), y=layout.cell_y(i);
+                const auto lo=lt.to_px(x-49,y-5), hi=lt.to_px(x+49,y+39);
+                if (io.MousePos.x >= lo.x && io.MousePos.x < hi.x &&
+                    io.MousePos.y >= lo.y && io.MousePos.y < hi.y &&
+                    (io.MouseDelta.x || io.MouseDelta.y || ImGui::IsMouseClicked(0))) {
+                    menu.hover = i;
+                    if (ImGui::IsMouseClicked(0)) menu.mouse = 1;
+                }
+            }
+            if (ImGui::IsMouseClicked(1)) menu.mouse = 2;
+            return;
+        }
+        ImVec2 lo=lt.to_px(layout.left()+14,top-5), hi=lt.to_px(layout.left()+layout.width-14,top-5+count(menu.view)*spacing);
+        if (io.MousePos.x>=lo.x && io.MousePos.x<hi.x && io.MousePos.y>=lo.y && io.MousePos.y<hi.y) {
+            int row=int((io.MousePos.y-lo.y)/lt.len_px(spacing));
+            if (row<count(menu.view) && (io.MouseDelta.x!=0 || io.MouseDelta.y!=0 || ImGui::IsMouseClicked(0)))
+                menu.hover=row;
+            if (ImGui::IsMouseClicked(0)) menu.mouse=1;
+        }
+        if (ImGui::IsMouseClicked(1)) menu.mouse=2;
+    }
+}

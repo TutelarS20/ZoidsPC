@@ -1,0 +1,63 @@
+**Thank you, [Jumar Macato](https://github.com/jmacato/ZoidsVSTwo), for the Zoids VS. II decompilation that made this port possible.**
+
+# Zoids PC
+
+![A blue Zoid drifting through the rain at night, sparks flying across the wet pavement](docs/night-drift.jpg)
+
+[**Download for Windows x64**](https://github.com/krisis111/ZoidsPC/releases/download/v0.1.0-alpha/ZoidsPC-v0.1.0-alpha-win64.zip) · [Release notes](https://github.com/krisis111/ZoidsPC/releases/latest)
+
+Play **Zoids VS III** on PC. Add **Battle Legends** to unlock its story in Mission Mode. Both stories are single-player.
+
+## Quick start
+
+You'll need Windows 10 or 11 (64-bit), Vulkan or Direct3D 12, and about 2 GB per game. Game data isn't included.
+
+1. Extract the **win64 ZIP** and run `zoids_launcher.exe`.
+2. Choose your language. Spanish campaign text is included. The English VS III patch is optional and supplied separately.
+3. Select your Japanese **VS III** disc image or **Use existing data-vs3** if you've already extracted it.
+4. Finish setup and press **Play**. On first launch, the Paint Workshop takes a few minutes to prepare in the background.
+
+ISO, GCM and CISO work directly. RVZ and NKit require [DolphinTool](https://dolphin-emu.org/download/).
+
+## Zoids Battle · Online co-op
+
+**2–4 players · Normal difficulty · Experimental**
+
+Use the same build on a shared LAN or private VPN. Everyone needs VS III. Battle Legends is optional.
+
+1. Open **Zoids Battle → Online → New**.
+2. **Host** — Choose a save slot and share your PC's LAN or VPN IPv4 address.
+3. **Guests** — Select **Join** and enter the host's IPv4 address.
+4. **Host** — Select **Start Co-op**. A full team starts automatically.
+
+The host keeps the shared save. Choose **Load** to continue. The default port is UDP 29452.
+
+<details>
+<summary>Graphics and startup options</summary>
+
+- **Setup wizard** — Download optional FSR, XeSS or DLSS components.
+- **Settings → Launch options** — Change language, fullscreen, opening movies or renderer. Vulkan is the default.
+- **Config → Rendering** — Select an upscaler in-game.
+
+</details>
+
+<details>
+<summary>Build from source</summary>
+
+Install CMake, Ninja and LLVM-MinGW. Put the [dependencies](port/CMakeLists.txt) in a `deps` folder beside the repository.
+
+```powershell
+cmake -S port -B build-rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_DEBUG_MENU=ON -DCMAKE_C_COMPILER=x86_64-w64-mingw32-clang -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-clang++
+cmake --build build-rel
+.\build-rel\zoids_launcher.exe
+```
+
+[Modding guide](docs/MODDING.txt)
+
+</details>
+
+---
+
+Based on the Zoids VS. II decompilation by Jumar Macato: https://github.com/jmacato/ZoidsVSTwo
+
+[AGPL-3.0-only](LICENSE) · [Notices](NOTICE) · [Credits](CREDITS.md). The license excludes the original game assets.

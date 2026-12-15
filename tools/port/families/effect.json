@@ -1,0 +1,11 @@
+﻿{
+    "prefix":  "EF",
+    "embed":  [
+
+              ],
+    "family":  "Effect:0x424",
+    "passive":  [
+
+                ],
+    "array":  "sEffect"
+}

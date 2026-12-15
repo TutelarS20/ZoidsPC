@@ -1,0 +1,11 @@
+﻿{
+    "prefix":  "LS",
+    "embed":  [
+
+              ],
+    "family":  "Lsr2,Lsr:0x68",
+    "passive":  [
+
+                ],
+    "array":  "sLsr"
+}

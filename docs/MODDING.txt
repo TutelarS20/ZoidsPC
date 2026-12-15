@@ -1,0 +1,172 @@
+# Modding Zoids
+
+This guide covers the mod loader in the PC port. A mod is a folder containing a `mod.ini` file. It can change battle loadouts or stats, replace textures, or run a Lua script.
+
+## What a mod is
+
+Mods are folders, not executable plugins. The game reads their manifest and applies supported changes through its game command interface. A mod can target Battle Legends (`bl`), Zoids VS III (`vs3`), or both. The folder name is used for its setting in `zoids_pc.ini`.
+
+## Installing a mod
+
+1. Close the game.
+2. Copy the complete mod folder into `mods/` beside `zoids_bl.exe`. The folder must contain `mod.ini`.
+3. Start the game. Open **OPTION → MODS** to check that the mod was found and is enabled.
+
+You can set a different folder in `zoids_pc.ini`:
+
+```ini
+[files]
+mods_dir = my-mods
+```
+
+The path may be relative to the executable or absolute. The default is `mods`.
+
+The Mods tab lists mods, shows errors, lets you enable or disable mods, changes the save-protection setting, and opens the mods folder. Changes to a mod toggle apply on the next battle. Lua scripts are loaded at battle start.
+
+## Making a data mod
+
+Create `mods/my-first-mod/mod.ini`. Each manifest needs `[mod]` with a non-empty `name`, non-empty `version`, and `game` equal to `bl`, `vs3`, or `both`. `author` is optional. `load_order` is an optional integer; it defaults to `0`.
+
+| Section | Keys | Accepted values |
+|---|---|---|
+| `[mod]` | `name`, `version`, `game`, `author`, `load_order` | Text fields as described above; `game` is `bl`, `vs3`, or `both`; `load_order` is an integer. |
+| `[loadout.<zoid>]` | `slot0` through `slot7` | A supported weapon part name or numeric part ID. IDs must be valid mounted parts from `1` through `449`. |
+| `[loadout.<zoid>]` | `color` | Integer `0` through `15`. |
+| `[zoid.<zoid>]` | `health` | Integer `1` through `99999`. |
+| `[zoid.<zoid>]` | `energy` | Integer `0` through `30000`. |
+| `[zoid.<zoid>]` | `armor` | Integer `1` through `9999`. |
+| `[zoid.<zoid>]` | `speed` | Integer `1` through `2000`. |
+| `[zoid.<zoid>]` | `turn` | Integer `1` through `360`. |
+| `[zoid.<zoid>]` | `radar_range`, `search_range` | Integer `0` through `20000`. |
+| `[replace]` | `textures` | A relative folder inside this mod. Absolute paths and paths containing a `..` folder segment are rejected. |
+
+The `<zoid>` part of a section can be a numeric Zoid ID or a catalog name/model name. Names are case-insensitive; in a section name, use underscores for spaces (for example, `liger_zero`). If a name matches more than one catalog entry, use its numeric ID. Part names are case-insensitive; ambiguous part names also need a numeric ID. Unknown IDs and unsupported keys or values are reported as errors.
+
+Mods are sorted by increasing `load_order`, then alphabetically by folder name. For a field set by multiple mods, the later mod wins. The game logs conflicts and names the winning mod.
+
+### Loadout example
+
+This gives the Liger Zero Gatling Gun in both games:
+
+```ini
+[mod]
+name = My Gatling Liger
+version = 1
+game = both
+
+[loadout.liger_zero]
+slot0 = 20mm GATLING GUN
+```
+
+Loadouts are applied when a Zoid enters battle, for player and CPU Zoids. Some battle rosters use distinct Zoid IDs; check the catalogs for the right entry.
+
+## Replacing textures
+
+Put replacement PNG files in a folder inside your mod, then point `[replace] textures` at that folder. Texture files are looked up before the regular `texture_pack` and disc textures. When multiple enabled mods replace the same texture, normal mod order applies and the last one wins.
+
+```ini
+[replace]
+textures = textures
+```
+
+The texture folder must already exist inside the mod. The game supports texture replacement here; sound, voice, and menu-picture replacement are not implemented by this key.
+
+## Making a script mod (Lua)
+
+Put `main.lua` beside `mod.ini`. The game uses Lua 5.4. Each script mod has a separate Lua state. Define any event functions you need; leave out the others.
+
+### Events
+
+| Function | Arguments | When it is called |
+|---|---|---|
+| `on_battle_start()` | None | At battle start, after the script has loaded. |
+| `on_frame(dt)` | `dt`: frame time in seconds, as a number. | During battle frames. |
+| `on_hit(attacker, target, damage)` | Zoid indices and damage as numbers. `attacker` is `-1` when unknown. | When a snapshot detects a Zoid's HP falling. |
+| `on_weapon_fire(zoid, slot)` | Zoid index and mount index as numbers. | When a snapshot detects mounted weapon ammo falling. |
+| `on_battle_end(result)` | `result`: integer result value (currently `0`). | At battle end. |
+
+Zoid indices are in the range `0`–`7`. The hit attacker guess is best effort and can be wrong. Events depend on changed game snapshots, so they are not guaranteed to report every hit or shot.
+
+### `zoids` API
+
+| Function | Arguments and result |
+|---|---|
+| `zoids.log(...)` | Any number of values. Writes them to the game log. `print(...)` is also redirected to this log. |
+| `zoids.is_vs3()` | No arguments. Returns `true` for VS III and `false` otherwise. |
+| `zoids.in_battle()` | No arguments. Returns whether the current snapshot is in battle. |
+| `zoids.zoid(index)` | Integer index `0`–`7`. Returns `nil` if that Zoid is inactive; otherwise returns a table described below. |
+| `zoids.zoid_count()` | No arguments. Returns the active Zoid count. |
+| `zoids.set_health(index, value)` | Integer index `0`–`7`; integer health value, clamped to `0`–`99999`. Queues a health command. |
+| `zoids.set_energy(index, value)` | Integer index `0`–`7`; integer energy value, clamped to `0`–`99999`. Queues an energy command. |
+| `zoids.teleport(x, y, z)` | Three numbers. Queues a teleport of player Zoid 0 to those coordinates. |
+| `zoids.spawn_effect(effect_id, place_mode, [extra])` | Integer effect ID `1`–`135`; integer place mode; optional number `extra` (default `0`). Place mode `1` attaches to a Zoid, `2` uses the active freecam position, and other values place ahead of player Zoid 0. |
+| `zoids.spawn_effect_at(effect_id, x, y, z)` | Integer effect ID `1`–`135`; three finite coordinates, each from `-1000000` to `1000000`. |
+| `zoids.play_sfx(id)` | Integer SFX ID `0`–`356`. |
+| `zoids.play_bgm(id)` | Non-negative integer BGM ID. |
+| `zoids.stop_bgm()` | No arguments. |
+| `zoids.voice(character, voice_id)` | Integer character `0`–`255`; integer voice ID `0`–`99`. |
+
+The table returned by `zoids.zoid(index)` contains integer fields `index`, `type`, `person`, `team`, `hp`, `hp_max`, `energy`, `energy_max`, `armor`, `speed`, `turn`, and `action`; numeric fields `x`, `y`, `z`, and `heading`; and string fields `name` and `weapon`. `weapon` is the selected mounted weapon's name, or an empty string if none is selected.
+
+### Lua example
+
+This minimal script logs when a battle starts:
+
+```lua
+function on_battle_start()
+    zoids.log("My script is running")
+end
+
+function on_frame(dt)
+    -- dt is the frame time in seconds.
+end
+```
+
+The optional sample in `docs/examples/mods/example-script/` rate-limits positive-damage hit responses and spawns effect 105 at the target's position.
+
+## Limits and safety
+
+Data mods that apply loadouts or stats activate save protection. While protection is active, memory-card saves are skipped and the game shows a notice. In **OPTION → MODS**, turn on **ALLOW SAVES WITH MODS** to permit writes anyway. This option is also stored as `[mods] allow_saves = 1` in `zoids_pc.ini`; its default is `0`. Texture-only and script-only mods do not by themselves activate this loadout/stat save-protection flag.
+
+The Mods tab stores each mod's enabled setting under `[mods]`, using its folder name as the key:
+
+```ini
+[mods]
+my-first-mod = 1
+allow_saves = 0
+```
+
+The Lua sandbox provides the base, table, string, math, UTF-8, and coroutine libraries. It does not provide `io`, `os`, or `package`. `dofile`, `loadfile`, `load`, `loadstring`, and `collectgarbage` are unavailable. `print` is redirected to the mod log. `require` loads text-only `.lua` modules from the mod folder: `require("helpers.math")` maps to `helpers/math.lua`. Names may contain only letters, digits, underscores, and dots; empty names and names containing `..` are rejected.
+
+Each script has a 16 MiB Lua memory cap and can use at most 16 script slots in total. Script initialization has a 5,000,000-instruction budget. Each event callback has a 500,000-instruction budget. Each initialization or callback may queue at most 64 game commands. If a script errors, exceeds a budget, or exceeds the command limit, the game logs the error, closes that script, and disables its mod in memory for the current run.
+
+## Finding IDs
+
+Use the checked-in catalogs:
+
+- [Battle Legends IDs](catalog-bl.txt)
+- [VS III IDs](catalog-vs3.txt)
+
+Each file lists Zoid and part names and numeric IDs. It also gives effect, SFX, and BGM ID ranges. Effect names are not available.
+
+To generate a catalog from your installed game data, run the game executable with `--dump-catalog <file>` and the desired game selection, for example:
+
+```text
+zoids_bl.exe --game vs3 --dump-catalog catalog-vs3.txt
+```
+
+The game writes the file and exits. The flag is `--dump-catalog <file>`; usage: `zoids_bl.exe [--game vs3|bl] --dump-catalog <file>`.
+
+## Troubleshooting
+
+Open **OPTION → MODS** and read the error under the mod name or in **LAST LOAD ERRORS**. The tab shows up to five recent load errors. It also identifies invalid mods and mods for the wrong game.
+
+For more detail, check the game's stderr log (`zoids_last.log` when launched by the launcher). Mod loader messages start with `mods:`. Script messages use `mod <folder>:`. Look for rejected keys, unknown or ambiguous names, incompatible game settings, and script errors.
+
+## Known limits
+
+- `on_hit` attacker attribution is best effort; `-1` means no attacker was identified.
+- There is no `on_weapon_fire` event for weapons with unlimited ammo because their ammo count does not decrease.
+- Hit and fire detection compares snapshots. The snapshot cadence limits how quickly changes are observed.
+- Effect IDs have no names in the catalog.
+- `set_loadout` exists only in `mod.ini`; there is no `zoids.set_loadout` Lua function.

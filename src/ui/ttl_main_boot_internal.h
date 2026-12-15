@@ -1,0 +1,1046 @@
+#ifndef ZOIDS_TTL_MAIN_BOOT_INTERNAL_H
+#define ZOIDS_TTL_MAIN_BOOT_INTERNAL_H
+
+#pragma readonly_strings on
+#pragma dont_inline on
+#pragma bool off
+#include "types.h"
+#ifndef MODELARCHIVE_MODELS_OFS /* port64: include/port64/static_desc.h */
+#define MODELARCHIVE_MODELS_OFS 0x3C
+#endif
+
+extern int printf(const char *format, ...);
+extern void OSReport(const char *format, ...);
+extern s32 sReadLenPtr(char *path, void *buffer, s32 offset, s32 length);
+extern void TeaBgm(s16 track);
+#define NULL ((void *)0)
+
+#include "ttl_main_vs3_internal.h"
+
+extern ZoidState Zoid[16];
+extern void free(void *ptr);
+extern void PurgeArc2(void *archive);
+extern void ZoidPurge(ZoidState *zoid);
+extern void sWeaponDispAllExcept(ZoidState *zoid);
+extern void HSD_VIWaitXFBFlush(void);
+
+extern GameModeState GameMode;
+extern void *LoadArc2(char *path);
+extern void *sReadFileU(char *path, s32 flags);
+extern void *sReadFileLenU(char *name, s32 usb, s32 *size);
+extern void *binB2(void *pack, s32 index, s32 *size);
+extern void *LoadArc2B(void *data, s32 size, char *name);
+extern int sprintf(char *buffer, const char *format, ...);
+extern char *getenv(const char *name);
+
+#include "game_save.h"
+#include "ttl_internal.h"
+#include "../../port/src/port_vanilla_config.h"
+
+extern s32 ZoidInitC(ZoidState *zoid, s32 type, s32 color);
+typedef struct HSD_JObj HSD_JObj;
+/* the inline JObj accessors below used GameCube word offsets (flags at word 5, rotation at
+   7, scale at 11, translation at 14); the 64-bit HSD_JObj is laid out differently */
+#ifdef ZOIDS_PORT64
+#include "joint.h"
+#include "dvd_file.h"
+#define TTL_JOBJ_FLAGS(j) ((j)->flags)
+#define TTL_JOBJ_ROT_Y(j) ((j)->rotation[1])
+#define TTL_JOBJ_SCALE_X(j) ((j)->scale.x)
+#define TTL_JOBJ_TRANS_X(j) ((j)->translation.x)
+#define TTL_JOBJ_TRANS_Y(j) ((j)->translation.y)
+#else
+#define TTL_JOBJ_FLAGS(j) (((u32 *)(j))[5])
+#define TTL_JOBJ_ROT_Y(j) (((f32 *)(j))[8])
+#define TTL_JOBJ_SCALE_X(j) (((f32 *)(j))[11])
+#define TTL_JOBJ_TRANS_X(j) (((f32 *)(j))[14])
+#define TTL_JOBJ_TRANS_Y(j) (((f32 *)(j))[15])
+#endif
+#ifdef ZOIDS_PORT64
+/* port64: the MESSAGE yes/no dialog (menu_sDispYesNoMenu) is drawn by the port's interface
+   (port/ui message.rml) from what it publishes every frame. */
+#include "../../port/src/port_ui_game.h"
+#include "../../port/src/port_game.h"
+#include "../../port/src/port_main_menu.h"
+#include "../../port/src/port_debug.h"
+#include "../zoid/zoid_vs3.h"
+extern "C" {
+HSD_JObj *zoid_rt_gallery_center(void *zoid);
+f32 zoid_rt_body_radius(void *zoid);
+f32 *zoid_rt_position(void *zoid);
+s32 *zoid_rt_current_animation(void *zoid);
+const char *zoid_rt_name(s32 index);
+int port_window_threaded(void);
+int port_ui_offscreen_ready(void);
+void port_gfx_set_menu_ui(const char *owner);
+float port_ui_map_offset_dp(int group);
+void port_ui_joint_group(int group);
+u32 PSMTXInverse(f32 src[3][4], f32 dst[3][4]);
+void port_gfx_ui_mark(void);
+int port_dbg_int(const char *name);
+void port_dbg_set_int(const char *name, int value);
+void port_jobj_suppress(HSD_JObj *j);  /* hide j and its subtree this frame (joint.c) */
+void port_jobj_suppress_clear(void);   /* empty the hidden list (port_text_frame_begin) */
+s32 port_jobj_drawn(HSD_JObj *j);      /* 1 when j is listed and its draw was attempted */
+extern const u32 TXT_Menu_vs3[1178];   /* VS III's TXT_Menu offsets (port/game/vs3_data.c) */
+extern const s32 vs3_addStgFlagZ[41][20]; /* VS III VS-mode unlock tables (port/game/vs3_vsdata.c) */
+extern const s32 vs3_addStgFlagM[41][16];
+extern const s32 vs3_vsBpLimitTBL[3];
+}
+#ifdef ZOIDS_PORT64
+#include "../../port/game/ttl_main_garage_world_internal.h"
+#endif
+#endif
+#include "ttl_main_internal.h"
+
+extern HSD_JObj *GetChild(HSD_JObj *joint, s32 a, s32 b, s32 c, s32 d, s32 e);
+extern void HSD_JObjDisp(HSD_JObj *joint, void *mtx, u32 flags, u32 rendermode);
+extern void batFlag(void);
+
+extern s32 menudispyesnoflag;
+extern s32 menudispyesnopoint;
+extern YesNoAnim menudispyesnoanm;
+extern s16 menusaveloadslot;
+extern u8 menuZoidBattleModeSingleTeam;
+extern PadState *sPad1;
+extern s32 flag_saveok;
+extern s32 sCamNN, sCamNN2;
+extern s32 dspLoadF;
+extern void PSMTXTrans(Mtx m, f32 x, f32 y, f32 z);
+extern HSD_LObj *HSD_LObjLoadDesc(void *desc);
+extern void HSD_LObjRemoveAll(HSD_LObj *lobj);
+extern void HSD_VISetBlack(s32 black);
+extern void memcopy(void *dst, void *src, s32 size);
+extern void *memcpy(void *dst, const void *src, u32 size);
+extern void menuSetTitle(s16 title);
+extern void menuSetTitleButton(s16 button);
+
+extern void sPadAll(void);
+
+extern void menu_sDispStartYesNo(void);
+extern void SeRet(void);
+
+
+extern void EndeFin(void);
+
+extern void debug11(void);
+extern s32 TEA_mcFileOldFileExist(s32 channel);
+extern void HSD_AudioSFXKeyOffAll(void);
+extern void VIWaitForRetrace(void);
+extern void ttlMovie(char *path, s32 skip);
+extern void gRefresh(void);
+extern s16 menufncPushStart(void);
+extern void TEA_SoundMasterVol(s32 vol, s32 mode);
+extern s32 HSD_Rand(void);
+extern s16 menufncPushStartMain(void);
+extern s16 menufncZoidBattleNewGameLoadGame(void);
+extern s16 menufncZoidMissionEmpireCountry(void);
+extern void menuZoidMission_NonSaveData_InitData(void);
+extern void menufncZoid_ConfigMenu(void);
+extern s16 menufncZoidBattleSingleTeamGame(void);
+extern s16 menufncZoidVSGame(void);
+
+extern s32 menufncMainMenu(void);
+extern s32 menufncStoryMode01(void);
+extern s32 menufncZoidBattle02Hokyu(void);
+extern void ttlMenu_sDispMissionHokyu(void);
+extern s32 menufncMission_Menu(void);
+extern s32 menufncZoidMission_MenuEntry(void);
+extern s32 menufncZoidBattle02(void);
+extern s32 menufncZoidBattle01Human(void);
+extern s32 menufncZoidBattle_BattleMenu(void);
+extern s32 menufncZoidBattle_BattleMenuEntry(void);
+extern s32 menufncZoidBattle_HumanBattleMenuEntry(void);
+
+extern void ttlMenu_sDispBattleNextYokok(void);
+extern s32 menufncZoidBattleEnd(void);
+extern void menuZoidVS_NonSaveData_InitData(s16 side);
+extern void menuZoidFist_NonSaveData_InitData(s16 side);
+
+extern s32 menufncZoidVsMenu(void);
+extern s32 menufncZoidVsMenuEntry(void);
+extern s32 menufncZoidVsFistMenu(void);
+extern s32 menufncZoidVs4pMenu(void);
+extern s32 menufncZoidGalleryMenu(void);
+extern void testbitsetmenu_zoid(void);
+typedef struct HSD_CObj HSD_CObj;
+
+
+extern MenuArchive *menu_yesnop;
+extern s32 vsyncN;
+extern CameraState sCamera;
+extern CameraState *menucam;
+extern s32 TXT_Menu_size;
+extern void HSD_StartRender(s32 pass);
+extern void HSD_EndRender(void);
+extern void HSD_SetZSortMode(s32 a, s32 b);
+extern s32 HSD_CObjSetCurrent(HSD_CObj *cobj);
+extern void HSD_CObjEndCurrent(void);
+extern void HSD_LObjSetCurrentAll(HSD_LObj *lobj);
+extern void HSD_LObjSetupInit(HSD_CObj *cobj);
+extern void GXSetCullMode(s32 mode);
+extern void menu_sDispYesNoMenu(void);
+extern void TEA_THP_PlaySkip(char *path, s32 loop, s32 skip);
+extern void sCameraSetNormal(CameraState *camera);
+extern void HSD_VICopyXFB(s32 a);
+extern void HSD_VISetXFBDrawDone(void);
+extern void sPadInit(void);
+extern void sReadPre(void);
+extern void menu_MissionDemo(void);
+
+
+extern PadState *sPad3;
+extern s32 menuCursor;
+extern s32 menuParticles;
+extern void sPutString2(char *text, s32 x, s32 y, s32 z, GXColor color, GXColor shadow, s32 a, s32 b);
+extern s32 Tea_atoi(char *text);
+extern int puts(const char *s);
+extern void zdDispCursorSet(ZoidState *zoid, s32 mount, s32 on);
+extern s32 menuretno;
+
+extern void SetAnimArc2(MenuArchive *archive, s32 anim, s32 loop);
+extern s32 jobjAnim(HSD_JObj *joint);
+extern void sMakeMatrix(HSD_JObj *joint);
+extern void jobjDisp(HSD_JObj *joint);
+extern void sPutFontRect(char *text, HSD_JObj *a, HSD_JObj *b, GXColor color, GXColor shadow, s32 c, s32 d);
+extern void infoStrMsg(char *msg);
+extern void infoAddMan(s32 person);
+extern void infoAddZoid(s32 zoid);
+extern int strcmp(const char *a, const char *b);
+extern s32 bitTBL[];
+extern void menuZoidBattle_SaveData_AddData(void);
+extern s32 fexist(char *path);
+
+extern void clearFlagThinkVS(s32 save);
+extern void clearFlagThinkFIST(s32 save);
+extern void clearFlagThinkG(s32 save);
+extern s16 menuwepdispnum;
+extern void ZoidWeaponPurge(ZoidState *zoid);
+extern void sWeaponMount(s32 part, ZoidState *zoid, s32 mount, s32 slot);
+extern void sWeaponColor(s32 weapon, s32 color, s32 a);
+extern char *strcpy(char *dst, const char *src);
+extern PadState *sPad2;
+extern PadState *sPad4;
+extern void SeSelectB(void);
+extern char menudispyesnostr1[180];
+extern char menudispyesnostr2[180];
+extern void jobjDispAll(HSD_JObj *joint);
+extern void menu_sDispYesNoMenu(void);
+extern void jobjCopyPos(HSD_JObj *src, HSD_JObj *dst);
+extern f32 putAscJobj(HSD_JObj *joint, s32 font, char *text);
+extern void HSD_VIWaitEFBFlush(void);
+extern char *MC_FILENAME_MSG;
+extern s32 ttlMenuBatSaveLoad1P2P(s32 mode, s32 a, s32 b);
+
+extern HSD_VIStatus HSD_VIData;
+extern s16 menusaveloadmode;
+extern void HSD_FogSet(void *fog);
+
+extern void menu_sDispSaveLoadDataWindow(void);
+extern void menu_sDispSaveLoadTitle(void);
+extern s32 sSetAnim1(void *archive, s32 model, HSD_JObj *joint, s32 animation);
+extern s32 jobjAnim1(HSD_JObj *joint);
+extern s32 TEA_mcLoadFile0(s32 slot, s32 file, s32 record);
+extern s16 MemCardKeepBlock;
+extern void TEA_mcMsgDisp(s32 slot, s32 msg);
+extern s32 TEA_mcSaveFile0(s32 slot, s32 file, s32 record);
+extern void TEA_mcMsg(s32 slot, s32 msg);
+extern void TEA_mcMsgNoChkSlot(s32 slot, s32 msg);
+extern s32 ZoidFileBroken;
+extern s32 MemCardFreeSize;
+extern s32 MemCardFreeDir;
+extern s32 TEA_mcFileMountExist(s32 slot, char *name);
+extern s32 CARDFreeBlocks(s32 chan, s32 *bytes, s32 *files);
+extern s32 MemCardStatus[2];
+extern s32 MemCardError;
+extern s32 TEA_mcChkSlot(s32 slot);
+extern s32 TEA_mcChkSector(s32 slot);
+extern s32 TEA_mcChkRest(s32 slot);
+extern s32 TEA_mcChkEncoding(s32 slot);
+extern s32 TEA_mcFormat(s32 slot);
+extern s32 TEA_mcMsgYesNo(s32 slot, s32 msg);
+extern void clrYesNoMsg(void);
+extern s32 TEA_mcUnMount(s32 slot);
+extern s32 TEA_mcChkSlotNoMsg(s32 slot);
+extern s32 TEA_mcMountNoChkError(s32 slot);
+extern s32 TEA_mcChkBroken(s32 slot);
+extern s32 TEA_mcChkIoErr(s32 slot);
+extern s32 TEA_mcMsgYesNoNotChkSlot(s32 slot, s32 msg);
+extern s32 TEA_mcBadEncFormatEnc(s32 slot);
+extern s32 TEA_mcMount(s32 slot);
+extern s32 TEA_mcFileDel(void);
+extern YesNoAnim menusaveloadDatamainanm;
+extern YesNoAnim menusaveloadDataNoanm;
+extern s16 menuSLPos[5];
+extern s32 menusaveloadDataSelect;
+extern void menu_sDispSaveLoadDataNo(s16 no, s16 slot);
+#ifdef ZOIDS_PORT64
+extern const char *stagename_mis[73];
+#else
+extern u32 stagename_mis[73];
+#endif
+
+extern void HSD_JObjDispAll(HSD_JObj *joint, void *mtx, u32 flags, u32 rendermode);
+extern void menu_sDispSaveLoadTitleSubButton(void);
+extern void SeConfirm(void);
+extern s32 SeOn(s32 se);
+extern void menu_sDispBattleSet(void);
+extern s32 menuSE_FLAG_ON;
+extern s32 menuSE_FLAG_U;
+extern s32 menuSE_FLAG_D;
+extern void HSD_CObjSetEyePosition(HSD_CObj *cobj, f32 *pos);
+extern void *fogG;
+extern void sWeaponAnimAll(void);
+extern void sWeaponMoveAll(void);
+extern void sWeaponDispAll(void);
+extern void menuZoidBattleSetStage_PersonSelect(s32 mode);
+extern void menu_TITLE_dispEntry(s32 mode);
+
+extern f32 putAscJobjLR(HSD_JObj *joint, s32 font, char *text, s32 right_align);
+extern s32 menuanmend;
+extern void menu_sDispBattleFarm(void);
+extern s16 TEA_menufnc2p0(sptr a, sptr b, s16 c, s16 d, s32 e, s32 f);
+extern s16 menuDetailMode;
+extern s32 dispDetailFlag;
+extern s32 jobjColor(HSD_JObj *joint, char *name, s32 a);
+extern s16 menumode;
+extern void menu_sDispBattleShop(void);
+extern void menu_sDispBattleShopLButtonZoid(void);
+
+extern void MessageBoxBatShop(char *msg);
+extern s32 VolSe, VolBgm, VolVoice, rumble, VsTime, VsMode, VsBpLimit;
+extern void menufnc_MapInfo(s32 mode, s32 map);
+extern s16 TEA_VOICEVOL, TEA_BGMVOL, TEA_SEVOL;
+extern s16 TEA_BGMMAXNUM;
+extern s32 rumbleTm;
+
+extern void TEA_AudioSeqVolume(u8 volume, s32 a, s32 b);
+extern void TEA_VoiceOff(void);
+extern void TEA_VoiceOn(u8 character, s32 voice);
+extern s32 TestVoice;
+extern s32 sbT, sbN, crN;
+extern void HiddenParts(HSD_JObj *joint, s32 hidden);
+extern void ZoidSetAnim(ZoidState *zoid, s32 anim);
+extern void setAnimRate(HSD_JObj *joint, f32 rate);
+extern void HSD_JObjReqAnimAll(HSD_JObj *joint, f32 frame);
+extern s32 aNumTBL, aNumTBL2;
+extern void menu_sDispBattleSetLButtonAnm(s32 button);
+extern void menu_sDispBattleShopLButtonMainAnm(s32 button);
+extern void menu_sDispBattleShopLButtonAnm(s32 button);
+extern void menu_sDispBattleSetLButtonZoid(void);
+extern void menu_sDispBattleSetLButtonReset(void);
+extern void menu_sDispBattleSetLButtonExit(void);
+extern void menu_sDispBattleSetZoidStatus(void);
+extern s32 vsZoidBig1(s32 player);
+
+extern MgState *mgP;
+extern void menu_sDispStart(void);
+extern void *rdMapInfo(s32 mode, s32 map);
+extern void StgLoad(s32 stage, s32 usb);
+extern s32 vsZoidStage(void);
+extern void menu_sDispVsEntry(void);
+extern PadState sPad[4];
+extern s32 chk22(s32 map);
+extern void hokyuu(s32 map);
+extern void gClear(void);
+extern void SeCancel(void);
+extern void ttl_GameZoidSetZoidDefParts(s16 player, s16 zoid);
+extern void SetMenuMsgAdr(s16 msg, char *dst);
+extern void GXInvalidateVtxCache(void);
+extern void GXInvalidateTexAll(void);
+extern void detPerson(s32 no);
+extern "C++" s32 chkMapFly_vs3(s32 slot);
+extern int printf(const char *format, ...);
+extern void menu_sDispVsFarm(void);
+extern void menu_sDispBattleFarmWeapon(void);
+extern void menu_sDispBattleEntryPersonPartner(void);
+extern void menu_sDispBattleEntryPersonPartnerZoidPic(void);
+extern void menu_sDispBattleEntryPilotZoidList(void);
+extern s32 enemyChara[2];
+extern void putErr(char *message);
+extern void menu_sDispMsgWin(s16 model, s16 part);
+extern void menu_sDispBattleMsgArea(void);
+extern void menu_sDispBattleShopHaveListDsip(void);
+extern void menu_sDispBattleShopLButtonAnimZoidWepOptSub(void);
+extern void menu_sDispBattleShopunfold(void);
+extern void menu_sDispBattleShopLButtonZoidWepOptSub(void);
+extern void menu_sDispBattleShopHaveBp(void);
+extern void menu_sDispBattleShopZoidHaveZoidList(void);
+extern void menu_sDispBattleShopHavePartsList(void);
+extern s32 detPartsn;
+extern void flPictureDispParts(s32 part);
+extern void menu_sDispSetButton(void);
+extern void menu_sDispBattleEntry(void);
+extern void menu_sDispBattleFarmBack(void);
+extern void menu_sDispBattleFarmZoid(void);
+extern void menu_sDispBattleFarmTitle(void);
+extern void menu_sDispBattleFarmTitleSubButton(void);
+extern void menu_sDispBattleEntryPersonZoidStatus(void);
+extern void menu_sDispBattleEntryPersonPartnerZoidSelectFrame(void);
+extern void menu_sDispDetailAll(void);
+extern void menu_sDispVsFarmPlayer1Icon(void);
+extern void menu_sDispVsFarmPlayer2Icon(void);
+extern void menu_sDispVsEntryPersonPartnerZoidPic(void);
+extern void menu_sDispVsEntryPersonZoidStatus(void);
+extern void menu_sDispVsFarmEntryButton(void);
+extern void menu_sDispVsFarmStageButton(void);
+extern void menu_sDispVsFarmBattleButton(void);
+extern void menu_sDispVsFarmMapInfo(void);
+extern void menu_sDispMissionDemoMsgArea(void);
+extern void menu_sDispMissionDemoSelectMenu(void);
+extern GameSaveRecord IveSave[9];
+extern GameSaveRecord IveSaveFlag;
+extern void menu_sDispBattleHumanEntryPersonPartner(void);
+extern void menu_sDispBattleHumanEntryPersonPartnerZoidPic(void);
+extern void menu_sDispBattleHumanEntryPersonZoidStatus(void);
+extern void menu_sDispBattleHumanEntryPilotZoidList(void);
+extern void menu_sDispHumanEntryPersonStatus(void);
+extern void menu_sDispBattleHumanEntryPersonPartnerZoidSelectFrame(void);
+extern s8 menuZoidBattleStage;
+extern f32 sinf(f32 x);
+extern f32 cosf(f32 x);
+extern void HSD_CObjSetFov(HSD_CObj *cobj, f32 fov);
+extern s16 menusetcl[20];
+extern s16 flag_VsFarmEntryButton[2];
+extern s32 zdCalcFarm(ZoidState *zoid, s32 a, s32 b, s32 c);
+extern void menu_sDispVsFistFarm(void);
+extern void menu_sDispMisFarm(void);
+extern s32 enemyZoid[2];
+extern void yokoku2(s32 table);
+extern s16 TEA_menufnc4p(s32 pad, s16 *a, s16 *b, s16 c, s16 d, s32 e, s32 f);
+extern void SeLiftStart(void);
+extern void SeLiftStop(void);
+extern void ttl_WeaponAllUnMount(s16 slot);
+extern s32 ZoidInit(ZoidState *zoid, s32 type);
+extern s32 ZoidColor(ZoidState *zoid, s32 color, s32 a);
+extern void menu_sDispMisEntryPersonPartner(void);
+extern void menu_sDispMisEntryPersonPartnerZoidPic(void);
+extern void menu_sDispMissionEntryPilotZoidList(void);
+extern void angLimit(f32 *value);
+extern void eyeCamSet(void);
+extern void menu_sDispVs4pPersonPic(s32 index);
+extern void menu_sDispBattleSetZoidHaveZoidList(void);
+extern void menu_sDispBattleSetequipPartsList(void);
+extern void menu_sDispBattleSetequipParts(void);
+extern void menu_sDispBattleSetHavePartsList(void);
+extern void menu_sDispVsEntryLoadButton(void);
+extern void menu_sDispVsFarmPlayer1IconEnt(void);
+extern void menu_sDispVsEntryPilotZoidList(void);
+extern void menu_sDispVsEntryPersonPartnerZoidSelectFrame(void);
+extern void menuDispLimitBP(void);
+extern u8 mgI[13056];
+extern s32 menu_sDispMissionHokyu(u8 *info, MenuArchive *arc, s32 done);
+extern void menu_sDispBattleFarmModeButton(s16 a, s16 b);
+extern void menu_sDispBattleFarmPersonZoidPartner(void);
+extern void menu_sDispMisFarmModeButton(s16 a, s16 b);
+extern void menu_sDispVs4pSubMenu(s32 player);
+extern GXColor gxWhite;
+extern GXColor gxBack;
+extern s64 OSGetTime(void);
+extern s64 __div2i(s64 a, s64 b);
+extern s64 __mod2i(s64 a, s64 b);
+extern void zdCalcZoid(ZoidState *zoid, s32 id, s32 flag);
+extern s32 testnumedit(s32 x, s32 y, s32 value);
+extern void menu_sDispAllHavePartsList(void);
+extern void SeWinon(void);
+extern void menu_sDispDetailSetting(f32 a, f32 b);
+extern void menu_sDispDetailZoidn(f32 a, f32 b);
+extern void menu_sDispDetailWeapon(f32 a, f32 b);
+extern void menu_sDispDetailOption(f32 a, f32 b);
+extern void menu_sDispDetailPerson(f32 a, f32 b);
+extern void sLinear1D(f32 *value, f32 target, f32 rate);
+extern void menu_sDispStartPushStart(void);
+extern void menu_sDispZoidEmpireCountry(void);
+extern void menu_sDispZoidBattleNewGameLoadGame(void);
+extern void menu_sDispZoidBattleSingleTeamGame(void);
+extern void menu_sDispStartMainMenu(void);
+extern void menu_sDispZoidVSGame(void);
+extern void menu_sDispStartPushLogo(void);
+extern void menu_sDispStartWhiteInWhiteOut(void);
+extern void sPutFontRectC(char *text, HSD_JObj *a, HSD_JObj *b, GXColor color, GXColor shadow, s32 c, s32 d);
+extern void TEA_AudioSeqVol(u8 a, u16 b);
+extern s32 menu_MissionDemoScrPlay1(void);
+extern void SeRetDemo(void);
+extern void ZoidToFly(ZoidState *zoid);
+extern s32 getEndF1(HSD_JObj *joint);
+extern void *searchTObjN(HSD_JObj *joint, void *p);
+extern void texScroll(void *obj, f32 a, f32 b, f32 c);
+extern void menu_VsFarmMapLoad(s16 map);
+extern void menuseon_right(void);
+extern void menuseon_left(void);
+extern void menuseon_down(void);
+extern void menuseon_up(void);
+extern s32 menuYesNoMask(s32 point, char *msg1, char *msg2, s32 pad1, s32 pad2, s32 pad3, s32 pad4);
+extern s32 nextStage(void);
+extern s32 backStage(void);
+extern void PutParts(s16 a, s16 b, HSD_JObj *c);
+extern void __assert(const char *file, s32 line, const char *expr);
+extern void HSD_JObjSetMtxDirtySub(void *jobj);
+extern void dispBGM(MenuArchive *archive);
+extern void dispRumble(MenuArchive *archive);
+extern void dispSe(MenuArchive *archive);
+extern void dispVoice(MenuArchive *archive);
+extern void dispVsTime(MenuArchive *archive);
+extern void selectcursolanm(s16 model);
+extern s32 TestBgm;
+extern u32 VIGetRetraceCount(void);
+extern s32 menuzoidequippartslist;
+extern s8 menuzoidhavepartslist;
+extern s16 menudispshophavezoidlist;
+extern void HSD_CObjSetInterest(HSD_CObj *cobj, f32 *interest);
+extern void sGlobal2Local(HSD_JObj *joint);
+extern void sMakeDirty(HSD_JObj *joint);
+extern void zdDispCursor(void);
+extern s8 *det_Load(char *path);
+extern s32 getEndF(HSD_JObj *joint);
+extern s32 sbTO, sbTA, csN, csA, csAO, csOld, crO;
+extern u32 TEA_SeOn(u16 se, f32 a, f32 b);
+extern s32 getEndFALL(HSD_JObj *joint);
+extern void GXGetCullMode(s32 *mode);
+extern u8 menumodeanm[20];
+extern u8 menufarmanm[20];
+extern u8 menufarmanmold[20];
+extern s16 menufarmcl[20];
+extern s16 menufarmsl[20];
+extern s16 menufarmst[20];
+extern s16 menufarmmh[20];
+extern s16 menufarmmn[20];
+extern ButtonAnim menubackanm[20];
+extern s8 menufarmmode;
+extern s32 flag_VsFarmEntryStageBattleExit;
+extern u8 menucuranm[2];
+extern s16 flag_VsFarmStageButton[2];
+extern s16 flag_VsFarmBattleButton[2];
+extern s16 flag_VsFarmExitButton[2];
+extern s32 flag_menuvsentzoid[2];
+extern s32 flag_menuvsenthuman[2];
+extern s8 menuvsmode[2];
+extern VsEntryLoadFlag flag_VsEntryLoadButton[2];
+extern s16 ttl_vs_modeLR;
+extern s16 flag_VsFarmPlayer1Icon;
+extern s16 flag_VsFarmPlayer2Icon;
+extern void *menu1p_map;
+extern s32 chkMapBP(s32 player);
+extern void resetSkipOp(void);
+extern s32 menuYesNo(s32 point, char *msg1, char *msg2);
+extern void TEA_setvsync(void);
+extern void ttl_SortZoidKind(s16 save, s16 kind);
+extern StgS Stg[100];
+extern void jobjCopyPosS(HSD_JObj *dst, HSD_JObj *src);
+extern s32 HSD_Randi(s32 max);
+extern void vs4_MenuTop(s32 pad);
+extern void vs4_MenuHuman(s32 pad);
+extern BatMapEntry menu_MisMapData[60];
+extern f32 menubackcampos[3];
+extern void VISetBlack(s32 black);
+extern void TEA_HotReset(u32 code);
+extern void menuZoidBattleGo(void);
+extern void menuSortPartsHave(void);
+extern s32 menufncZoidBattle_BattleMenuSet(void);
+extern s16 dlgpersonno;
+extern s16 dlgzoidno;
+extern s16 dlgpartsno;
+extern void TEA_SetTimerInit(void);
+extern void SeBuzzerC(void);
+extern s32 menufncZoidBattle_BattleMenuShop(void);
+#define litJP_5845 "MenuZoidBattle Entry On\n"
+#define litJP_5842 "Menu CamPos x=%f y=%f z=%f \n"
+#define litJP_5844 "MenuEnd \n"
+#define litJP_5846 "MenuZoidBattle Entry Ok\n"
+#define litJP_5847 "MenuZoidBattle Entry\n"
+#define litJP_5848 "MenuZoidBattle Farm\n"
+extern s32 TEA_mcChkSlotZoid(s32 slot);
+extern s32 chkCstmBP(s32 player, s32 slot);
+
+void TeaMenuBGM(s16 setno);
+void ttlBanPurgeZoid(void);
+void ttlBanPurgePerson(void);
+void ttlMenuAllPurge(void);
+void ttlMenuAllPurgeMission(void);
+void ttlMenuPurgeParts(void);
+void ttlMenuLoadParts(s32 kind);
+void ttlMenuPurgeBack(void);
+void ttlMenuLoadBack(s32 kind);
+void ttlMenuLoadDetail(void);
+void ttlMenuPurgeDetail(void);
+void ttlMenuLoadZoid(void);
+void ttlMenuLoadPersonBanner(void);
+void ttlMenuLoadZoidBanner(void);
+void ttlMenuDispParts(HSD_JObj *joint, s32 a, s32 b, s32 c, s32 d);
+void debugmenudraw(void);
+void ttlMain_MissionFlagChkSet(void);
+void ttlMain_BattleFlagChkSet(void);
+void menu_sDispStartYesNo(void);
+void ttlMovie(char *path, s32 skip);
+s32 TEA_defstatusload(void);
+s32 menufncMainMenu(void);
+s32 menufncStoryMode01(void);
+void testbitsetmenu_zoid(void);
+s32 Tea_atoi(char *text);
+s32 testnumedit(s32 x, s32 y, s32 value);
+void menuPartsWepSetListZoid(s16 category, s16 zoid, s16 point);
+void menuPartsShopListZoid(s16 category, s16 zoid);
+void menuPartsShopListAttackerCompareZoid(s16 category, s16 zoid);
+void menuPartsHaveListZoid(s16 category, s16 zoid);
+void menufnczoidmountpointdisp(void);
+void menufnczoidmountpointdispset(s8 point);
+s32 menufncZoidBattle01Human(void);
+s32 menufncZoidBattle02(void);
+s32 menufncZoidBattle02Hokyu(void);
+s32 menufncZoidBattleEnd(void);
+void menuZoidBattleGoPartsOptSet_GameZoid(s16 gz, s16 save, s16 slot, s32 flag);
+void infoAddZoid(s32 zoid);
+void infoAddMan(s32 person);
+void addZoidsCustm(s32 save, s32 zoid);
+void ttl_HaveSortHuman(s16 save);
+void ttl_HaveAddHuman(s16 save, s16 person);
+void addVS_FIST(s32 save);
+void addZoids(s32 save, s32 zoid);
+s32 Tea_compare(char *a, char *b, s32 length);
+s32 ttlChkFlagCopy(s32 src, s32 dst);
+s32 ttlChkFlagRank(s32 rank);
+void clearFlagThink(s32 save, s32 mode);
+void clearFlagThinkG(s32 save);
+void clearFlagThinkVS(s32 save);
+void clearFlagThinkFIST(s32 save);
+void clearFlagThink4P(s32 save);
+void iveClear(s32 save);
+void menuZoidBattle_NonSaveData_InitData(void);
+void menuZoidBattle_SaveData_AddData(void);
+void menuZoidMission_EndSaveData_start(void);
+void menuZoidVS_NonSaveData_InitData(s16 side);
+void menuZoidFist_NonSaveData_InitData(s16 side);
+void menuZoidGallery_InitData(void);
+void ttl_HaveAddParts(s16 save, s16 part);
+void ttl_HaveAddZoid(s16 save, s16 zoid);
+s32 ttl_ZoidChkWepPoint(s16 zoid, s16 point);
+s32 ttl_ZoidWepPointPermission(s16 zoid, s16 point);
+s16 ttl_ZoidRemoveContractWep(s16 save, s16 slot, s16 point);
+s16 ttl_ZoidRemoveContractOpt(s16 save, s16 slot);
+s16 ttl_ZoidRemoveContractSub(s16 save, s16 slot, s16 sub);
+void ttl_IveSaveSetZoidDefParts(s16 save, s16 slot, s16 zoid);
+void ttl_WeaponAllUnMount(s16 slot);
+void ttl_WeaponAllMount(s16 slot);
+s16 ttl_GetMountNo(s16 zoid, s16 slot);
+char *GetMenuMsgAdr(s16 msg);
+s32 menuYesNoMask(s32 point, char *msg1, char *msg2, s32 pad1, s32 pad2, s32 pad3, s32 pad4);
+s32 menuYesNo(s32 point, char *msg1, char *msg2);
+void menuYesNoSetStr(char *str1, char *str2);
+void menu_sDispSaveLoadMenuSet(s16 mode);
+void menu_sDispSaveLoadMenu(void);
+void menuZoidPartsCopy(s16 src_save, s16 src_slot, s16 dst_save, s16 dst_slot);
+s16 menuSeartchPartsHave(s16 part);
+s16 menuSeartchPartsZoid(s16 part, s16 slot);
+s16 menuSeartchPartsAllZoid(s16 part);
+void menuDelPartsHave(s16 part);
+void ttljobjcopyposdispall(HSD_JObj *src, HSD_JObj *dst);
+void MessageBox(char *msg);
+s32 ttlMemCardChkStartNew(void);
+s32 ttlMenuSystemCardLoad(void);
+void menu_sDispSaveLoad(void);
+void menu_sDispSaveLoadTitle(void);
+void menu_sDispSaveLoadDataWindow(void);
+void ttlMenuPurgeSaveLoad(void);
+void ttlMenuLoadSaveLoad(void);
+void ttlMenuKeyClr1P2P(s32 pad1, s32 pad2);
+s32 ttlMenuBatSaveLoad(s32 mode);
+void ttlMenuSaveDataChk(void);
+void ttlMenuSaveDataSetFileName(s16 a, s16 b);
+s32 ttlMenuSaveLoadexistenceData0(s32 mode);
+s32 ttlMenuSaveLoadexistenceDataStartNew0(void);
+s32 ttlMenuSystemMemCardSave(void);
+s32 ttlMenuSystemMemCardSaveNoMSg(void);
+s32 TeaMemCardChk(void);
+void menu_sDispBattleEntry(void);
+void menu_sDispBattleEntryPersonPartnerZoidPic(void);
+void menu_sDispBattleEntryPersonPartner(void);
+void menu_sDispBattleEntryZoidStatusKind(s32 group, s32 kind_index, s32 value);
+void menu_sDispBattleEntryPilotZoidList(void);
+void menu_sDispBattleEntryPersonListDisp(s16 idx, s16 y);
+void menu_sDispBattleEntryZoidListDisp(s16 idx, s16 y);
+void menu_sDispBattleEntryPersonPartnerZoidSelectFrame(void);
+void menu_BattleSet_EntryPersonPartnerExit(void);
+void ttlbatentzoidchange_stagedownup(s16 unmount_slot, s16 zoid_slot);
+void menu_TITLE_dispEntry(s32 state);
+void ttl_batent_detailsetparam(void);
+void menu_sDispBattleSet(void);
+void selectcursolanm(s16 model);
+void menu_sDispBattleSetHavePartsList(void);
+void menu_sDispBattleSetequipPartsList(void);
+void menu_sDispBattleSetequipParts(void);
+void menu_sDispBattleSetZoidHaveZoidList(void);
+void menu_sDispBattleSetunfold(void);
+void menu_sDispBattleSetZoidStatusKind(s32 index, s32 value);
+void menu_sDispBattleSetLButton(void);
+void menu_sDispBattleSetLButtonZoid(void);
+void menu_sDispBattleSetLButtonWeapon(void);
+void menu_sDispBattleSetLButtonOption(void);
+void menu_sDispBattleSetLButtonSubParts(void);
+void menu_sDispBattleSetLButtonReset(void);
+void menu_sDispBattleSetLButtonExit(void);
+void menu_sDispBattleSetLButtonEtc(void);
+void menu_sDispBattleSetLButtonAnm(s32 k);
+void menuZoidBattleSettingmenubuttonset(void);
+void MessageBoxBatNoParts(void);
+void MessageBoxBat(char *msg);
+void ttl_batset_detailsetparam(void);
+void menu_sDispBattleFarm(void);
+void menu_sDispMsgWin(s16 index, s16 value);
+void menu_sDispBattleFarmMsgWindowHelp(void);
+void menu_sDispBattleFarmPersonZoidPartner(void);
+void menu_sDispSetButton(void);
+void menu_sDispBattleFarmTitle(void);
+f32 rPadX(void);
+void menu_sDispBattleFarmBack(void);
+void eyeCamPos(void);
+void menu_sDispBattleFarmWeapon(void);
+s32 menufncZoidBattle_BattleMenu(void);
+void menu_sDispBattleFarmStageDown(s32 dir);
+s32 menu_sDispBattleStageDown(s32 mode);
+void menuZoidBattleSetStage_fromnowstage(void);
+void menuZoidBattleSetStage_PersonSelect(s32 mode);
+void menuseon_up(void);
+void menuseon_down(void);
+void menuseon_left(void);
+void menuseon_right(void);
+s16 TEA_menufnc0(s16 *a, s16 *b, s16 n, s16 m, s32 f1, s32 f2);
+s16 TEA_menufnc(s16 *a, s16 *b, s16 c, s16 d);
+s16 TEA_menufnc2p0(sptr a, sptr b, s16 c, s16 d, s32 e, s32 f);
+s16 TEA_menufnc2p(sptr a, sptr b, s16 c, s16 d);
+void menuerasewait(s16 index);
+void menu_TITLE_disp(s32 mode);
+void menuSetTitleButton(s16 button);
+void menuHiddenTitle(void);
+void ttl_batfarm_msgsetparam(void);
+void flPicturePrologue(void);
+void flPictureEpilogue(void);
+s32 flPictureDisp(char *name);
+void flPictureDispParts(s32 part);
+void menu_sDispBattleShop(void);
+void menu_sDispBattleShopHaveListDsip(void);
+void menu_sDispBattleMsgArea(void);
+void menu_sDispBattleShopHaveBp(void);
+void menu_sDispBattleShopZoidHaveZoidList(void);
+void menu_sDispBattleShopLButtonZoid(void);
+void menu_sDispBattleShopunfold(void);
+void menuZoidBattleShopmenubuttonset(void);
+void menu_sDispBattleShopLButton(void);
+void menu_sDispBattleShopLButtonZoidWepOptSub(void);
+void menu_sDispBattleShopLButtonWeapon(void);
+void menu_sDispBattleShopLButtonOption(void);
+void menu_sDispBattleShopLButtonSubParts(void);
+void menu_sDispBattleShopLButtonAnm(s32 k);
+void menu_sDispBattleShopLButtonMainAnm(s32 button);
+void menufncShopyesno(s32 buy);
+void shopDispParts(s32 slot);
+void MessageBoxBatShopNoParts(void);
+void MessageBoxBatShopNoBp(void);
+void MessageBoxBatShop(char *msg);
+void ttl_batshop_detailsetparam(void);
+void menu_sDispBattleHumanEntry(void);
+void menu_sDispBattleHumanEntryPersonPartnerZoidPic(void);
+void menu_sDispBattleHumanEntryPersonPartner(void);
+void menu_sDispBattleHumanEntryPilotZoidList(void);
+void menu_sDispBattleHumanEntryPersonListDisp(s16 idx, s16 y);
+void menu_sDispBattleHumanEntryPersonPartnerZoidSelectFrame(void);
+void menu_BattleSet_HumanEntryPersonPartnerExit(void);
+void ttl_batenthuman_detailsetparam(void);
+void menu_sDispBattleMapInfo(u8 *info, u8 *flags, s32 sel, s32 anim, MenuArchive *obj, MenuArchive **arr);
+void menufncZoidBattle_MapInfo(void);
+void menufncZoidMission_MapInfo(void);
+void loadMapInfo(void);
+void menu_sDispBattleNextYokok2(void *data, MenuArchive *archive);
+void ttlMenu_sDispBattleNextYokok(void);
+void menu_sDispMisFarm(void);
+s32 menufncMission_Menu(void);
+void menuMissionGo(void);
+void menu_TITLE_dispMis(s32 mode);
+void MissionLoadInitData(void);
+void ttl_misfarm_msgsetparam(void);
+void menu_sDispMissionEntry(void);
+void menu_sDispMissionEntryPilotZoidList(void);
+void menu_sDispMisEntryPersonPartner(void);
+void menu_MissionSet_EntryPersonPartnerExit(void);
+void ttl_misent_detailsetparam(void);
+void menu_sDispMissionDemo(void);
+void ttl_demomenumsgset(s16 no);
+void ttl_demoflagset(s16 fl, s16 dat);
+void menu_sDispMissionDemoMsgCursor(void);
+void menu_sDispMissionDemoMsgArea(void);
+void menu_sDispMissionDemoBack(void);
+void menu_sDispMissionDemoPerson(s16 no);
+s16 menuDemoSelectMenu(s16 cur);
+void menu_MissionDemo(void);
+void menu_MissionDemoLoadScrFile(s16 no);
+void hokyuu(s32 map);
+s32 chk22(s32 map);
+void ttlMenu_sDispMissionHokyu(void);
+void menu_sDispStart(void);
+void menu_sDispStartBG_Base(void);
+void menu_StartScrollBigCoreBlock(void);
+void menu_sDispStartPushStart(void);
+void menu_sDispStartPushLogo(void);
+void menu_sDispStartMainMenu(void);
+void menu_sDispZoidBattleNewGameLoadGame(void);
+void menu_sDispZoidBattleSingleTeamGame(void);
+void menu_sDispZoidVSGame(void);
+void menu_sDispZoidEmpireCountry(void);
+void menu_sDispStartMsgWin(void);
+void menu_sDispStartWhiteInWhiteOut(void);
+void menu_BlackInWhite(void);
+void menu_BlackInWhiteSet(void);
+void menu_WhiteOutBlack(void);
+s32 menufncZoidVs01(void);
+void menuDispLimitBP(void);
+void menu_sDispVsEntry(void);
+void menu_sDispVsEntryLoadButton(void);
+void menu_sDispVsFarmPlayer1IconEnt(void);
+void menu_sDispVsFarmPlayer2IconEnt(void);
+void menu_sDispVsEntryPersonPartnerZoidPic(void);
+void menu_sDispVsEntryZoidStatusKind(s32 kind, s32 row, s32 value);
+void menu_sDispVsEntryPilotZoidList(void);
+void menu_sDispVsEntryPersonListDisp(s16 idx, s16 y);
+void menu_sDispVsEntryZoidListDisp(s16 idx, s16 row);
+void menu_sDispVsEntryPersonPartnerZoidSelectFrame(void);
+void bpError(s32 pad);
+void menu_TITLE_dispVsEntry(s32 mode);
+s32 menufncZoidVsMenuEntry(void);
+void ttl_vsent_detailsetparam(s16 side);
+void ttl_vsent_setparamdispobjct(void);
+void menu_sDispVsFarm(void);
+void menu_VsFarmMapLoad(s16 map);
+void menu_sDispVsFarmMapInfo(void);
+void menu_sDispVsFarmEntryButton(void);
+void menu_sDispVsFarmStageButton(void);
+void menu_sDispVsFarmBattleButton(void);
+void menu_sDispVsFarmExitButton(void);
+void menu_sDispVsFarmPlayer1Icon(void);
+void menu_sDispVsFarmPlayer2Icon(void);
+s32 vsZoidBig1(s32 player);
+s32 vsZoidBig(void);
+s32 vsZoidStage(void);
+s32 nextStage(void);
+s32 backStage(void);
+void vsMapMaxClear(void);
+s32 menufncZoidVsMenu(void);
+void menu_TITLE_dispVs(s32 state);
+void menu_sDispVsFistFarm(void);
+s32 menufncZoidVsFistMenu(void);
+void menu_TITLE_dispVsFist(s32 mode);
+void menuvs4dispanm_team(s32 player);
+void menuvs4setanm_team(s32 player, s32 anim, s32 start, s32 end);
+void menuvs4dispanm_cpu(s32 player);
+void menuvs4setanm_cpu(s32 player, s32 anim, s32 start, s32 end);
+void menuvs4dispanm_SelectFrame(void);
+void menuvs4setanm_SelectFrame(s32 on);
+void menu_sDispVs4pFarm(void);
+void menu_sDispVs4CopyVs4(s32 player);
+void menu_sDispVs4pPersonPic(s32 player);
+void menu_sDispVs4pButtonTeam(s32 player);
+void menu_sDispVs4pButtonCpu(s32 player);
+void menu_sDispVs4pSubMenu(s32 index);
+void menu_sDispVs4StatusKind(s32 kind, s32 row, s32 value);
+void vs4_MenuSub(s32 pad);
+void vs4_MenuZoid(s32 pad);
+void vs4_MenuComplete(s32 pad);
+void vs4_MenuSubCursolSet(s32 idx);
+s32 menufncZoidVs4pMenu(void);
+s32 menufncZoidVs4pLoadFile(void);
+void menu_sDispVsFarmPlayerIcon(s32 player);
+void menu_sDispVs4Complete(s32 player);
+void vs4PersonDispSmall(s16 person, HSD_JObj *dst);
+void vs4ZoidDispSmall(s16 zoid, HSD_JObj *src);
+void vs4SelectFrame(HSD_JObj *dst);
+void vs4DispSmallListFrame(s32 person);
+void vs4DispSmallListFrameZoid(s32 pad);
+void menuZoidvs4GoPartsOptSet_GameZoid(s16 player, s16 slot, s16 zoid);
+s32 GetVsBpLimitTBL(void);
+s32 GetVsBpLimit(void);
+void configSet(void);
+void configGet(void);
+void configPut(void);
+void configClear(void);
+void configBak(void);
+void configBakRet(void);
+void voiceSn2i(void);
+void voiceSn2a(s32 voice);
+s32 voiceSn2c1(s32 kind);
+s32 voiceSn2c(void);
+void getSubMenuT(void);
+void bgm2bgm(void);
+void sub0(void);
+void sub1(void);
+void sub2(void);
+void sub3(void);
+void sub4(void);
+void sub5(void);
+void sub6(void);
+void sub7(void);
+void sub8(void);
+void subMenu(void);
+void dispBGM(MenuArchive *archive);
+void dispVoice(MenuArchive *archive);
+void dispSe(MenuArchive *archive);
+void dispRumble(MenuArchive *archive);
+void dispVsTime(MenuArchive *archive);
+void dispVsBpLimit(MenuArchive *archive);
+void dispVsMode(MenuArchive *archive);
+s32 menu_sDispConfig(MenuArchive *archive, s32 flags);
+void detSaveNoSet(s16 no);
+void detCustm(s32 no);
+void detZoid(s32 no);
+void menu_sDispDetailSetting(f32 a, f32 b);
+void menu_sDispDetailZoidn(f32 a, f32 b);
+void detWeapon(s32 no);
+void detOption(s32 no);
+void menu_sDispDetailOption(f32 a_, f32 b_);
+void detSubparts(s32 no);
+void menu_sDispDetailSubparts(f32 a, f32 b);
+void detPerson(s32 no);
+void menu_sDispDetailPerson(f32 a_, f32 b_);
+void menu_sDispDetailAll(void);
+void eyeCamSet(void);
+void GalleryKey(void);
+void menu_sDispBattleGalleryExitAndListBt(void);
+void menu_sDispBattleGalleryZoidList(void);
+void menu_sDispGallery(void);
+void zdSetGameZoidMount(s16 player, ZoidState *zoid);
+extern void sWeaponMount(s32 part, ZoidState *zoid, s32 slot, s32 mount);
+extern s32 zdWeaponColor(ZoidState *zoid, s32 slot, s32 color);
+extern void zdLoadSuperAtackWp(ZoidState *zoid);
+extern void zdLoadOption(ZoidState *zoid, s32 part);
+extern void ttl_SortZoid(s16 kind);
+extern s32 anmN;
+extern s32 csO;
+extern s16 custmFist[32];
+extern s16 custmVs[32];
+extern u32 demoPicMan[395];
+extern s32 detPersonn;
+extern s32 detSaveNo;
+extern s32 detZoidCstm;
+extern s32 detZoidn;
+extern s32 detZoidPerson;
+extern s32 dtMain[16];
+extern f32 eyeCam[3];
+extern s16 flag_AllHavePartsList;
+extern s16 flag_AllHavePartsListold;
+extern void *flPicture;
+extern char flPictureF[200];
+extern s32 flPictureT;
+extern GameZoidEntry GameZoid[16];
+extern s16 humanFist[60];
+extern s16 humanVs[60];
+extern GameSaveRecord IveSaveFlagBak;
+extern f32 lookCam[3];
+extern f32 lookCamY;
+extern f32 menubackintpos[3];
+extern void *menu_back1p;
+extern void *menu_bg1p;
+extern BatMapEntry menu_BatMapData[37];
+extern void *menu_detail1p;
+#ifdef ZOIDS_PORT64
+extern void *menu_personp[120];
+#else
+extern void *menu_personp[71];
+#endif
+extern void *menu_saveloadbgp;
+extern void *menu_saveloadiconp; /* port64: a pointer (sub_unit.cpp) */
+extern void *menu_saveloadp;
+extern s32 menu_SlotDataOn[5];
+extern s32 menu_SlotOn[2];
+extern s16 flag_AllHavePartsListanm[3];
+extern s64 gametimestart;
+extern void ttlMenuOption(void);
+extern s32 menu_StageUpDownFlag;
+extern f32 menu_zoideyecam[3];
+#ifdef ZOIDS_PORT64
+extern void *menu_zoidp[300];
+#else
+extern void *menu_zoidp[150];
+#endif
+extern void *menu1p;
+extern f32 menubackcambak[3];
+extern f32 menubackintbak[3];
+extern f32 menubackintpos[3];
+extern void *menudemo[4];
+extern s16 menudemobg;
+extern s16 menudemobgm;
+extern s16 menudemoC;
+extern s16 menudemocha[6];
+extern s32 menudemocharain;
+extern s16 menudemocur;
+extern s32 menudemoend;
+extern s16 menudemojmp;
+extern s16 menudemokeywait;
+extern s16 menudemomsg;
+extern s16 menudemop;
+extern s16 menudemoselect;
+extern char menudemoselstr1[80];
+extern char menudemoselstr2[80];
+extern s32 MenuDemoSkipFlag;
+extern s16 menudemovno;
+extern SaveLoadWindow menudispslwindow[3];
+extern char menudispwinstr[400];
+extern u8 menufarmano[12];
+extern u8 menufarmjfl[20];
+extern u8 menufarmjno[12];
+extern s32 menuMax[7];
+extern s8 menumodeShop;
+extern char menusaveloadcommentname[68];
+extern char menusaveloadfilename[30];
+extern s32 menusaveloadSlotButtonanm[3];
+extern ButtonAnim menusetbtanm[12];
+extern s16 menusetmh[20];
+extern s16 menusetmn[20];
+extern s16 menusetsl[20];
+extern s16 menusetst[20];
+extern TitleAnim menutitleanm[20];
+extern s16 menutitleguide[8];
+extern s16 menuwepdispmount[28];
+extern char menuyesnoshopmsg[80];
+extern u8 menuZoidMountPointDsip[28];
+extern f32 menuzoidry;
+extern s32 rumble93;
+extern SampleVoice samplevoiceno[100];
+extern f32 shininess;
+extern s32 stage00;
+extern s32 Tea_bulletdat[2489];
+extern s16 Tea_demomenu[11];
+extern u8 Tea_demomsg[4400];
+extern s16 Tea_effectdat[1781];
+extern PartDataEntry Tea_partsdat[451];
+extern PersonDataEntry Tea_persondat[121]; /* 72 in BL, VS III has more */
+extern ZoidDataEntry Tea_zoiddat[300];     /* 151 in BL, VS III has more */
+extern char *tst999;
+extern HSD_LObj *ttlLight;
+extern u8 TXT_Menu_dat[16560]; /* sized for VS III */
+extern s32 voiceSn[5][20];
+extern s32 voiceSn2[20];
+extern s32 VolBgm3;
+extern s32 VolBgmTBL[11];
+extern s32 VolSe3;
+extern s32 VolSeTBL[11];
+extern s32 VolVoice3;
+extern s32 VolVoiceTBL[11];
+extern s8 vsman;
+extern s32 vsMapMax;
+extern s32 VsMode3;
+extern s32 VsTime3;
+extern u32 VsTimeTBL[5];
+extern void *yokoSeTBL;
+extern char *strcat(char *destination, const char *source);
+#define ZF(z, T, off) (*(T *)((u8 *)(z) + (off)))
+extern s32 menudemoanmend[2];
+extern void ttlMenuLoadYesNo(void);
+extern s32 menu_MissionDemoScr_MenuAfter_SetMsg1(void);
+extern s16 menudemofase[2];
+extern s32 menudemoseldat;
+extern s32 menudemoselflg;
+extern s16 menudemoseljmp[2];
+extern s16 menudemoselmsg[2];
+extern void HSD_StateInvalidate(s32 state);
+extern void camVoiceNow(s32 a, s32 b);
+extern void zdVoiceScript(ZoidState *zoid);
+extern void *binB(void *bin, s32 index);
+extern s32 zdVoiceScriptCalc(VoiceEntry *entry, ZoidState *zoid, s32 a, s32 b);
+#endif

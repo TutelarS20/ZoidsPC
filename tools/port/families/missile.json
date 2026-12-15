@@ -1,0 +1,11 @@
+﻿{
+    "prefix":  "MS",
+    "embed":  [
+
+              ],
+    "family":  "Missile3,GMissile,Missile2:0x18C",
+    "passive":  [
+                    "Missile:0x188"
+                ],
+    "array":  "missileStart"
+}

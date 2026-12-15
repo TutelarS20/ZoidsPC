@@ -1,0 +1,111 @@
+"""Build the multiplayer paint cache from the player's local VS III data."""
+import argparse
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from contextlib import redirect_stdout
+from multiprocessing import freeze_support
+from pathlib import Path
+import os
+import struct
+import sys
+import tempfile
+
+import paint_bake
+from paint_bake_all import discover
+
+
+def prepare(item):
+    model, variants, root, cache, stop = item
+    if stop and stop.exists():
+        return model, "SKIP"
+    dest = cache / model
+    if (dest / "runtime.txt").is_file():
+        return model, "OK"
+    try:
+        with tempfile.TemporaryDirectory(dir=cache) as tmp:
+            out = Path(tmp)
+            with open(os.devnull, "w") as sink, redirect_stdout(sink):
+                paint_bake.bake(model, variants, out, "B", [root])
+            dest.mkdir(exist_ok=True)
+            for path in out.glob("*.png"):
+                if not path.name.startswith(("original_", "rebuilt_")):
+                    path.replace(dest / path.name)
+            (out / "runtime.txt").replace(dest / "runtime.txt")
+        return model, "OK"
+    except Exception as exc:
+        return model, str(exc)
+
+
+def small_atlas(path):
+    # The runtime only matches 512-square CMPR. VS III also ships 128-square TPLs.
+    with path.open("rb") as stream:
+        header = stream.read(0x20)
+    return (header[:4] == b"\x00\x20\xaf\x30" and
+            header[0x14:] == struct.pack(">HHII", 128, 128, 14, 0x40))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path)
+    parser.add_argument("--data", type=Path)
+    parser.add_argument("--stop-file", type=Path)
+    parser.add_argument("--quiet", action="store_true")
+    args = parser.parse_args()
+    folder = args.root or (Path(sys.executable).parent if getattr(sys, "frozen", False) else Path.cwd())
+    root = args.data or folder / "data-vs3"
+    models = {}
+    for key, variants in discover(paint_bake, [root]).items():
+        if variants and all(small_atlas(path) for path in variants.values()):
+            print(f"{key}: omitido (128x128, sin soporte de pintura).", flush=True)
+            continue
+        models[key] = variants
+    if not models:
+        print("Instala VS III en esta carpeta con zoids_launcher.exe antes de preparar la pintura.")
+        return 1
+    cache = (Path(sys.executable).parent if getattr(sys, "frozen", False) else folder) / "paint"
+    cache.mkdir(exist_ok=True)
+    # Serialize first launches, including a previous game that closed mid-bake.
+    with (cache / ".prepare.lock").open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+            import time
+            lock.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except PermissionError:
+                    if args.stop_file and args.stop_file.exists():
+                        return 2
+                    time.sleep(.5)
+        result = build(models, root, cache, args.stop_file)
+        if not result:
+            (cache / ".ready-v1").write_bytes(b"1")
+        return result
+
+
+def build(models, root, cache, stop):
+    jobs = [(key, variants, root, cache, stop) for key, variants in models.items()
+            if not (cache / key / "runtime.txt").is_file()]
+    failed = 0
+    print(f"Preparando {len(jobs)} modelos para Paint Workshop. Espera a que termine.", flush=True)
+    with ProcessPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        for i, future in enumerate(as_completed(pool.submit(prepare, job) for job in jobs), 1):
+            key, status = future.result()
+            if status == "SKIP":
+                print("Preparación interrumpida. Se conservan los modelos terminados.", flush=True)
+                return 2
+            failed += status != "OK"
+            print(f"{i}/{len(jobs)}  {key}  {status}", flush=True)
+    print(f"Modelos disponibles: {len(models)-failed}/{len(models)}. Abre el juego y pulsa F6 en FARM.")
+    return int(bool(failed))
+
+
+if __name__ == "__main__":
+    freeze_support()
+    if len(sys.argv) == 3 and sys.argv[1] == "--install-runtime":
+        import graphics_runtime
+        sys.exit(graphics_runtime.main(sys.argv[2], Path(sys.executable).parent))
+    result = main()
+    if sys.stdin.isatty() and "--quiet" not in sys.argv:
+        input("Pulsa Enter para cerrar.")
+    sys.exit(result)

@@ -1,0 +1,5673 @@
+[
+ {
+  "offset": 0,
+  "class": "int",
+  "evidence": {
+   "load4": 27,
+   "cmp_zero": 19,
+   "cmp_reg": 1,
+   "ptr_arith": 6,
+   "int_math": 2,
+   "int_cmp": 4,
+   "arg_int": 14,
+   "store4": 6,
+   "load1": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidCoObjMtxI",
+    "zdClearAtkTouch",
+    "zdWeaponSightClear",
+    "zdWeaponWpON"
+   ],
+   "cmp_zero": [
+    "zdClearAtkTouch",
+    "zdSearchSight",
+    "zdWeaponActLoop",
+    "zdWeaponSightClear"
+   ],
+   "cmp_reg": [
+    "ZoidCoObjMtxI"
+   ],
+   "ptr_arith": [
+    "ZoidCoObjMtxI",
+    "zdWeaponWpForceOFF",
+    "zdWeaponWpOFF",
+    "zdWeaponWpON"
+   ],
+   "int_math": [
+    "zdSearchSight",
+    "zdWeaponSightClear"
+   ],
+   "int_cmp": [
+    "zdSearchSight",
+    "zdWeaponWpForceOFF",
+    "zdWeaponWpOFF",
+    "zdWeaponWpON"
+   ],
+   "arg_int": [
+    "zdWeaponWpForceOFF",
+    "zdWeaponWpOFF",
+    "zdWeaponWpON"
+   ],
+   "store4": [
+    "sWeaponGetMountBullet",
+    "zdEffectMountInt",
+    "zdEffectMountTm",
+    "zdWeaponActLoop"
+   ],
+   "load1": [
+    "ZoidPurge"
+   ]
+  }
+ },
+ {
+  "offset": 4,
+  "class": "int",
+  "evidence": {
+   "load4": 7,
+   "int_cmp": 18,
+   "int_math": 3,
+   "store4": 11,
+   "cmp_zero": 2,
+   "arg_int": 1,
+   "ptr_arith": 1
+  },
+  "examples": {
+   "load4": [
+    "zdEffectMountInt",
+    "zdSearchSight",
+    "zdWeaponActLoop",
+    "zdWeaponSightClear"
+   ],
+   "int_cmp": [
+    "zdSearchSight",
+    "zdWeaponActLoop",
+    "zdWeaponFireOFF",
+    "zdWeaponSightClear"
+   ],
+   "int_math": [
+    "zdSearchSight",
+    "zdWeaponActLoop",
+    "zdWeaponSightClear"
+   ],
+   "store4": [
+    "zdEffectMountTm",
+    "zdWeaponActLoop",
+    "zdWeaponFire1",
+    "zdWeaponFireOFF"
+   ],
+   "cmp_zero": [
+    "zdWeaponActLoop"
+   ],
+   "arg_int": [
+    "zdEffectMountInt"
+   ],
+   "ptr_arith": [
+    "zdWeaponFire1"
+   ]
+  }
+ },
+ {
+  "offset": 8,
+  "class": "int",
+  "evidence": {
+   "store4": 1,
+   "load4": 3,
+   "arg_int": 1,
+   "cmp_reg": 1,
+   "ptr_arith": 1
+  },
+  "examples": {
+   "store4": [
+    "zdEffectMountTm"
+   ],
+   "load4": [
+    "zdDispCursorSet",
+    "zdEffectMountInt"
+   ],
+   "arg_int": [
+    "zdEffectMountInt"
+   ],
+   "cmp_reg": [
+    "zdDispCursorSet"
+   ],
+   "ptr_arith": [
+    "zdDispCursorSet"
+   ]
+  }
+ },
+ {
+  "offset": 32,
+  "class": "int",
+  "evidence": {
+   "load4": 32,
+   "cmp_reg": 4,
+   "store4": 4,
+   "int_math": 23,
+   "bit_math": 2
+  },
+  "examples": {
+   "load4": [
+    "calcEndMission",
+    "zdCalcEpi",
+    "zdLoadOption1",
+    "zdLoadOption2"
+   ],
+   "cmp_reg": [
+    "calcEndMission",
+    "menufncZoidBattle_BattleMenuSet",
+    "zdVoiceScriptCalc"
+   ],
+   "store4": [
+    "ZoidInit_",
+    "yokoku2",
+    "zdCalcFarm",
+    "zdCalcZoid"
+   ],
+   "int_math": [
+    "zdAnimEffect",
+    "zdCalcEpi",
+    "zdLoadOption1",
+    "zdLoadOption2"
+   ],
+   "bit_math": [
+    "menu_sDispDetailSetting",
+    "menufncZoidBattle_BattleMenuSet"
+   ]
+  }
+ },
+ {
+  "offset": 36,
+  "class": "int",
+  "evidence": {
+   "load4": 5,
+   "arg_int": 2,
+   "store4": 4,
+   "cmp_reg": 1
+  },
+  "examples": {
+   "load4": [
+    "game0",
+    "setDmg123",
+    "zdCalc",
+    "zdVoiceScript"
+   ],
+   "arg_int": [
+    "game0",
+    "zdCalc"
+   ],
+   "store4": [
+    "ZoidInit1",
+    "infoLoadZoid",
+    "infoLoadZoid0",
+    "yokoku2"
+   ],
+   "cmp_reg": [
+    "zdVoiceScriptCalc"
+   ]
+  }
+ },
+ {
+  "offset": 40,
+  "class": "pointer",
+  "evidence": {
+   "load4": 4,
+   "cmp_zero": 3,
+   "arg_ptr": 1,
+   "store4": 2,
+   "ptr_arith": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidPurge",
+    "zdVoiceSc",
+    "zdVoiceScript"
+   ],
+   "cmp_zero": [
+    "ZoidPurge",
+    "zdVoiceSc",
+    "zdVoiceScript"
+   ],
+   "arg_ptr": [
+    "ZoidPurge"
+   ],
+   "store4": [
+    "ZoidPurge",
+    "zdVoiceScript"
+   ],
+   "ptr_arith": [
+    "zdVoiceSc"
+   ]
+  }
+ },
+ {
+  "offset": 44,
+  "class": "pointer",
+  "evidence": {
+   "load4": 8,
+   "cmp_zero": 3,
+   "arg_ptr": 3,
+   "store4": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidActAtack",
+    "ZoidJump",
+    "sWeaponSearchSightCam",
+    "zdWeaponChg"
+   ],
+   "cmp_zero": [
+    "sWeaponSearchSightCam",
+    "zdWeaponChg"
+   ],
+   "arg_ptr": [
+    "sWeaponSearchSightCam",
+    "zdWeaponChg"
+   ],
+   "store4": [
+    "sCameraTargetZoid"
+   ]
+  }
+ },
+ {
+  "offset": 48,
+  "class": "pointer",
+  "evidence": {
+   "store4": 2,
+   "load4": 2,
+   "cmp_zero": 1,
+   "arg_ptr": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_",
+    "ZoidPurge"
+   ],
+   "load4": [
+    "ZoidPurge"
+   ],
+   "cmp_zero": [
+    "ZoidPurge"
+   ],
+   "arg_ptr": [
+    "ZoidPurge"
+   ]
+  }
+ },
+ {
+  "offset": 52,
+  "class": "pointer",
+  "evidence": {
+   "store4": 1,
+   "load4": 2,
+   "ptr_deref": 2,
+   "arg_ptr": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "Epilogue",
+    "ZoidSetAnim"
+   ],
+   "ptr_deref": [
+    "ZoidSetAnim"
+   ],
+   "arg_ptr": [
+    "Epilogue"
+   ]
+  }
+ },
+ {
+  "offset": 56,
+  "class": "pointer",
+  "evidence": {
+   "store4": 3,
+   "load4": 4,
+   "cmp_zero": 3,
+   "ptr_deref": 1,
+   "arg_ptr": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_",
+    "ZoidPurge"
+   ],
+   "load4": [
+    "ZoidInit_",
+    "ZoidPurge",
+    "sAddAnimAllXor2ANIM"
+   ],
+   "cmp_zero": [
+    "ZoidInit_",
+    "ZoidPurge",
+    "sAddAnimAllXor2ANIM"
+   ],
+   "ptr_deref": [
+    "sAddAnimAllXor2ANIM"
+   ],
+   "arg_ptr": [
+    "ZoidPurge"
+   ]
+  }
+ },
+ {
+  "offset": 60,
+  "class": "pointer",
+  "evidence": {
+   "store4": 2,
+   "load4": 2,
+   "cmp_zero": 1,
+   "arg_ptr": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_",
+    "ZoidPurge"
+   ],
+   "load4": [
+    "ZoidPurge"
+   ],
+   "cmp_zero": [
+    "ZoidPurge"
+   ],
+   "arg_ptr": [
+    "ZoidPurge"
+   ]
+  }
+ },
+ {
+  "offset": 64,
+  "class": "CONFLICT",
+  "evidence": {
+   "load4": 282,
+   "cmp_zero": 76,
+   "cmp_reg": 154,
+   "arg_ptr": 48,
+   "store4": 4,
+   "ptr_deref": 47,
+   "arg_int": 2,
+   "ptr_arith": 5
+  },
+  "examples": {
+   "load4": [
+    "calcEndBattle",
+    "calcEndMission",
+    "game1",
+    "voiceSet"
+   ],
+   "cmp_zero": [
+    "calcEndBattle",
+    "calcEndMission",
+    "voiceSet",
+    "zdOnGround"
+   ],
+   "cmp_reg": [
+    "game0",
+    "game1",
+    "sWeaponAnim",
+    "sWeaponMove"
+   ],
+   "arg_ptr": [
+    "ZoidCopyMatReset",
+    "ZoidCopyMatRet",
+    "sWpSearchSight1g",
+    "zdOnGround"
+   ],
+   "store4": [
+    "ZoidInit_",
+    "ZoidPurge",
+    "yokoku2"
+   ],
+   "ptr_deref": [
+    "ZoidCoAtackDmg",
+    "ZoidInit_",
+    "zdAddAnimRy",
+    "zdAtkTransOFF"
+   ],
+   "arg_int": [
+    "ZoidCalcAngle",
+    "ZoidWalkJ3"
+   ],
+   "ptr_arith": [
+    "ZoidActDead",
+    "menu_sDispBattleFarmZoid"
+   ]
+  }
+ },
+ {
+  "offset": 68,
+  "class": "pointer",
+  "evidence": {
+   "load4": 12,
+   "arg_ptr": 10,
+   "store4": 2,
+   "cmp_zero": 1,
+   "ptr_deref": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidCopyMatReset",
+    "ZoidCopyMatRet",
+    "ZoidInit_",
+    "zdGetAnimNum"
+   ],
+   "arg_ptr": [
+    "ZoidCopyMatReset",
+    "ZoidCopyMatRet",
+    "ZoidInit_",
+    "zdGetAnimNum"
+   ],
+   "store4": [
+    "ZoidInit_",
+    "ZoidPurge"
+   ],
+   "cmp_zero": [
+    "ZoidPurge"
+   ],
+   "ptr_deref": [
+    "zdLinier"
+   ]
+  }
+ },
+ {
+  "offset": 72,
+  "class": "pointer",
+  "evidence": {
+   "store4": 2,
+   "load4": 7,
+   "cmp_zero": 6,
+   "ptr_deref": 3,
+   "arg_ptr": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_",
+    "ZoidSetAnim"
+   ],
+   "load4": [
+    "ZoidAnim",
+    "ZoidSetAnim"
+   ],
+   "cmp_zero": [
+    "ZoidAnim",
+    "ZoidSetAnim"
+   ],
+   "ptr_deref": [
+    "ZoidAnim",
+    "ZoidSetAnim"
+   ],
+   "arg_ptr": [
+    "ZoidAnim"
+   ]
+  }
+ },
+ {
+  "offset": 128,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 156,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 184,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 212,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 240,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 268,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 296,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 324,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 328,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInitParam"
+   ]
+  }
+ },
+ {
+  "offset": 332,
+  "class": "int",
+  "evidence": {
+   "load4": 29,
+   "int_math": 8,
+   "cmp_zero": 15,
+   "store4": 12,
+   "int_cmp": 1
+  },
+  "examples": {
+   "load4": [
+    "calcPer",
+    "game0",
+    "putBP",
+    "sMissileZoid1"
+   ],
+   "int_math": [
+    "ZoidCoAtackDmg",
+    "calcPer",
+    "putBP",
+    "sMissileZoid1"
+   ],
+   "cmp_zero": [
+    "ZoidCoAtackDmg",
+    "ZoidCoWpAtackDmg",
+    "sMissileZoid1",
+    "setDmg123"
+   ],
+   "store4": [
+    "ZoidCoAtackDmg",
+    "infoLoadZoid",
+    "infoLoadZoid0",
+    "sMissileZoid1"
+   ],
+   "int_cmp": [
+    "s1pTarget"
+   ]
+  }
+ },
+ {
+  "offset": 336,
+  "class": "int",
+  "evidence": {
+   "load4": 17,
+   "int_math": 5,
+   "cmp_zero": 3,
+   "store4": 6
+  },
+  "examples": {
+   "load4": [
+    "calcPer",
+    "game0",
+    "infoLoadZoid0",
+    "putBP"
+   ],
+   "int_math": [
+    "calcPer",
+    "putBP",
+    "s1pTarget",
+    "s1pZdHP"
+   ],
+   "cmp_zero": [
+    "putBP",
+    "s1pZdHP",
+    "zdCalcCoDmg"
+   ],
+   "store4": [
+    "ZoidActDeath",
+    "infoLoadZoid",
+    "infoLoadZoid0",
+    "s1pZdHP"
+   ]
+  }
+ },
+ {
+  "offset": 340,
+  "class": "int",
+  "evidence": {
+   "store2": 6,
+   "load2": 14
+  },
+  "examples": {
+   "store2": [
+    "zdLoadOption1",
+    "zdLoadOption2",
+    "zdLoadOption3",
+    "zdLoadOption4"
+   ],
+   "load2": [
+    "s1pOption",
+    "zdOptionUse",
+    "zdOptionUseOK",
+    "zdOptionUseOnOff"
+   ]
+  }
+ },
+ {
+  "offset": 342,
+  "class": "int",
+  "evidence": {
+   "store1": 7,
+   "load1": 6
+  },
+  "examples": {
+   "store1": [
+    "ZoidActDeath",
+    "zdOptionLoop",
+    "zdOptionUseOK"
+   ],
+   "load1": [
+    "s1pOption",
+    "zdOptionLoop"
+   ]
+  }
+ },
+ {
+  "offset": 343,
+  "class": "int",
+  "evidence": {
+   "load1": 2,
+   "store1": 1
+  },
+  "examples": {
+   "load1": [
+    "zdOptionLoop"
+   ],
+   "store1": [
+    "zdOptionLoop"
+   ]
+  }
+ },
+ {
+  "offset": 344,
+  "class": "int",
+  "evidence": {
+   "store2": 5,
+   "load2": 7
+  },
+  "examples": {
+   "store2": [
+    "zdLoadOption1",
+    "zdLoadOption2",
+    "zdLoadOption3",
+    "zdLoadOption4"
+   ],
+   "load2": [
+    "s1pOption",
+    "zdOptionLoop"
+   ]
+  }
+ },
+ {
+  "offset": 346,
+  "class": "int",
+  "evidence": {
+   "store2": 10,
+   "load2": 9
+  },
+  "examples": {
+   "store2": [
+    "zdLoadOption1",
+    "zdLoadOption2",
+    "zdLoadOption3",
+    "zdLoadOption4"
+   ],
+   "load2": [
+    "s1pOption",
+    "zdOptionLoop"
+   ]
+  }
+ },
+ {
+  "offset": 348,
+  "class": "int",
+  "evidence": {
+   "store2": 5,
+   "load2": 1
+  },
+  "examples": {
+   "store2": [
+    "zdLoadOption1",
+    "zdLoadOption2",
+    "zdLoadOption3",
+    "zdLoadOption4"
+   ],
+   "load2": [
+    "zdOptionLoop"
+   ]
+  }
+ },
+ {
+  "offset": 350,
+  "class": "int",
+  "evidence": {
+   "store2": 5,
+   "load2": 1
+  },
+  "examples": {
+   "store2": [
+    "zdLoadOption1",
+    "zdLoadOption2",
+    "zdLoadOption3",
+    "zdLoadOption4"
+   ],
+   "load2": [
+    "zdOptionLoop"
+   ]
+  }
+ },
+ {
+  "offset": 352,
+  "class": "int",
+  "evidence": {
+   "store2": 5,
+   "load2": 2
+  },
+  "examples": {
+   "store2": [
+    "zdLoadOption1",
+    "zdLoadOption2",
+    "zdLoadOption3",
+    "zdLoadOption4"
+   ],
+   "load2": [
+    "zdOptionLoop"
+   ]
+  }
+ },
+ {
+  "offset": 354,
+  "class": "int",
+  "evidence": {
+   "store2": 2,
+   "load2": 1
+  },
+  "examples": {
+   "store2": [
+    "zdLoadOption",
+    "zdOptionUseOnOff2"
+   ],
+   "load2": [
+    "ZoidWalkSumuSpd"
+   ]
+  }
+ },
+ {
+  "offset": 368,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSpeed"
+   ],
+   "cmp_zero": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 372,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSpeed"
+   ],
+   "cmp_zero": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 380,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "zdOptionLoop"
+   ],
+   "cmp_zero": [
+    "zdOptionLoop"
+   ]
+  }
+ },
+ {
+  "offset": 384,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "zdOptionLoop"
+   ],
+   "cmp_zero": [
+    "zdOptionLoop"
+   ]
+  }
+ },
+ {
+  "offset": 392,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSpeed"
+   ],
+   "cmp_zero": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 396,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSpeed"
+   ],
+   "cmp_zero": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 404,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSpeed"
+   ],
+   "cmp_zero": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 408,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSpeed"
+   ],
+   "cmp_zero": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 416,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSpeed"
+   ],
+   "cmp_zero": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 420,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSpeed"
+   ],
+   "cmp_zero": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 428,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSpeed"
+   ],
+   "cmp_zero": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 432,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSpeed"
+   ],
+   "cmp_zero": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 1116,
+  "class": "pointer",
+  "evidence": {
+   "load4": 10,
+   "arg_ptr": 5,
+   "cmp_reg": 3,
+   "ptr_arith": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWpCoAtk",
+    "ZoidZdCoAtack",
+    "ZoidZdCoObj",
+    "zdGetBodyPt"
+   ],
+   "arg_ptr": [
+    "ZoidColor",
+    "ZoidWpCoAtk",
+    "ZoidZdCoAtack",
+    "ZoidZdCoObj"
+   ],
+   "cmp_reg": [
+    "ZoidColor",
+    "ZoidGround",
+    "zdGetBodyPt"
+   ],
+   "ptr_arith": [
+    "ZoidGround"
+   ],
+   "cmp_zero": [
+    "sCameraTargetZoid"
+   ]
+  }
+ },
+ {
+  "offset": 1132,
+  "class": "float",
+  "evidence": {
+   "float": 1
+  },
+  "examples": {
+   "float": [
+    "zdClip"
+   ]
+  }
+ },
+ {
+  "offset": 1272,
+  "class": "pointer",
+  "evidence": {
+   "load4": 8,
+   "cmp_zero": 5,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidInit_",
+    "s1pRaderBattleZoid",
+    "sdZoidParts",
+    "zdSearchTop"
+   ],
+   "cmp_zero": [
+    "ZoidInit_",
+    "rPadX",
+    "s1pRaderBattleZoid",
+    "zdFaceAtk"
+   ],
+   "arg_ptr": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ]
+  }
+ },
+ {
+  "offset": 1296,
+  "class": "int",
+  "evidence": {
+   "load4": 4,
+   "cmp_zero": 3,
+   "bit_math": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidGround",
+    "zdAI_coHead",
+    "zdWeaponActLoop"
+   ],
+   "cmp_zero": [
+    "zdAI_coHead",
+    "zdWeaponActLoop"
+   ],
+   "bit_math": [
+    "ZoidGround"
+   ]
+  }
+ },
+ {
+  "offset": 1428,
+  "class": "pointer",
+  "evidence": {
+   "load4": 10,
+   "cmp_zero": 7,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidActDmg3",
+    "ZoidInit_",
+    "sdZoidParts",
+    "zdSearchTop"
+   ],
+   "cmp_zero": [
+    "ZoidActDmg3",
+    "ZoidInit_",
+    "rPadX",
+    "s1pRaderBattleZoid"
+   ],
+   "arg_ptr": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ]
+  }
+ },
+ {
+  "offset": 1452,
+  "class": "int",
+  "evidence": {
+   "load4": 4,
+   "cmp_zero": 4
+  },
+  "examples": {
+   "load4": [
+    "ZoidActStep",
+    "zdAI_coHead",
+    "zdWeaponActLoop"
+   ],
+   "cmp_zero": [
+    "ZoidActStep",
+    "zdAI_coHead",
+    "zdWeaponActLoop"
+   ]
+  }
+ },
+ {
+  "offset": 1584,
+  "class": "pointer",
+  "evidence": {
+   "load4": 9,
+   "cmp_zero": 5,
+   "cmp_reg": 2,
+   "ptr_deref": 1,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidInit_",
+    "sdZoidParts",
+    "zdGetBodyPt",
+    "zdSearchTop"
+   ],
+   "cmp_zero": [
+    "ZoidActDmg3",
+    "ZoidInit_",
+    "s1pRaderBattleZoid",
+    "zdFaceAtk"
+   ],
+   "cmp_reg": [
+    "zdGetBodyPt"
+   ],
+   "ptr_deref": [
+    "zdGetBodyPt"
+   ],
+   "arg_ptr": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ]
+  }
+ },
+ {
+  "offset": 1608,
+  "class": "int",
+  "evidence": {
+   "load4": 4,
+   "cmp_zero": 4
+  },
+  "examples": {
+   "load4": [
+    "ZoidActStep",
+    "zdCoCoMinR",
+    "zdWeaponActLoop"
+   ],
+   "cmp_zero": [
+    "ZoidActStep",
+    "zdCoCoMinR",
+    "zdWeaponActLoop"
+   ]
+  }
+ },
+ {
+  "offset": 1740,
+  "class": "pointer",
+  "evidence": {
+   "load4": 11,
+   "cmp_zero": 7,
+   "cmp_reg": 1,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidInit_",
+    "sdZoidParts",
+    "zdGetBodyPt",
+    "zdSearchTop"
+   ],
+   "cmp_zero": [
+    "ZoidActDmg3",
+    "ZoidDownBody",
+    "ZoidInit_",
+    "s1pRaderBattleZoid"
+   ],
+   "cmp_reg": [
+    "zdGetBodyPt"
+   ],
+   "arg_ptr": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ]
+  }
+ },
+ {
+  "offset": 1764,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidActStep"
+   ],
+   "cmp_zero": [
+    "ZoidActStep"
+   ]
+  }
+ },
+ {
+  "offset": 1896,
+  "class": "pointer",
+  "evidence": {
+   "load4": 3,
+   "arg_ptr": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "camZdLimit2",
+    "sCameraTargetZoid"
+   ],
+   "arg_ptr": [
+    "camZdLimit2"
+   ],
+   "cmp_zero": [
+    "sCameraTargetZoid"
+   ]
+  }
+ },
+ {
+  "offset": 3144,
+  "class": "pointer",
+  "evidence": {
+   "load4": 2,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "load4": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ],
+   "arg_ptr": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ]
+  }
+ },
+ {
+  "offset": 3300,
+  "class": "pointer",
+  "evidence": {
+   "load4": 2,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "load4": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ],
+   "arg_ptr": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ]
+  }
+ },
+ {
+  "offset": 3456,
+  "class": "pointer",
+  "evidence": {
+   "load4": 2,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "load4": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ],
+   "arg_ptr": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ]
+  }
+ },
+ {
+  "offset": 3612,
+  "class": "pointer",
+  "evidence": {
+   "load4": 2,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "load4": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ],
+   "arg_ptr": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ]
+  }
+ },
+ {
+  "offset": 3768,
+  "class": "pointer",
+  "evidence": {
+   "load4": 2,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "load4": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ],
+   "arg_ptr": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ]
+  }
+ },
+ {
+  "offset": 3924,
+  "class": "pointer",
+  "evidence": {
+   "load4": 2,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "load4": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ],
+   "arg_ptr": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ]
+  }
+ },
+ {
+  "offset": 4080,
+  "class": "pointer",
+  "evidence": {
+   "load4": 2,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "load4": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ],
+   "arg_ptr": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ]
+  }
+ },
+ {
+  "offset": 4236,
+  "class": "pointer",
+  "evidence": {
+   "load4": 2,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "load4": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ],
+   "arg_ptr": [
+    "sdZoidParts",
+    "zdSearchTop"
+   ]
+  }
+ },
+ {
+  "offset": 4704,
+  "class": "pointer",
+  "evidence": {
+   "store4": 1,
+   "load4": 5,
+   "arg_ptr": 1,
+   "cmp_zero": 4,
+   "ptr_deref": 2
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidInit_",
+    "zdFace"
+   ],
+   "arg_ptr": [
+    "ZoidInit_"
+   ],
+   "cmp_zero": [
+    "zdFace"
+   ],
+   "ptr_deref": [
+    "zdFace"
+   ]
+  }
+ },
+ {
+  "offset": 4708,
+  "class": "pointer",
+  "evidence": {
+   "store4": 1,
+   "load4": 2,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidInit_",
+    "camZdLimit2"
+   ],
+   "arg_ptr": [
+    "ZoidInit_",
+    "camZdLimit2"
+   ]
+  }
+ },
+ {
+  "offset": 4712,
+  "class": "pointer",
+  "evidence": {
+   "store4": 1,
+   "load4": 1,
+   "arg_ptr": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidInit_"
+   ],
+   "arg_ptr": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 4716,
+  "class": "pointer",
+  "evidence": {
+   "store4": 1,
+   "load4": 2,
+   "arg_ptr": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidActDead",
+    "ZoidInit_"
+   ],
+   "arg_ptr": [
+    "ZoidInit_"
+   ],
+   "cmp_zero": [
+    "ZoidActDead"
+   ]
+  }
+ },
+ {
+  "offset": 4720,
+  "class": "pointer",
+  "evidence": {
+   "store4": 1,
+   "load4": 2,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidInit_",
+    "camZdLimit2"
+   ],
+   "arg_ptr": [
+    "ZoidInit_",
+    "camZdLimit2"
+   ]
+  }
+ },
+ {
+  "offset": 4724,
+  "class": "pointer",
+  "evidence": {
+   "store4": 1,
+   "load4": 3,
+   "arg_ptr": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidInit_"
+   ],
+   "arg_ptr": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 4756,
+  "class": "int",
+  "evidence": {
+   "load4": 2,
+   "cmp_zero": 2,
+   "store4": 1
+  },
+  "examples": {
+   "load4": [
+    "s1pEX",
+    "zdWeaponActLoop"
+   ],
+   "cmp_zero": [
+    "s1pEX",
+    "zdWeaponActLoop"
+   ],
+   "store4": [
+    "zdCalcCoDmg"
+   ]
+  }
+ },
+ {
+  "offset": 4760,
+  "class": "int",
+  "evidence": {
+   "load4": 5,
+   "cmp_zero": 3,
+   "ptr_arith": 1,
+   "store4": 1,
+   "int_math": 1
+  },
+  "examples": {
+   "load4": [
+    "s1pEX",
+    "zdWeaponActLoop"
+   ],
+   "cmp_zero": [
+    "s1pEX",
+    "zdWeaponActLoop"
+   ],
+   "ptr_arith": [
+    "zdWeaponActLoop"
+   ],
+   "store4": [
+    "zdWeaponActLoop"
+   ],
+   "int_math": [
+    "s1pEX"
+   ]
+  }
+ },
+ {
+  "offset": 4764,
+  "class": "int",
+  "evidence": {
+   "store4": 2,
+   "load4": 5,
+   "cmp_zero": 5
+  },
+  "examples": {
+   "store4": [
+    "zdWeaponActLoop"
+   ],
+   "load4": [
+    "zdWeaponActLoop",
+    "zdWeaponFire1_",
+    "zdWeaponForceFire1_",
+    "zdWeaponForceFireOnOff_"
+   ],
+   "cmp_zero": [
+    "zdWeaponActLoop",
+    "zdWeaponFire1_",
+    "zdWeaponForceFire1_",
+    "zdWeaponForceFireOnOff_"
+   ]
+  }
+ },
+ {
+  "offset": 4768,
+  "class": "int",
+  "evidence": {
+   "store4": 2,
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "store4": [
+    "zdWeaponActLoop"
+   ],
+   "load4": [
+    "zdFace"
+   ],
+   "cmp_zero": [
+    "zdFace"
+   ]
+  }
+ },
+ {
+  "offset": 4848,
+  "class": "int",
+  "evidence": {
+   "load4": 6,
+   "cmp_zero": 6
+  },
+  "examples": {
+   "load4": [
+    "s1pWpTgt",
+    "zdWeaponActLoop",
+    "zdWeaponFire1",
+    "zdWeaponFireOFF"
+   ],
+   "cmp_zero": [
+    "s1pWpTgt",
+    "zdWeaponActLoop",
+    "zdWeaponFire1",
+    "zdWeaponFireOFF"
+   ]
+  }
+ },
+ {
+  "offset": 4852,
+  "class": "int",
+  "evidence": {
+   "store4": 4,
+   "load4": 4,
+   "cmp_zero": 4
+  },
+  "examples": {
+   "store4": [
+    "zdWeaponActLoop"
+   ],
+   "load4": [
+    "zdAI_freeAng",
+    "zdCalcRot",
+    "zdExecAI",
+    "zdWeaponActLoop"
+   ],
+   "cmp_zero": [
+    "zdAI_freeAng",
+    "zdCalcRot",
+    "zdExecAI",
+    "zdWeaponActLoop"
+   ]
+  }
+ },
+ {
+  "offset": 4856,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "zdWeaponActLoop"
+   ]
+  }
+ },
+ {
+  "offset": 4860,
+  "class": "int",
+  "evidence": {
+   "store4": 5,
+   "load4": 39,
+   "int_cmp": 22,
+   "ptr_arith": 2,
+   "arg_int": 6,
+   "int_math": 8,
+   "cmp_reg": 4
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_",
+    "zdWeaponActLoop"
+   ],
+   "load4": [
+    "ZoidCoAtackDmg",
+    "s1pWeapon",
+    "zdSuperAtackAng",
+    "zdWeaponActLoop"
+   ],
+   "int_cmp": [
+    "ZoidCoAtackDmg",
+    "s1pWeapon",
+    "zdSuperAtackAng",
+    "zdWeaponActLoop"
+   ],
+   "ptr_arith": [
+    "ZoidMove",
+    "zdWeaponActLoop"
+   ],
+   "arg_int": [
+    "zdAI_WeaponBullet",
+    "zdWeaponActLoop",
+    "zdWeaponFire1",
+    "zdWeaponFireOFF"
+   ],
+   "int_math": [
+    "zdSuperAtackAng",
+    "zdWeaponActLoop",
+    "zdWeaponFire1",
+    "zdWeaponFireOFF"
+   ],
+   "cmp_reg": [
+    "s1pWpTgt",
+    "zdWeaponChg",
+    "zdWeaponFire1",
+    "zdWeaponFireON"
+   ]
+  }
+ },
+ {
+  "offset": 4864,
+  "class": "int",
+  "evidence": {
+   "load4": 7,
+   "cmp_zero": 3,
+   "int_cmp": 4,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "s1pWeapon",
+    "zdWeaponChg",
+    "zdWeaponChgSlot"
+   ],
+   "cmp_zero": [
+    "s1pWeapon",
+    "zdWeaponChg",
+    "zdWeaponChgSlot"
+   ],
+   "int_cmp": [
+    "s1pWeapon",
+    "zdWeaponChg",
+    "zdWeaponChgSlot"
+   ],
+   "store4": [
+    "zdWeaponChg",
+    "zdWeaponChgSlot"
+   ]
+  }
+ },
+ {
+  "offset": 4868,
+  "class": "int",
+  "evidence": {
+   "load4": 33,
+   "int_cmp": 18,
+   "int_math": 8,
+   "store4": 12,
+   "cmp_reg": 4,
+   "arg_int": 2,
+   "ptr_arith": 2
+  },
+  "examples": {
+   "load4": [
+    "game0",
+    "s1pWeapon",
+    "s1pWpTgt",
+    "zdWeaponActLoop"
+   ],
+   "int_cmp": [
+    "game0",
+    "s1pWeapon",
+    "s1pWpTgt",
+    "zdWeaponActLoop"
+   ],
+   "int_math": [
+    "game0",
+    "s1pWeapon",
+    "zdWeaponActLoop",
+    "zdWeaponChg"
+   ],
+   "store4": [
+    "ZoidInit_",
+    "zdWeaponActLoop",
+    "zdWeaponChg",
+    "zdWeaponChgSlot"
+   ],
+   "cmp_reg": [
+    "s1pWpTgt",
+    "zdWeaponChg",
+    "zdWeaponFire1",
+    "zdWeaponFireON"
+   ],
+   "arg_int": [
+    "s1pWpTgt",
+    "zdWeaponFireON"
+   ],
+   "ptr_arith": [
+    "zdWeaponChg",
+    "zdWeaponChgSlot"
+   ]
+  }
+ },
+ {
+  "offset": 4872,
+  "class": "int",
+  "evidence": {
+   "store4": 4
+  },
+  "examples": {
+   "store4": [
+    "zdWeaponActLoop"
+   ]
+  }
+ },
+ {
+  "offset": 6236,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "int_cmp": 1,
+   "ptr_arith": 1
+  },
+  "examples": {
+   "load4": [
+    "ttl_WeaponAllMount"
+   ],
+   "int_cmp": [
+    "ttl_WeaponAllMount"
+   ],
+   "ptr_arith": [
+    "ttl_WeaponAllMount"
+   ]
+  }
+ },
+ {
+  "offset": 6472,
+  "class": "pointer",
+  "evidence": {
+   "load4": 2,
+   "cmp_zero": 2,
+   "ptr_deref": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidInit_",
+    "camCockpit"
+   ],
+   "cmp_zero": [
+    "ZoidInit_",
+    "camCockpit"
+   ],
+   "ptr_deref": [
+    "camCockpit"
+   ]
+  }
+ },
+ {
+  "offset": 6596,
+  "class": "pointer",
+  "evidence": {
+   "load4": 16,
+   "cmp_zero": 10,
+   "store4": 1,
+   "ptr_deref": 9,
+   "arg_ptr": 1
+  },
+  "examples": {
+   "load4": [
+    "sMissileZoid1Mine",
+    "sMissileZoid1Smoke",
+    "zdGroundTBL",
+    "zdPosY"
+   ],
+   "cmp_zero": [
+    "sMissileZoid1Mine",
+    "sMissileZoid1Smoke",
+    "zdGroundTBL",
+    "zdPosY"
+   ],
+   "store4": [
+    "ZoidInit_"
+   ],
+   "ptr_deref": [
+    "ZoidActStep",
+    "ZoidJump",
+    "s1pTarget",
+    "zdPosY"
+   ],
+   "arg_ptr": [
+    "setCamTgtLockON"
+   ]
+  }
+ },
+ {
+  "offset": 6612,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "ZoidSetAnim",
+    "zdAtkTransOFF"
+   ]
+  }
+ },
+ {
+  "offset": 6616,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "ZoidSetAnim",
+    "zdAtkTransOFF"
+   ]
+  }
+ },
+ {
+  "offset": 6620,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "ZoidSetAnim",
+    "zdAtkTransOFF"
+   ]
+  }
+ },
+ {
+  "offset": 6624,
+  "class": "int",
+  "evidence": {
+   "load4": 6,
+   "cmp_zero": 4,
+   "ptr_arith": 1,
+   "store4": 7
+  },
+  "examples": {
+   "load4": [
+    "ZoidInertiaAtk",
+    "zdAtkSubLakka",
+    "zdAtkTransOFF",
+    "zdWeaponActLoop"
+   ],
+   "cmp_zero": [
+    "ZoidInertiaAtk",
+    "zdAtkSubLakka",
+    "zdAtkTransOFF",
+    "zdWeaponActLoop"
+   ],
+   "ptr_arith": [
+    "zdAtkTransOFF"
+   ],
+   "store4": [
+    "ZoidInertiaAtk",
+    "zdAtkTransOFF",
+    "zdWeaponActLoop"
+   ]
+  }
+ },
+ {
+  "offset": 6628,
+  "class": "float",
+  "evidence": {
+   "float": 1
+  },
+  "examples": {
+   "float": [
+    "zdAtkSubForPull"
+   ]
+  }
+ },
+ {
+  "offset": 6632,
+  "class": "pointer",
+  "evidence": {
+   "store4": 1,
+   "load4": 6,
+   "cmp_zero": 4,
+   "ptr_deref": 3
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidGround",
+    "ZoidPutXZ",
+    "zdGenePos",
+    "zdGroundTBL"
+   ],
+   "cmp_zero": [
+    "ZoidGround",
+    "ZoidPutXZ",
+    "zdGenePos",
+    "zdGroundTBL"
+   ],
+   "ptr_deref": [
+    "ZoidGround",
+    "ZoidPutXZ",
+    "zdGenePos"
+   ]
+  }
+ },
+ {
+  "offset": 6648,
+  "class": "int",
+  "evidence": {
+   "store4": 2,
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidGround"
+   ],
+   "load4": [
+    "ZoidGround"
+   ],
+   "cmp_zero": [
+    "ZoidGround"
+   ]
+  }
+ },
+ {
+  "offset": 6664,
+  "class": "float",
+  "evidence": {
+   "float": 3
+  },
+  "examples": {
+   "float": [
+    "ik3d",
+    "ik3dOn",
+    "zdSearchTop"
+   ]
+  }
+ },
+ {
+  "offset": 6692,
+  "class": "pointer",
+  "evidence": {
+   "store4": 2,
+   "load4": 9,
+   "cmp_zero": 14,
+   "ptr_deref": 15,
+   "arg_ptr": 4
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidInit_",
+    "ZoidSisei",
+    "ZoidWalkSusumu",
+    "calcBaseF"
+   ],
+   "cmp_zero": [
+    "ZoidInit_",
+    "ZoidSisei",
+    "ZoidWalkSusumu",
+    "calcBaseF"
+   ],
+   "ptr_deref": [
+    "ZoidSisei",
+    "calcBaseF"
+   ],
+   "arg_ptr": [
+    "ZoidJump",
+    "ZoidSisei",
+    "calcBaseF"
+   ]
+  }
+ },
+ {
+  "offset": 6696,
+  "class": "pointer",
+  "evidence": {
+   "store4": 2,
+   "load4": 6,
+   "cmp_zero": 14,
+   "ptr_deref": 20,
+   "arg_ptr": 4
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidInit_",
+    "calcBaseB"
+   ],
+   "cmp_zero": [
+    "ZoidInit_",
+    "calcBaseB"
+   ],
+   "ptr_deref": [
+    "calcBaseB"
+   ],
+   "arg_ptr": [
+    "calcBaseB"
+   ]
+  }
+ },
+ {
+  "offset": 6700,
+  "class": "pointer",
+  "evidence": {
+   "store4": 1,
+   "load4": 8,
+   "cmp_zero": 12,
+   "ptr_deref": 12,
+   "arg_ptr": 3
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidInit_",
+    "ZoidJump",
+    "ZoidSisei"
+   ],
+   "cmp_zero": [
+    "ZoidInit_",
+    "ZoidJump",
+    "ZoidSisei"
+   ],
+   "ptr_deref": [
+    "ZoidSisei"
+   ],
+   "arg_ptr": [
+    "ZoidSisei"
+   ]
+  }
+ },
+ {
+  "offset": 6704,
+  "class": "pointer",
+  "evidence": {
+   "store4": 1,
+   "load4": 11,
+   "cmp_zero": 12,
+   "cmp_reg": 1,
+   "ptr_deref": 10,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidActDead",
+    "ZoidInit_",
+    "ZoidSiseiFace",
+    "zdGetBodyPt"
+   ],
+   "cmp_zero": [
+    "ZoidActDead",
+    "ZoidInit_",
+    "ZoidSiseiFace",
+    "s1pRaderBattleZoid"
+   ],
+   "cmp_reg": [
+    "zdGetBodyPt"
+   ],
+   "ptr_deref": [
+    "ZoidSiseiFace"
+   ],
+   "arg_ptr": [
+    "ZoidSiseiFace"
+   ]
+  }
+ },
+ {
+  "offset": 6708,
+  "class": "int",
+  "evidence": {
+   "store4": 1,
+   "load4": 2,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidInit_"
+   ],
+   "cmp_zero": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 6712,
+  "class": "pointer",
+  "evidence": {
+   "store4": 1,
+   "load4": 7,
+   "cmp_zero": 11,
+   "ptr_deref": 10,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidInit_",
+    "ZoidSiseiFace"
+   ],
+   "cmp_zero": [
+    "ZoidInit_",
+    "ZoidSiseiFace"
+   ],
+   "ptr_deref": [
+    "ZoidSiseiFace"
+   ],
+   "arg_ptr": [
+    "ZoidSiseiFace"
+   ]
+  }
+ },
+ {
+  "offset": 6716,
+  "class": "pointer",
+  "evidence": {
+   "store4": 1,
+   "load4": 6,
+   "cmp_zero": 9,
+   "ptr_deref": 10,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidInit_",
+    "ZoidSiseiFace"
+   ],
+   "cmp_zero": [
+    "ZoidInit_",
+    "ZoidSiseiFace"
+   ],
+   "ptr_deref": [
+    "ZoidSiseiFace"
+   ],
+   "arg_ptr": [
+    "ZoidSiseiFace"
+   ]
+  }
+ },
+ {
+  "offset": 6720,
+  "class": "int",
+  "evidence": {
+   "store4": 1,
+   "load4": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ],
+   "load4": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 6724,
+  "class": "float",
+  "evidence": {
+   "float": 6
+  },
+  "examples": {
+   "float": [
+    "ZoidInit_",
+    "ZoidPutXZ",
+    "ZoidSisei"
+   ]
+  }
+ },
+ {
+  "offset": 6728,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "ZoidInit_",
+    "ZoidSisei"
+   ]
+  }
+ },
+ {
+  "offset": 6732,
+  "class": "float",
+  "evidence": {
+   "float": 4
+  },
+  "examples": {
+   "float": [
+    "ZoidActAtack",
+    "ZoidJump",
+    "ZoidSisei"
+   ]
+  }
+ },
+ {
+  "offset": 6736,
+  "class": "pointer",
+  "evidence": {
+   "load4": 5,
+   "arg_ptr": 3,
+   "cmp_zero": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidInit_",
+    "ZoidPutLandingXZ",
+    "ZoidWalkSpeed",
+    "zdSearchTop"
+   ],
+   "arg_ptr": [
+    "ZoidInit_",
+    "zdSearchTop"
+   ],
+   "cmp_zero": [
+    "ZoidPutLandingXZ",
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 6744,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "ZoidPutLandingXZ"
+   ]
+  }
+ },
+ {
+  "offset": 6772,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "bit_math": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidPutLandingXZ"
+   ],
+   "bit_math": [
+    "ZoidPutLandingXZ"
+   ]
+  }
+ },
+ {
+  "offset": 6776,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "int_cmp": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSpeed"
+   ],
+   "int_cmp": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 6788,
+  "class": "pointer",
+  "evidence": {
+   "load4": 4,
+   "arg_ptr": 3,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidInit_",
+    "ZoidWalkSpeed",
+    "zdSearchTop"
+   ],
+   "arg_ptr": [
+    "ZoidInit_",
+    "zdSearchTop"
+   ],
+   "cmp_zero": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 6828,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "int_cmp": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSpeed"
+   ],
+   "int_cmp": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 6840,
+  "class": "pointer",
+  "evidence": {
+   "load4": 7,
+   "arg_ptr": 5,
+   "cmp_zero": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidInit_",
+    "ZoidWalkSpeed",
+    "camZdLimit2",
+    "zdSearchTop"
+   ],
+   "arg_ptr": [
+    "ZoidInit_",
+    "camZdLimit2",
+    "zdSearchTop"
+   ],
+   "cmp_zero": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 6880,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "int_cmp": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSpeed"
+   ],
+   "int_cmp": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 6892,
+  "class": "pointer",
+  "evidence": {
+   "load4": 6,
+   "arg_ptr": 4,
+   "cmp_zero": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidInit_",
+    "ZoidWalkSpeed",
+    "zdSearchTop"
+   ],
+   "arg_ptr": [
+    "ZoidInit_",
+    "zdSearchTop"
+   ],
+   "cmp_zero": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 6932,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "int_cmp": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSpeed"
+   ],
+   "int_cmp": [
+    "ZoidWalkSpeed"
+   ]
+  }
+ },
+ {
+  "offset": 6956,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidAnim"
+   ],
+   "cmp_zero": [
+    "ZoidAnim"
+   ]
+  }
+ },
+ {
+  "offset": 6960,
+  "class": "int",
+  "evidence": {
+   "load4": 2,
+   "ptr_arith": 1,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidInit_",
+    "searchJointFoot"
+   ],
+   "ptr_arith": [
+    "searchJointFoot"
+   ],
+   "store4": [
+    "ZoidInit_",
+    "searchJointFoot"
+   ]
+  }
+ },
+ {
+  "offset": 6964,
+  "class": "int",
+  "evidence": {
+   "store4": 2
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 6968,
+  "class": "int",
+  "evidence": {
+   "store4": 9,
+   "load4": 4,
+   "cmp_zero": 4
+  },
+  "examples": {
+   "store4": [
+    "ZoidActDead",
+    "ZoidActDeadly",
+    "ZoidActDmg3",
+    "zdModeGene"
+   ],
+   "load4": [
+    "ZoidAnim",
+    "ZoidDownBody",
+    "ZoidToFly"
+   ],
+   "cmp_zero": [
+    "ZoidAnim",
+    "ZoidDownBody",
+    "ZoidToFly"
+   ]
+  }
+ },
+ {
+  "offset": 6976,
+  "class": "float",
+  "evidence": {
+   "float": 1
+  },
+  "examples": {
+   "float": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 6980,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 6984,
+  "class": "float",
+  "evidence": {
+   "float": 6
+  },
+  "examples": {
+   "float": [
+    "ZoidPutLandingXZ",
+    "ZoidPutXZ",
+    "zdGoY",
+    "zdGoYA"
+   ]
+  }
+ },
+ {
+  "offset": 6992,
+  "class": "float",
+  "evidence": {
+   "float": 1
+  },
+  "examples": {
+   "float": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 6996,
+  "class": "int",
+  "evidence": {
+   "store4": 2
+  },
+  "examples": {
+   "store4": [
+    "ZoidActDmg3",
+    "zdAtkSubLakka"
+   ]
+  }
+ },
+ {
+  "offset": 7004,
+  "class": "int",
+  "evidence": {
+   "store4": 4,
+   "load4": 5,
+   "cmp_zero": 5
+  },
+  "examples": {
+   "store4": [
+    "ZoidActDmg3",
+    "ZoidGrdON",
+    "zdGroundCoPoly"
+   ],
+   "load4": [
+    "ZoidActDmg3",
+    "ZoidInertia",
+    "ZoidJump",
+    "zdAtkSubLakka"
+   ],
+   "cmp_zero": [
+    "ZoidActDmg3",
+    "ZoidInertia",
+    "ZoidJump",
+    "zdAtkSubLakka"
+   ]
+  }
+ },
+ {
+  "offset": 7008,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "ptr_arith": 1,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidGrdON"
+   ],
+   "ptr_arith": [
+    "ZoidGrdON"
+   ],
+   "store4": [
+    "ZoidGrdON"
+   ]
+  }
+ },
+ {
+  "offset": 7012,
+  "class": "float",
+  "evidence": {
+   "float": 1
+  },
+  "examples": {
+   "float": [
+    "ZoidGrdON"
+   ]
+  }
+ },
+ {
+  "offset": 7016,
+  "class": "float",
+  "evidence": {
+   "float": 26
+  },
+  "examples": {
+   "float": [
+    "ZoidSusumuStepVF",
+    "ZoidWalkJ",
+    "ZoidWalkJ3",
+    "calcEndMission"
+   ]
+  }
+ },
+ {
+  "offset": 7020,
+  "class": "float",
+  "evidence": {
+   "float": 28
+  },
+  "examples": {
+   "float": [
+    "ZoidWalkJ",
+    "ZoidWalkJ3",
+    "zdOnGround",
+    "zdSearchTop"
+   ]
+  }
+ },
+ {
+  "offset": 7024,
+  "class": "float",
+  "evidence": {
+   "float": 23
+  },
+  "examples": {
+   "float": [
+    "ZoidSuberi",
+    "ZoidWalkJ",
+    "ZoidWalkJ3",
+    "calcEndMission"
+   ]
+  }
+ },
+ {
+  "offset": 7032,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "zdAtkSubLakka"
+   ]
+  }
+ },
+ {
+  "offset": 7040,
+  "class": "float",
+  "evidence": {
+   "float": 8
+  },
+  "examples": {
+   "float": [
+    "ZoidActAtack",
+    "ZoidPutJumpingXZ",
+    "zdAddAnimRy",
+    "zdAtkSubLakka"
+   ]
+  }
+ },
+ {
+  "offset": 7044,
+  "class": "int",
+  "evidence": {
+   "store4": 8
+  },
+  "examples": {
+   "store4": [
+    "ZoidActDmg3",
+    "ZoidActWin",
+    "ZoidJump",
+    "zdWeaponActLoop"
+   ]
+  }
+ },
+ {
+  "offset": 7048,
+  "class": "float",
+  "evidence": {
+   "float": 1
+  },
+  "examples": {
+   "float": [
+    "zdChgNormal"
+   ]
+  }
+ },
+ {
+  "offset": 7052,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "ZoidAnim"
+   ]
+  }
+ },
+ {
+  "offset": 7056,
+  "class": "int",
+  "evidence": {
+   "store4": 3,
+   "load4": 1,
+   "ptr_arith": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidAnim",
+    "ZoidSetAnim"
+   ],
+   "load4": [
+    "ZoidAnim"
+   ],
+   "ptr_arith": [
+    "ZoidAnim"
+   ]
+  }
+ },
+ {
+  "offset": 7060,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "bit_math": 1
+  },
+  "examples": {
+   "load4": [
+    "zdAtkSubLakka"
+   ],
+   "bit_math": [
+    "zdAtkSubLakka"
+   ]
+  }
+ },
+ {
+  "offset": 7064,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1,
+   "store4": 1
+  },
+  "examples": {
+   "load4": [
+    "zdWeaponActLoop"
+   ],
+   "cmp_zero": [
+    "zdWeaponActLoop"
+   ],
+   "store4": [
+    "ZoidSetAnim"
+   ]
+  }
+ },
+ {
+  "offset": 7068,
+  "class": "int",
+  "evidence": {
+   "load4": 3,
+   "cmp_zero": 2,
+   "store4": 2,
+   "ptr_arith": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidCount",
+    "zdWeaponFireVoice"
+   ],
+   "cmp_zero": [
+    "ZoidCount",
+    "zdWeaponFireVoice"
+   ],
+   "store4": [
+    "ZoidCount",
+    "zdWeaponFireVoice"
+   ],
+   "ptr_arith": [
+    "ZoidCount"
+   ]
+  }
+ },
+ {
+  "offset": 7072,
+  "class": "float",
+  "evidence": {
+   "float": 8
+  },
+  "examples": {
+   "float": [
+    "ZoidStop1",
+    "zdCalcRot",
+    "zdExecAI",
+    "zdStep1"
+   ]
+  }
+ },
+ {
+  "offset": 7076,
+  "class": "float",
+  "evidence": {
+   "float": 8
+  },
+  "examples": {
+   "float": [
+    "zdAI_Look",
+    "zdAI_stopNow",
+    "zdExecAI",
+    "zdVaSet"
+   ]
+  }
+ },
+ {
+  "offset": 7092,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "zdExecAI"
+   ]
+  }
+ },
+ {
+  "offset": 7096,
+  "class": "float",
+  "evidence": {
+   "float": 3
+  },
+  "examples": {
+   "float": [
+    "ZoidActStepF",
+    "stepMove",
+    "zdSuperAtackAng"
+   ]
+  }
+ },
+ {
+  "offset": 7100,
+  "class": "float",
+  "evidence": {
+   "float": 1
+  },
+  "examples": {
+   "float": [
+    "zdSuperAtackAng"
+   ]
+  }
+ },
+ {
+  "offset": 7104,
+  "class": "float",
+  "evidence": {
+   "float": 40
+  },
+  "examples": {
+   "float": [
+    "ZoidWalkJ",
+    "game0",
+    "zdAddAnimRy",
+    "zdCoGrdRot"
+   ]
+  }
+ },
+ {
+  "offset": 7108,
+  "class": "float",
+  "evidence": {
+   "float": 5
+  },
+  "examples": {
+   "float": [
+    "ZoidWalkJ3",
+    "zdSetXYZ",
+    "zdSuperAtackAng"
+   ]
+  }
+ },
+ {
+  "offset": 7120,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "zdGroundPoly"
+   ]
+  }
+ },
+ {
+  "offset": 7124,
+  "class": "float",
+  "evidence": {
+   "float": 19
+  },
+  "examples": {
+   "float": [
+    "ZoidJump",
+    "ZoidStop1",
+    "ZoidWalkSpeed",
+    "ZoidWalkSumuSpd"
+   ]
+  }
+ },
+ {
+  "offset": 7128,
+  "class": "float",
+  "evidence": {
+   "float": 5
+  },
+  "examples": {
+   "float": [
+    "ZoidGround",
+    "ZoidStop1",
+    "ZoidWalkSpeed",
+    "zdAI_stopNow"
+   ]
+  }
+ },
+ {
+  "offset": 7132,
+  "class": "float",
+  "evidence": {
+   "float": 15
+  },
+  "examples": {
+   "float": [
+    "ZoidDash1",
+    "ZoidStop1",
+    "ZoidWalkSpeed",
+    "zdWeaponActLoop"
+   ]
+  }
+ },
+ {
+  "offset": 7140,
+  "class": "float",
+  "evidence": {
+   "float": 3
+  },
+  "examples": {
+   "float": [
+    "ZoidWalkSpeed",
+    "ZoidWalkSusumu",
+    "ZoidWalkSusumu3"
+   ]
+  }
+ },
+ {
+  "offset": 7144,
+  "class": "float",
+  "evidence": {
+   "float": 5
+  },
+  "examples": {
+   "float": [
+    "ZoidActAtack",
+    "ZoidSisei",
+    "ZoidWalkSusumu",
+    "ZoidWalkSusumu3"
+   ]
+  }
+ },
+ {
+  "offset": 7148,
+  "class": "float",
+  "evidence": {
+   "float": 4
+  },
+  "examples": {
+   "float": [
+    "ZoidActAtack",
+    "ZoidSiseiFace"
+   ]
+  }
+ },
+ {
+  "offset": 7152,
+  "class": "float",
+  "evidence": {
+   "float": 4
+  },
+  "examples": {
+   "float": [
+    "ZoidActAtack",
+    "ZoidSiseiFace"
+   ]
+  }
+ },
+ {
+  "offset": 7156,
+  "class": "float",
+  "evidence": {
+   "float": 3
+  },
+  "examples": {
+   "float": [
+    "calcBaseB",
+    "calcBaseF"
+   ]
+  }
+ },
+ {
+  "offset": 7160,
+  "class": "float",
+  "evidence": {
+   "float": 3
+  },
+  "examples": {
+   "float": [
+    "calcBaseB",
+    "calcBaseF"
+   ]
+  }
+ },
+ {
+  "offset": 7184,
+  "class": "float",
+  "evidence": {
+   "float": 3
+  },
+  "examples": {
+   "float": [
+    "ZoidSuberi"
+   ]
+  }
+ },
+ {
+  "offset": 7188,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "ZoidActStep",
+    "ZoidJump"
+   ]
+  }
+ },
+ {
+  "offset": 7192,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "ptr_arith": 1,
+   "store4": 2,
+   "arg_int": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidSuberi"
+   ],
+   "ptr_arith": [
+    "ZoidSuberi"
+   ],
+   "store4": [
+    "ZoidSuberi"
+   ],
+   "arg_int": [
+    "ZoidSuberi"
+   ]
+  }
+ },
+ {
+  "offset": 7200,
+  "class": "float",
+  "evidence": {
+   "float": 4
+  },
+  "examples": {
+   "float": [
+    "ZoidActDmg3",
+    "zdStep0f"
+   ]
+  }
+ },
+ {
+  "offset": 7204,
+  "class": "float",
+  "evidence": {
+   "float": 16
+  },
+  "examples": {
+   "float": [
+    "ZoidActDmg3",
+    "ZoidActStep"
+   ]
+  }
+ },
+ {
+  "offset": 7208,
+  "class": "float",
+  "evidence": {
+   "float": 4
+  },
+  "examples": {
+   "float": [
+    "ZoidActDmg3",
+    "zdStep0f"
+   ]
+  }
+ },
+ {
+  "offset": 7216,
+  "class": "float",
+  "evidence": {
+   "float": 1
+  },
+  "examples": {
+   "float": [
+    "ZoidSusumuStepVF"
+   ]
+  }
+ },
+ {
+  "offset": 7224,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "ZoidActDmg3",
+    "sDispPauseProc"
+   ]
+  }
+ },
+ {
+  "offset": 7228,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "ZoidActDmg3",
+    "sDispPauseProc"
+   ]
+  }
+ },
+ {
+  "offset": 7232,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "ZoidActDmg3",
+    "sDispPauseProc"
+   ]
+  }
+ },
+ {
+  "offset": 7236,
+  "class": "float",
+  "evidence": {
+   "float": 1
+  },
+  "examples": {
+   "float": [
+    "ZoidActDmg3"
+   ]
+  }
+ },
+ {
+  "offset": 7240,
+  "class": "float",
+  "evidence": {
+   "float": 1
+  },
+  "examples": {
+   "float": [
+    "ZoidActDmg3"
+   ]
+  }
+ },
+ {
+  "offset": 7244,
+  "class": "float",
+  "evidence": {
+   "float": 1
+  },
+  "examples": {
+   "float": [
+    "ZoidActDmg3"
+   ]
+  }
+ },
+ {
+  "offset": 7252,
+  "class": "float",
+  "evidence": {
+   "float": 6
+  },
+  "examples": {
+   "float": [
+    "ZoidActDmg3",
+    "ZoidInertiaAtk",
+    "ZoidWalkJ",
+    "ZoidWalkJ3"
+   ]
+  }
+ },
+ {
+  "offset": 7256,
+  "class": "float",
+  "evidence": {
+   "float": 11
+  },
+  "examples": {
+   "float": [
+    "ZoidActDmg3",
+    "ZoidInertia",
+    "ZoidInertiaAtk",
+    "zdAtkSubLakka"
+   ]
+  }
+ },
+ {
+  "offset": 7260,
+  "class": "float",
+  "evidence": {
+   "float": 6
+  },
+  "examples": {
+   "float": [
+    "ZoidActDmg3",
+    "ZoidInertiaAtk",
+    "ZoidWalkJ",
+    "ZoidWalkJ3"
+   ]
+  }
+ },
+ {
+  "offset": 7264,
+  "class": "float",
+  "evidence": {
+   "float": 4
+  },
+  "examples": {
+   "float": [
+    "ai"
+   ]
+  }
+ },
+ {
+  "offset": 7352,
+  "class": "int",
+  "evidence": {
+   "store4": 2,
+   "load4": 3,
+   "int_cmp": 3
+  },
+  "examples": {
+   "store4": [
+    "ZoidJump",
+    "ZoidMove"
+   ],
+   "load4": [
+    "searchCamBetterOnAtk",
+    "zdWeaponFire1"
+   ],
+   "int_cmp": [
+    "searchCamBetterOnAtk",
+    "zdWeaponFire1"
+   ]
+  }
+ },
+ {
+  "offset": 7356,
+  "class": "int",
+  "evidence": {
+   "store4": 30,
+   "load4": 39,
+   "int_cmp": 39,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidJump",
+    "ZoidStop1",
+    "game0",
+    "zdWeaponActLoop"
+   ],
+   "load4": [
+    "ZoidActAtack",
+    "ZoidActStep",
+    "ZoidJump",
+    "zdWeaponActLoop"
+   ],
+   "int_cmp": [
+    "ZoidActAtack",
+    "ZoidActStep",
+    "ZoidJump",
+    "zdWeaponActLoop"
+   ],
+   "cmp_zero": [
+    "zdMotion"
+   ]
+  }
+ },
+ {
+  "offset": 7360,
+  "class": "int",
+  "evidence": {
+   "load4": 91,
+   "int_cmp": 82,
+   "ptr_arith": 8,
+   "cmp_zero": 7,
+   "store4": 11,
+   "arg_int": 1,
+   "cmp_reg": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidActAtack",
+    "zdAtk",
+    "zdAtkZdZdDmgHp",
+    "zdWeaponActLoop"
+   ],
+   "int_cmp": [
+    "dmgZoid",
+    "goFrom",
+    "zdAtk",
+    "zdWeaponActLoop"
+   ],
+   "ptr_arith": [
+    "ZoidActAtack",
+    "ZoidActStep",
+    "ZoidActStepF",
+    "zdAtkZdZdDmgHp"
+   ],
+   "cmp_zero": [
+    "dmgZoid",
+    "goFrom",
+    "zdCalcRot",
+    "zdWeaponActLoop"
+   ],
+   "store4": [
+    "ZoidActDmg2",
+    "ZoidActDmg3",
+    "ZoidDash1",
+    "ZoidStop1"
+   ],
+   "arg_int": [
+    "ZoidActAtack"
+   ],
+   "cmp_reg": [
+    "ZoidMove"
+   ]
+  }
+ },
+ {
+  "offset": 7364,
+  "class": "int",
+  "evidence": {
+   "store4": 2,
+   "load4": 1,
+   "cmp_reg": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_",
+    "ZoidMove"
+   ],
+   "load4": [
+    "ZoidMove"
+   ],
+   "cmp_reg": [
+    "ZoidMove"
+   ]
+  }
+ },
+ {
+  "offset": 7368,
+  "class": "int",
+  "evidence": {
+   "store4": 3,
+   "load4": 3,
+   "int_cmp": 2,
+   "ptr_arith": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_",
+    "ZoidMove"
+   ],
+   "load4": [
+    "ZoidJump",
+    "ZoidMove",
+    "zdWeaponActLoop"
+   ],
+   "int_cmp": [
+    "ZoidJump",
+    "zdWeaponActLoop"
+   ],
+   "ptr_arith": [
+    "ZoidMove"
+   ]
+  }
+ },
+ {
+  "offset": 7372,
+  "class": "int",
+  "evidence": {
+   "load4": 22,
+   "cmp_zero": 12,
+   "store4": 31,
+   "ptr_arith": 2,
+   "int_cmp": 41
+  },
+  "examples": {
+   "load4": [
+    "ZoidActAtack",
+    "ZoidDash1",
+    "ZoidStop1",
+    "zdAtkSubFor"
+   ],
+   "cmp_zero": [
+    "ZoidActAtack",
+    "ZoidDash1",
+    "ZoidStop1",
+    "zdAtkSubFor"
+   ],
+   "store4": [
+    "ZoidActAtack",
+    "ZoidActStep",
+    "ZoidDash1",
+    "ZoidStop1"
+   ],
+   "ptr_arith": [
+    "ZoidDash1",
+    "ZoidStop1"
+   ],
+   "int_cmp": [
+    "ZoidActAtack",
+    "ZoidDash1",
+    "ZoidStop1",
+    "zdAtkSubFor"
+   ]
+  }
+ },
+ {
+  "offset": 7376,
+  "class": "int",
+  "evidence": {
+   "load4": 7,
+   "ptr_arith": 4,
+   "store4": 9,
+   "int_cmp": 3
+  },
+  "examples": {
+   "load4": [
+    "ZoidActAtack",
+    "ZoidActDmg2",
+    "ZoidActDmg3",
+    "zdModeGene"
+   ],
+   "ptr_arith": [
+    "ZoidActAtack",
+    "ZoidActDmg2",
+    "ZoidActDmg3",
+    "zdModeGene"
+   ],
+   "store4": [
+    "ZoidActAtack",
+    "ZoidActDmg2",
+    "ZoidActDmg3",
+    "zdModeGene"
+   ],
+   "int_cmp": [
+    "ZoidActDmg2",
+    "ZoidActDmg3",
+    "zdModeGene"
+   ]
+  }
+ },
+ {
+  "offset": 7380,
+  "class": "int",
+  "evidence": {
+   "load4": 5,
+   "int_math": 2,
+   "store4": 4,
+   "cmp_reg": 2,
+   "ptr_arith": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidActDmg3",
+    "ZoidActStep",
+    "ZoidActStepF"
+   ],
+   "int_math": [
+    "ZoidActStep",
+    "ZoidActStepF"
+   ],
+   "store4": [
+    "ZoidActDmg3",
+    "ZoidActStep",
+    "ZoidActStepF"
+   ],
+   "cmp_reg": [
+    "ZoidActDmg3"
+   ],
+   "ptr_arith": [
+    "ZoidActDmg3"
+   ]
+  }
+ },
+ {
+  "offset": 7384,
+  "class": "int",
+  "evidence": {
+   "load4": 8,
+   "cmp_zero": 7,
+   "int_cmp": 12,
+   "ptr_arith": 1,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidJump",
+    "goFrom",
+    "zdCalcRot",
+    "zdWeaponActLoop"
+   ],
+   "cmp_zero": [
+    "goFrom",
+    "searchCamBetterOnAtk",
+    "zdCalcRot",
+    "zdWeaponActLoop"
+   ],
+   "int_cmp": [
+    "ZoidJump"
+   ],
+   "ptr_arith": [
+    "ZoidJump"
+   ],
+   "store4": [
+    "ZoidInitParam",
+    "dmgZoid"
+   ]
+  }
+ },
+ {
+  "offset": 7388,
+  "class": "int",
+  "evidence": {
+   "load4": 3,
+   "cmp_zero": 2,
+   "store4": 4,
+   "int_cmp": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidJump"
+   ],
+   "cmp_zero": [
+    "ZoidJump"
+   ],
+   "store4": [
+    "ZoidActAtack",
+    "ZoidJump"
+   ],
+   "int_cmp": [
+    "ZoidJump"
+   ]
+  }
+ },
+ {
+  "offset": 7392,
+  "class": "float",
+  "evidence": {
+   "float": 4
+  },
+  "examples": {
+   "float": [
+    "ZoidJump"
+   ]
+  }
+ },
+ {
+  "offset": 7396,
+  "class": "float",
+  "evidence": {
+   "float": 4
+  },
+  "examples": {
+   "float": [
+    "ZoidJump"
+   ]
+  }
+ },
+ {
+  "offset": 7400,
+  "class": "float",
+  "evidence": {
+   "float": 4
+  },
+  "examples": {
+   "float": [
+    "ZoidJump"
+   ]
+  }
+ },
+ {
+  "offset": 7404,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "load4": [
+    "searchCamBetterOnAtk"
+   ],
+   "cmp_zero": [
+    "searchCamBetterOnAtk"
+   ]
+  }
+ },
+ {
+  "offset": 7408,
+  "class": "int",
+  "evidence": {
+   "load4": 23,
+   "int_cmp": 24,
+   "cmp_reg": 1,
+   "int_math": 3,
+   "store4": 1,
+   "arg_int": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidCoAtackDmg",
+    "ik3d",
+    "zdAtkZdZdDmgHp",
+    "zdSmoke"
+   ],
+   "int_cmp": [
+    "ZoidCoAtackDmg",
+    "ik3d",
+    "zdAtkZdZdDmgHp",
+    "zdSmoke"
+   ],
+   "cmp_reg": [
+    "ZoidActMotion"
+   ],
+   "int_math": [
+    "ZoidAnim",
+    "ZoidSetAnim"
+   ],
+   "store4": [
+    "ZoidSetAnim"
+   ],
+   "arg_int": [
+    "ZoidAnim"
+   ]
+  }
+ },
+ {
+  "offset": 7416,
+  "class": "int",
+  "evidence": {
+   "load4": 2,
+   "cmp_reg": 1,
+   "arg_int": 1,
+   "store4": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidActMotion"
+   ],
+   "cmp_reg": [
+    "ZoidActMotion"
+   ],
+   "arg_int": [
+    "ZoidActMotion"
+   ],
+   "store4": [
+    "zdMotion"
+   ]
+  }
+ },
+ {
+  "offset": 7420,
+  "class": "int",
+  "evidence": {
+   "load4": 2,
+   "cmp_zero": 2,
+   "int_cmp": 2,
+   "int_math": 2,
+   "store4": 9
+  },
+  "examples": {
+   "load4": [
+    "ZoidCoAtackDmg",
+    "zdAtkZdZdDmgHp"
+   ],
+   "cmp_zero": [
+    "ZoidCoAtackDmg",
+    "zdAtkZdZdDmgHp"
+   ],
+   "int_cmp": [
+    "ZoidCoAtackDmg",
+    "zdAtkZdZdDmgHp"
+   ],
+   "int_math": [
+    "ZoidCoAtackDmg",
+    "zdAtkZdZdDmgHp"
+   ],
+   "store4": [
+    "ZoidSetAnim"
+   ]
+  }
+ },
+ {
+  "offset": 7476,
+  "class": "float",
+  "evidence": {
+   "float": 1
+  },
+  "examples": {
+   "float": [
+    "zdAddAnimRy"
+   ]
+  }
+ },
+ {
+  "offset": 7480,
+  "class": "int",
+  "evidence": {
+   "store4": 2
+  },
+  "examples": {
+   "store4": [
+    "zdWeaponFire1",
+    "zdWeaponFireON_"
+   ]
+  }
+ },
+ {
+  "offset": 7484,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "ZoidSetAnim"
+   ]
+  }
+ },
+ {
+  "offset": 7488,
+  "class": "int",
+  "evidence": {
+   "load4": 18,
+   "cmp_zero": 17,
+   "store4": 3
+  },
+  "examples": {
+   "load4": [
+    "ZoidDash1",
+    "ZoidJump",
+    "ZoidStop1",
+    "zdWeaponActLoop"
+   ],
+   "cmp_zero": [
+    "ZoidActStep",
+    "ZoidDash1",
+    "ZoidJump",
+    "ZoidStop1"
+   ],
+   "store4": [
+    "ZoidAnim",
+    "ZoidSetAnim"
+   ]
+  }
+ },
+ {
+  "offset": 7492,
+  "class": "int",
+  "evidence": {
+   "load4": 17,
+   "cmp_zero": 16,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidActStep",
+    "ZoidDash1",
+    "ZoidStop1",
+    "zdWeaponActLoop"
+   ],
+   "cmp_zero": [
+    "ZoidActStep",
+    "ZoidActStepF",
+    "ZoidDash1",
+    "ZoidStop1"
+   ],
+   "store4": [
+    "ZoidAnim"
+   ]
+  }
+ },
+ {
+  "offset": 7496,
+  "class": "float",
+  "evidence": {
+   "float": 2
+  },
+  "examples": {
+   "float": [
+    "ZoidAnim"
+   ]
+  }
+ },
+ {
+  "offset": 7500,
+  "class": "int",
+  "evidence": {
+   "store4": 2,
+   "load4": 2,
+   "cmp_zero": 1,
+   "int_cmp": 1
+  },
+  "examples": {
+   "store4": [
+    "zdWeaponActLoop"
+   ],
+   "load4": [
+    "zdSuperAtackAng",
+    "zdWeaponFireOFF"
+   ],
+   "cmp_zero": [
+    "zdSuperAtackAng"
+   ],
+   "int_cmp": [
+    "zdWeaponFireOFF"
+   ]
+  }
+ },
+ {
+  "offset": 7504,
+  "class": "int",
+  "evidence": {
+   "load2": 3,
+   "store2": 1
+  },
+  "examples": {
+   "load2": [
+    "sDispFilter",
+    "zdSmokeRecv"
+   ],
+   "store2": [
+    "zdSmokeRecv"
+   ]
+  }
+ },
+ {
+  "offset": 7506,
+  "class": "int",
+  "evidence": {
+   "load2": 3,
+   "store2": 1
+  },
+  "examples": {
+   "load2": [
+    "sDispFilter",
+    "zdSmokeRecv"
+   ],
+   "store2": [
+    "zdSmokeRecv"
+   ]
+  }
+ },
+ {
+  "offset": 7508,
+  "class": "int",
+  "evidence": {
+   "load4": 9,
+   "cmp_zero": 5,
+   "store4": 6,
+   "int_cmp": 3,
+   "ptr_arith": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidActDmg3",
+    "ZoidCoAtackDmg",
+    "ZoidCoWpAtackDmg",
+    "sMissileZoid1"
+   ],
+   "cmp_zero": [
+    "ZoidCoAtackDmg",
+    "ZoidCoWpAtackDmg",
+    "s1pTarget",
+    "sMissileZoid1"
+   ],
+   "store4": [
+    "ZoidActDmg2",
+    "ZoidActDmg3",
+    "ZoidAllMove"
+   ],
+   "int_cmp": [
+    "ZoidActDmg3"
+   ],
+   "ptr_arith": [
+    "ZoidAllMove"
+   ]
+  }
+ },
+ {
+  "offset": 7512,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInitParam"
+   ]
+  }
+ },
+ {
+  "offset": 7516,
+  "class": "int",
+  "evidence": {
+   "store4": 3,
+   "load4": 3,
+   "cmp_zero": 2,
+   "ptr_arith": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidAllMove",
+    "ZoidCoAtackDmg",
+    "ZoidCoWpAtackDmg"
+   ],
+   "load4": [
+    "ZoidAllMove",
+    "s1pTarget"
+   ],
+   "cmp_zero": [
+    "ZoidAllMove",
+    "s1pTarget"
+   ],
+   "ptr_arith": [
+    "ZoidAllMove"
+   ]
+  }
+ },
+ {
+  "offset": 7520,
+  "class": "int",
+  "evidence": {
+   "load4": 8,
+   "bit_math": 3,
+   "int_math": 3,
+   "store4": 5,
+   "cmp_zero": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidCoAtackDmg",
+    "ZoidMove",
+    "setDmg123"
+   ],
+   "bit_math": [
+    "ZoidMove",
+    "setDmg123"
+   ],
+   "int_math": [
+    "setDmg123"
+   ],
+   "store4": [
+    "ZoidActDmg2",
+    "ZoidInitParam",
+    "setDmg123"
+   ],
+   "cmp_zero": [
+    "ZoidCoAtackDmg",
+    "ZoidMove"
+   ]
+  }
+ },
+ {
+  "offset": 7524,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "setDmg123"
+   ]
+  }
+ },
+ {
+  "offset": 7528,
+  "class": "int",
+  "evidence": {
+   "store4": 2,
+   "load4": 1,
+   "cmp_reg": 1
+  },
+  "examples": {
+   "store4": [
+    "setDmg123",
+    "zdVoiceScriptCalc"
+   ],
+   "load4": [
+    "zdVoiceScriptCalc"
+   ],
+   "cmp_reg": [
+    "zdVoiceScriptCalc"
+   ]
+  }
+ },
+ {
+  "offset": 7532,
+  "class": "int",
+  "evidence": {
+   "store4": 2,
+   "load4": 1,
+   "cmp_reg": 1
+  },
+  "examples": {
+   "store4": [
+    "setDmg123",
+    "zdVoiceScriptCalc"
+   ],
+   "load4": [
+    "zdVoiceScriptCalc"
+   ],
+   "cmp_reg": [
+    "zdVoiceScriptCalc"
+   ]
+  }
+ },
+ {
+  "offset": 7536,
+  "class": "int",
+  "evidence": {
+   "load4": 31,
+   "cmp_zero": 31,
+   "store4": 3
+  },
+  "examples": {
+   "load4": [
+    "calcEndBattle",
+    "calcEndMission",
+    "calcEndVsMan",
+    "grdObjFire"
+   ],
+   "cmp_zero": [
+    "calcEndBattle",
+    "calcEndMission",
+    "calcEndVsMan",
+    "grdObjFire"
+   ],
+   "store4": [
+    "ZoidActDead",
+    "ZoidInitParam",
+    "zdGetBasePoly"
+   ]
+  }
+ },
+ {
+  "offset": 7540,
+  "class": "int",
+  "evidence": {
+   "load4": 2,
+   "int_cmp": 1,
+   "store4": 3,
+   "ptr_arith": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidActDeath",
+    "zdLockOnOff"
+   ],
+   "int_cmp": [
+    "zdLockOnOff"
+   ],
+   "store4": [
+    "ZoidActDead",
+    "ZoidActDeath",
+    "ZoidMove"
+   ],
+   "ptr_arith": [
+    "ZoidActDeath"
+   ]
+  }
+ },
+ {
+  "offset": 7544,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "game1"
+   ],
+   "cmp_zero": [
+    "game1"
+   ],
+   "store4": [
+    "ZoidInitParam",
+    "zdGetBasePoly"
+   ]
+  }
+ },
+ {
+  "offset": 7548,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "ptr_arith": 1,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "zdGetBasePoly"
+   ],
+   "ptr_arith": [
+    "zdGetBasePoly"
+   ],
+   "store4": [
+    "zdGetBasePoly"
+   ]
+  }
+ },
+ {
+  "offset": 7552,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_zero": 1,
+   "store4": 1
+  },
+  "examples": {
+   "load4": [
+    "calcEndVsMan"
+   ],
+   "cmp_zero": [
+    "calcEndVsMan"
+   ],
+   "store4": [
+    "zdGetBasePoly"
+   ]
+  }
+ },
+ {
+  "offset": 7556,
+  "class": "int",
+  "evidence": {
+   "store4": 8,
+   "load4": 2,
+   "cmp_zero": 1,
+   "ptr_arith": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidCoAtackDmg",
+    "ZoidCoWpAtackDmg",
+    "game0",
+    "game1"
+   ],
+   "load4": [
+    "ZoidAllMove"
+   ],
+   "cmp_zero": [
+    "ZoidAllMove"
+   ],
+   "ptr_arith": [
+    "ZoidAllMove"
+   ]
+  }
+ },
+ {
+  "offset": 7560,
+  "class": "int",
+  "evidence": {
+   "load1": 6,
+   "store1": 2
+  },
+  "examples": {
+   "load1": [
+    "sMissileZoid1Mine",
+    "sWpSearchSight1z",
+    "setDmg123",
+    "zdCalc"
+   ],
+   "store1": [
+    "ZoidPrologue",
+    "ZoidPurge"
+   ]
+  }
+ },
+ {
+  "offset": 7561,
+  "class": "int",
+  "evidence": {
+   "load1": 48,
+   "store1": 2
+  },
+  "examples": {
+   "load1": [
+    "calcEndBattle",
+    "calcEndMission",
+    "grdObjRot",
+    "voiceSet"
+   ],
+   "store1": [
+    "ZoidInit1",
+    "game0"
+   ]
+  }
+ },
+ {
+  "offset": 7562,
+  "class": "int",
+  "evidence": {
+   "load1": 8,
+   "store1": 4
+  },
+  "examples": {
+   "load1": [
+    "camInEnemy",
+    "sWeaponSearchSightCam",
+    "zdFace",
+    "zdLockOnOff"
+   ],
+   "store1": [
+    "s1pWpTgt_",
+    "zdAI_TargetSet",
+    "zdLockOnOff",
+    "zdSmokeRecv"
+   ]
+  }
+ },
+ {
+  "offset": 7563,
+  "class": "int",
+  "evidence": {
+   "load1": 13,
+   "store1": 2
+  },
+  "examples": {
+   "load1": [
+    "camInEnemy",
+    "sWeaponSearchSightCam",
+    "zdFace",
+    "zdLockOnOff"
+   ],
+   "store1": [
+    "zdLockOnOff"
+   ]
+  }
+ },
+ {
+  "offset": 7564,
+  "class": "int",
+  "evidence": {
+   "load1": 4,
+   "store1": 1
+  },
+  "examples": {
+   "load1": [
+    "zdAtkSub",
+    "zdAtkSubFor"
+   ],
+   "store1": [
+    "ZoidActAtack"
+   ]
+  }
+ },
+ {
+  "offset": 7566,
+  "class": "int",
+  "evidence": {
+   "store1": 4,
+   "load1": 1
+  },
+  "examples": {
+   "store1": [
+    "ZoidColor",
+    "ZoidInit_",
+    "ZoidPurge"
+   ],
+   "load1": [
+    "ZoidColor"
+   ]
+  }
+ },
+ {
+  "offset": 7568,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_"
+   ]
+  }
+ },
+ {
+  "offset": 7572,
+  "class": "int",
+  "evidence": {
+   "store4": 2,
+   "load4": 2,
+   "cmp_zero": 1,
+   "arg_int": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_",
+    "zdLoadOption"
+   ],
+   "load4": [
+    "zdCalc"
+   ],
+   "cmp_zero": [
+    "zdCalc"
+   ],
+   "arg_int": [
+    "zdCalc"
+   ]
+  }
+ },
+ {
+  "offset": 7584,
+  "class": "int",
+  "evidence": {
+   "load2": 3,
+   "store2": 1
+  },
+  "examples": {
+   "load2": [
+    "ZoidInertia",
+    "ZoidInertiaAtk",
+    "zdGroundPoly"
+   ],
+   "store2": [
+    "ZoidGround"
+   ]
+  }
+ },
+ {
+  "offset": 7586,
+  "class": "int",
+  "evidence": {
+   "load2": 3
+  },
+  "examples": {
+   "load2": [
+    "ZoidInertia",
+    "ZoidInertiaAtk"
+   ]
+  }
+ },
+ {
+  "offset": 7588,
+  "class": "int",
+  "evidence": {
+   "load2": 3
+  },
+  "examples": {
+   "load2": [
+    "ZoidInertia",
+    "ZoidInertiaAtk"
+   ]
+  }
+ },
+ {
+  "offset": 7590,
+  "class": "int",
+  "evidence": {
+   "store2": 3,
+   "load2": 8
+  },
+  "examples": {
+   "store2": [
+    "ZoidWalkJ",
+    "ZoidWalkJ3",
+    "zdGetBasePoly"
+   ],
+   "load2": [
+    "ZoidJump",
+    "ZoidPutLandingXZ",
+    "ZoidPutXZ",
+    "s1pSearch"
+   ]
+  }
+ },
+ {
+  "offset": 7596,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "zdGetBasePoly"
+   ]
+  }
+ },
+ {
+  "offset": 7600,
+  "class": "pointer",
+  "evidence": {
+   "store4": 1,
+   "load4": 3,
+   "cmp_zero": 1,
+   "ptr_deref": 2
+  },
+  "examples": {
+   "store4": [
+    "zdGetBasePoly"
+   ],
+   "load4": [
+    "ZoidActDmg3"
+   ],
+   "cmp_zero": [
+    "ZoidActDmg3"
+   ],
+   "ptr_deref": [
+    "ZoidActDmg3"
+   ]
+  }
+ },
+ {
+  "offset": 7604,
+  "class": "int",
+  "evidence": {
+   "store4": 2,
+   "load4": 3,
+   "int_cmp": 2,
+   "cmp_zero": 1
+  },
+  "examples": {
+   "store4": [
+    "zdOptionLoop",
+    "zdOptionUse3"
+   ],
+   "load4": [
+    "ZoidTransMode",
+    "s1pRaderBattleZoid",
+    "s1pRaderMapZoid"
+   ],
+   "int_cmp": [
+    "s1pRaderBattleZoid",
+    "s1pRaderMapZoid"
+   ],
+   "cmp_zero": [
+    "ZoidTransMode"
+   ]
+  }
+ },
+ {
+  "offset": 7608,
+  "class": "int",
+  "evidence": {
+   "load4": 7,
+   "cmp_zero": 1,
+   "store4": 2,
+   "int_cmp": 10,
+   "cmp_reg": 1
+  },
+  "examples": {
+   "load4": [
+    "s1pTarget",
+    "zdAtkSub",
+    "zdStelOFF",
+    "zdStelON"
+   ],
+   "cmp_zero": [
+    "zdStelON"
+   ],
+   "store4": [
+    "zdStelOFF",
+    "zdStelON"
+   ],
+   "int_cmp": [
+    "s1pTarget",
+    "zdAtkSub",
+    "zdStelOFF",
+    "zdStelON"
+   ],
+   "cmp_reg": [
+    "ZoidTransMode"
+   ]
+  }
+ },
+ {
+  "offset": 7612,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "cmp_reg": 1,
+   "int_cmp": 2,
+   "store4": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidTransMode"
+   ],
+   "cmp_reg": [
+    "ZoidTransMode"
+   ],
+   "int_cmp": [
+    "ZoidTransMode"
+   ],
+   "store4": [
+    "ZoidTransMode"
+   ]
+  }
+ },
+ {
+  "offset": 7616,
+  "class": "int",
+  "evidence": {
+   "load4": 2,
+   "bit_math": 1,
+   "store4": 2,
+   "int_math": 1
+  },
+  "examples": {
+   "load4": [
+    "zdTrans1"
+   ],
+   "bit_math": [
+    "zdTrans1"
+   ],
+   "store4": [
+    "zdTrans1"
+   ],
+   "int_math": [
+    "zdTrans1"
+   ]
+  }
+ },
+ {
+  "offset": 7620,
+  "class": "float",
+  "evidence": {
+   "float": 6
+  },
+  "examples": {
+   "float": [
+    "ZoidTrans",
+    "zdStelOFF",
+    "zdStelON",
+    "zdTrans1"
+   ]
+  }
+ },
+ {
+  "offset": 7624,
+  "class": "int",
+  "evidence": {
+   "store4": 6,
+   "load4": 4,
+   "cmp_zero": 2,
+   "int_math": 1,
+   "ptr_arith": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidActDmg3",
+    "ZoidSetAnim",
+    "sMissileZoid1",
+    "zdLinierTm"
+   ],
+   "load4": [
+    "zdLinier"
+   ],
+   "cmp_zero": [
+    "zdLinier"
+   ],
+   "int_math": [
+    "zdLinier"
+   ],
+   "ptr_arith": [
+    "zdLinier"
+   ]
+  }
+ },
+ {
+  "offset": 7628,
+  "class": "int",
+  "evidence": {
+   "store4": 5,
+   "load4": 4,
+   "cmp_zero": 2,
+   "int_math": 2
+  },
+  "examples": {
+   "store4": [
+    "ZoidActDmg3",
+    "ZoidSetAnim",
+    "sMissileZoid1",
+    "zdLinierTm"
+   ],
+   "load4": [
+    "zdLinier"
+   ],
+   "cmp_zero": [
+    "zdLinier"
+   ],
+   "int_math": [
+    "zdLinier"
+   ]
+  }
+ },
+ {
+  "offset": 7632,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "ptr_arith": 1,
+   "store4": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidCoAtackDmg"
+   ],
+   "ptr_arith": [
+    "ZoidCoAtackDmg"
+   ],
+   "store4": [
+    "ZoidCoAtackDmg"
+   ]
+  }
+ },
+ {
+  "offset": 7636,
+  "class": "int",
+  "evidence": {
+   "load4": 2,
+   "store4": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidCoAtackDmg",
+    "game0"
+   ],
+   "store4": [
+    "ZoidCoAtackDmg"
+   ]
+  }
+ },
+ {
+  "offset": 7640,
+  "class": "int",
+  "evidence": {
+   "load4": 2,
+   "store4": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidCoAtackDmg",
+    "game0"
+   ],
+   "store4": [
+    "ZoidCoAtackDmg"
+   ]
+  }
+ },
+ {
+  "offset": 7644,
+  "class": "float",
+  "evidence": {
+   "float": 5
+  },
+  "examples": {
+   "float": [
+    "ZoidInit_",
+    "menu_sDispDetailSetting",
+    "s1pRaderMap",
+    "zdCalcEpi"
+   ]
+  }
+ },
+ {
+  "offset": 7648,
+  "class": "float",
+  "evidence": {
+   "float": 6
+  },
+  "examples": {
+   "float": [
+    "menu_sDispDetailSetting",
+    "menu_sDispDetailZoidn",
+    "s1pRader",
+    "zdCalcEpi"
+   ]
+  }
+ },
+ {
+  "offset": 7652,
+  "class": "int",
+  "evidence": {
+   "load4": 12,
+   "int_cmp": 3,
+   "store4": 4,
+   "int_math": 4,
+   "arg_int": 3
+  },
+  "examples": {
+   "load4": [
+    "ZoidWpCoAtk",
+    "hitCalc",
+    "sMissileZoid1a",
+    "zdCalcEpi"
+   ],
+   "int_cmp": [
+    "ZoidWpCoAtk",
+    "sMissileZoid1a",
+    "zdCalcEpi"
+   ],
+   "store4": [
+    "ZoidWpCoAtk",
+    "sMissileZoid1a",
+    "zdCalcEpi"
+   ],
+   "int_math": [
+    "ZoidWpCoAtk",
+    "hitCalc",
+    "hitCalc2",
+    "sMissileZoid1a"
+   ],
+   "arg_int": [
+    "menu_sDispBattleEntryPersonZoidStatus",
+    "menu_sDispBattleSetZoidStatus",
+    "menu_sDispVsEntryPersonZoidStatus"
+   ]
+  }
+ },
+ {
+  "offset": 7656,
+  "class": "int",
+  "evidence": {
+   "store4": 3,
+   "load4": 6,
+   "int_math": 1,
+   "arg_int": 3
+  },
+  "examples": {
+   "store4": [
+    "ZoidWalkSumuSpd",
+    "zdCalcEpi"
+   ],
+   "load4": [
+    "ZoidWalkSumuSpd",
+    "menu_sDispBattleEntryPersonZoidStatus",
+    "menu_sDispDetailSetting",
+    "menu_sDispDetailZoidn"
+   ],
+   "int_math": [
+    "ZoidWalkSumuSpd"
+   ],
+   "arg_int": [
+    "menu_sDispBattleEntryPersonZoidStatus",
+    "menu_sDispBattleSetZoidStatus",
+    "menu_sDispVsEntryPersonZoidStatus"
+   ]
+  }
+ },
+ {
+  "offset": 7660,
+  "class": "float",
+  "evidence": {
+   "float": 4
+  },
+  "examples": {
+   "float": [
+    "aiEnemySearch_ReturnDistance",
+    "shadowSetZoid"
+   ]
+  }
+ },
+ {
+  "offset": 7772,
+  "class": "float",
+  "evidence": {
+   "float": 3
+  },
+  "examples": {
+   "float": [
+    "aiEnemySearch_ReturnDistance"
+   ]
+  }
+ },
+ {
+  "offset": 7936,
+  "class": "float",
+  "evidence": {
+   "float": 1
+  },
+  "examples": {
+   "float": [
+    "zdAI_freeAng"
+   ]
+  }
+ },
+ {
+  "offset": 7940,
+  "class": "int",
+  "evidence": {
+   "store4": 4,
+   "load4": 3,
+   "cmp_zero": 1,
+   "ptr_arith": 2,
+   "int_cmp": 2
+  },
+  "examples": {
+   "store4": [
+    "ZoidSetAnim",
+    "zdFreeAng"
+   ],
+   "load4": [
+    "zdAI_freeAng",
+    "zdFreeAng"
+   ],
+   "cmp_zero": [
+    "zdFreeAng"
+   ],
+   "ptr_arith": [
+    "zdFreeAng"
+   ],
+   "int_cmp": [
+    "zdAI_freeAng",
+    "zdFreeAng"
+   ]
+  }
+ },
+ {
+  "offset": 7944,
+  "class": "pointer",
+  "evidence": {
+   "store4": 2,
+   "load4": 45,
+   "ptr_deref": 46,
+   "cmp_zero": 17,
+   "arg_ptr": 2,
+   "ptr_arith": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_",
+    "ZoidPurge"
+   ],
+   "load4": [
+    "ZoidInit_",
+    "calcBaseB",
+    "calcBaseF",
+    "setDmg123"
+   ],
+   "ptr_deref": [
+    "ZoidInit_",
+    "calcBaseF",
+    "zdCoCoMinR",
+    "zdWp1SliderN"
+   ],
+   "cmp_zero": [
+    "ZoidInit_",
+    "calcBaseB",
+    "calcBaseF",
+    "setDmg123"
+   ],
+   "arg_ptr": [
+    "ZoidInit_",
+    "ZoidPurge"
+   ],
+   "ptr_arith": [
+    "ZoidMove"
+   ]
+  }
+ },
+ {
+  "offset": 7988,
+  "class": "pointer",
+  "evidence": {
+   "store4": 2,
+   "load4": 18,
+   "cmp_zero": 6,
+   "ptr_arith": 1,
+   "ptr_deref": 16,
+   "arg_ptr": 2
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_",
+    "ZoidPurge"
+   ],
+   "load4": [
+    "ZoidInit_",
+    "ZoidTurnL",
+    "ZoidTurnR",
+    "zdCoCoMinR"
+   ],
+   "cmp_zero": [
+    "ZoidActDmg3",
+    "ZoidInit_",
+    "ZoidTurnL",
+    "ZoidTurnR"
+   ],
+   "ptr_arith": [
+    "ZoidInit_"
+   ],
+   "ptr_deref": [
+    "ZoidInit_",
+    "ZoidTurnL",
+    "ZoidTurnR",
+    "zdCoCoMinR"
+   ],
+   "arg_ptr": [
+    "ZoidInit_",
+    "ZoidPurge"
+   ]
+  }
+ },
+ {
+  "offset": 7992,
+  "class": "pointer",
+  "evidence": {
+   "load4": 47,
+   "store4": 2,
+   "ptr_deref": 44,
+   "cmp_zero": 13,
+   "cmp_reg": 2,
+   "arg_ptr": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidInit_",
+    "calcBaseF",
+    "game0",
+    "zdCalcEpi"
+   ],
+   "store4": [
+    "ZoidInit_",
+    "ZoidPurge"
+   ],
+   "ptr_deref": [
+    "ZoidInit_",
+    "calcBaseB",
+    "calcBaseF",
+    "zdCalcEpi"
+   ],
+   "cmp_zero": [
+    "ZoidPutLandingXZ",
+    "calcBaseB",
+    "zdCalcEpi",
+    "zdGroundPoly"
+   ],
+   "cmp_reg": [
+    "ZoidActAtack",
+    "ZoidWalkSumuSpd"
+   ],
+   "arg_ptr": [
+    "ZoidPurge"
+   ]
+  }
+ },
+ {
+  "offset": 7996,
+  "class": "pointer",
+  "evidence": {
+   "store4": 2,
+   "load4": 26,
+   "cmp_zero": 7,
+   "ptr_deref": 70,
+   "cmp_reg": 5,
+   "ptr_arith": 5,
+   "arg_ptr": 1
+  },
+  "examples": {
+   "store4": [
+    "ZoidInit_",
+    "ZoidPurge"
+   ],
+   "load4": [
+    "stepMove",
+    "zdExecAI",
+    "zdOptionLoop",
+    "zdSmokeRecv"
+   ],
+   "cmp_zero": [
+    "ZoidPurge",
+    "stepMove",
+    "zdOptionLoop",
+    "zdWeaponChg"
+   ],
+   "ptr_deref": [
+    "stepMove",
+    "zdExecAI",
+    "zdOptionLoop",
+    "zdSmokeRecv"
+   ],
+   "cmp_reg": [
+    "zdAI_WaitMotion",
+    "zdAI_goPoint",
+    "zdAI_rotPoint",
+    "zdExecAI"
+   ],
+   "ptr_arith": [
+    "zdAI_goPoint",
+    "zdAI_rotPoint",
+    "zdExecAI"
+   ],
+   "arg_ptr": [
+    "ZoidPurge"
+   ]
+  }
+ },
+ {
+  "offset": 8000,
+  "class": "int",
+  "evidence": {
+   "load4": 3,
+   "cmp_zero": 3,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "zdGetBasePoly",
+    "zdWeaponChg"
+   ],
+   "cmp_zero": [
+    "zdGetBasePoly",
+    "zdWeaponChg"
+   ],
+   "store4": [
+    "ZoidAI"
+   ]
+  }
+ },
+ {
+  "offset": 8004,
+  "class": "int",
+  "evidence": {
+   "store4": 2,
+   "load4": 1,
+   "bit_math": 1
+  },
+  "examples": {
+   "store4": [
+    "infoLoadZoid",
+    "infoLoadZoid1"
+   ],
+   "load4": [
+    "aiPrologue"
+   ],
+   "bit_math": [
+    "aiPrologue"
+   ]
+  }
+ },
+ {
+  "offset": 8008,
+  "class": "int",
+  "evidence": {
+   "load4": 6,
+   "int_math": 5,
+   "ptr_arith": 1,
+   "store4": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidActDeath",
+    "zdGenePos",
+    "zdModeGene"
+   ],
+   "int_math": [
+    "ZoidActDeath",
+    "zdGenePos",
+    "zdModeGene"
+   ],
+   "ptr_arith": [
+    "ZoidActDeath"
+   ],
+   "store4": [
+    "ZoidActDeath"
+   ]
+  }
+ },
+ {
+  "offset": 8012,
+  "class": "int",
+  "evidence": {
+   "load4": 6,
+   "int_math": 5,
+   "ptr_arith": 1,
+   "store4": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidActDeath",
+    "zdGenePos",
+    "zdModeGene"
+   ],
+   "int_math": [
+    "ZoidActDeath",
+    "zdGenePos",
+    "zdModeGene"
+   ],
+   "ptr_arith": [
+    "ZoidActDeath"
+   ],
+   "store4": [
+    "ZoidActDeath"
+   ]
+  }
+ },
+ {
+  "offset": 8016,
+  "class": "int",
+  "evidence": {
+   "load4": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidActDeath"
+   ]
+  }
+ },
+ {
+  "offset": 8020,
+  "class": "int",
+  "evidence": {
+   "load4": 3,
+   "cmp_zero": 2,
+   "ptr_arith": 1,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidActDeath"
+   ],
+   "cmp_zero": [
+    "ZoidActDeath"
+   ],
+   "ptr_arith": [
+    "ZoidActDeath"
+   ],
+   "store4": [
+    "ZoidActDeath"
+   ]
+  }
+ },
+ {
+  "offset": 8024,
+  "class": "int",
+  "evidence": {
+   "load4": 2,
+   "cmp_zero": 1,
+   "ptr_arith": 1,
+   "store4": 1
+  },
+  "examples": {
+   "load4": [
+    "ZoidActDeath"
+   ],
+   "cmp_zero": [
+    "ZoidActDeath"
+   ],
+   "ptr_arith": [
+    "ZoidActDeath"
+   ],
+   "store4": [
+    "ZoidActDeath"
+   ]
+  }
+ },
+ {
+  "offset": 8028,
+  "class": "int",
+  "evidence": {
+   "store4": 3,
+   "load4": 5,
+   "cmp_zero": 1,
+   "int_math": 1,
+   "cmp_reg": 2,
+   "bit_math": 1
+  },
+  "examples": {
+   "store4": [
+    "zdCalcEpi",
+    "zdCalcPre"
+   ],
+   "load4": [
+    "menu_sDispDetailSetting",
+    "menu_sDispDetailZoidn",
+    "setDmg123",
+    "zdCalcEpi"
+   ],
+   "cmp_zero": [
+    "zdCalcEpi"
+   ],
+   "int_math": [
+    "setDmg123"
+   ],
+   "cmp_reg": [
+    "setDmg123"
+   ],
+   "bit_math": [
+    "setDmg123"
+   ]
+  }
+ },
+ {
+  "offset": 8032,
+  "class": "int",
+  "evidence": {
+   "load4": 2,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "zdCalcEpi",
+    "zdCalcWeaponS"
+   ],
+   "store4": [
+    "zdCalcPre",
+    "zdCalcWeaponS"
+   ]
+  }
+ },
+ {
+  "offset": 8036,
+  "class": "int",
+  "evidence": {
+   "load4": 2,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "zdCalcEpi",
+    "zdCalcWeaponS"
+   ],
+   "store4": [
+    "zdCalcPre",
+    "zdCalcWeaponS"
+   ]
+  }
+ },
+ {
+  "offset": 8040,
+  "class": "int",
+  "evidence": {
+   "load4": 2,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "zdCalcEpi",
+    "zdCalcWeaponS"
+   ],
+   "store4": [
+    "zdCalcPre",
+    "zdCalcWeaponS"
+   ]
+  }
+ },
+ {
+  "offset": 8044,
+  "class": "int",
+  "evidence": {
+   "store4": 1
+  },
+  "examples": {
+   "store4": [
+    "zdCalcPre"
+   ]
+  }
+ },
+ {
+  "offset": 8048,
+  "class": "int",
+  "evidence": {
+   "load4": 2,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "zdCalcEpi",
+    "zdCalcWeaponS"
+   ],
+   "store4": [
+    "zdCalcPre",
+    "zdCalcWeaponS"
+   ]
+  }
+ },
+ {
+  "offset": 8052,
+  "class": "int",
+  "evidence": {
+   "load4": 1,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "zdCalcWeaponS"
+   ],
+   "store4": [
+    "zdCalcPre",
+    "zdCalcWeaponS"
+   ]
+  }
+ },
+ {
+  "offset": 8056,
+  "class": "int",
+  "evidence": {
+   "load4": 4,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "ZoidWalkSumuSpd",
+    "zdCalcEpi",
+    "zdCalcWeaponS"
+   ],
+   "store4": [
+    "zdCalcPre",
+    "zdCalcWeaponS"
+   ]
+  }
+ },
+ {
+  "offset": 8060,
+  "class": "int",
+  "evidence": {
+   "load4": 5,
+   "store4": 3
+  },
+  "examples": {
+   "load4": [
+    "menu_sDispDetailSetting",
+    "zdCalc",
+    "zdCalcMan",
+    "zdCalcWeaponS"
+   ],
+   "store4": [
+    "zdCalcMan",
+    "zdCalcPre",
+    "zdCalcWeaponS"
+   ]
+  }
+ },
+ {
+  "offset": 8064,
+  "class": "int",
+  "evidence": {
+   "load4": 5,
+   "store4": 3
+  },
+  "examples": {
+   "load4": [
+    "menu_sDispDetailSetting",
+    "zdCalc",
+    "zdCalcMan",
+    "zdCalcWeaponS"
+   ],
+   "store4": [
+    "zdCalcMan",
+    "zdCalcPre",
+    "zdCalcWeaponS"
+   ]
+  }
+ },
+ {
+  "offset": 8068,
+  "class": "int",
+  "evidence": {
+   "load4": 3,
+   "store4": 3
+  },
+  "examples": {
+   "load4": [
+    "zdCalcEpi",
+    "zdCalcMan",
+    "zdCalcWeaponS"
+   ],
+   "store4": [
+    "zdCalcMan",
+    "zdCalcPre",
+    "zdCalcWeaponS"
+   ]
+  }
+ },
+ {
+  "offset": 8072,
+  "class": "int",
+  "evidence": {
+   "store4": 1,
+   "load4": 2
+  },
+  "examples": {
+   "store4": [
+    "zdCalcEpi"
+   ],
+   "load4": [
+    "menu_sDispDetailSetting",
+    "menu_sDispDetailZoidn"
+   ]
+  }
+ },
+ {
+  "offset": 8080,
+  "class": "int",
+  "evidence": {
+   "load4": 2,
+   "store4": 2
+  },
+  "examples": {
+   "load4": [
+    "zdCalcEpi",
+    "zdCalcWeaponS"
+   ],
+   "store4": [
+    "zdCalcPre",
+    "zdCalcWeaponS"
+   ]
+  }
+ },
+ {
+  "offset": 8084,
+  "class": "int",
+  "evidence": {
+   "store4": 1,
+   "load4": 4
+  },
+  "examples": {
+   "store4": [
+    "zdCalcEpi"
+   ],
+   "load4": [
+    "menu_sDispDetailSetting",
+    "menu_sDispDetailZoidn",
+    "menu_sDispVsEntryPersonZoidStatus"
+   ]
+  }
+ }
+]

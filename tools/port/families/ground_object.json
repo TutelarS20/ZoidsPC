@@ -1,0 +1,11 @@
+﻿{
+    "prefix":  "GO",
+    "embed":  [
+
+              ],
+    "family":  "GObj3:0xA0",
+    "passive":  [
+                    "GroundObject:0x80"
+                ],
+    "array":  "obj"
+}

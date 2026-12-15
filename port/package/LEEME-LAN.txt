@@ -1,0 +1,67 @@
+LAN DE ZOIDS BLASTER
+====================
+
+REQUISITOS
+- Ambos jugadores deben usar el mismo build.
+- Ambos deben tener los mismos datos extraidos de VS III.
+- El anfitrion es el piloto 1.
+
+PREPARAR LOS DATOS
+1. Ejecuta zoids_launcher.exe en cada ordenador para extraer los datos
+   de su propio disco de VS III.
+2. La carpeta por defecto es data-vs3, junto a zoids_bl.exe.
+3. Si la carpeta esta en otro sitio, edita la variable DATOS al principio
+   del BAT que vayas a usar.
+
+ZERO TIER
+1. Instala ZeroTier y unete a la misma red ZeroTier que tu amigo.
+2. El anfitrion ejecuta JUGAR-ANFITRION.bat.
+3. El anfitrion pasa al amigo la IPv4 que corresponde al adaptador
+   ZeroTier (el BAT muestra las direcciones detectadas).
+4. El amigo ejecuta JUGAR-UNIRSE.bat e introduce esa IP.
+5. Comprobad la conexion haciendo ping a la IP ZeroTier del otro ordenador.
+
+FIREWALL DE WINDOWS
+En el ordenador anfitrion, abre una consola como administrador y ejecuta:
+
+netsh advfirewall firewall add rule name=ZoidsLAN dir=in action=allow protocol=UDP localport=29452
+
+Si Windows pregunta por el acceso de la aplicacion, permite zoids_bl.exe
+en la red que corresponda.
+
+JUGAR
+- JUGAR-ANFITRION.bat: inicia un duelo 1v1 y el anfitrion es el piloto 1.
+- JUGAR-UNIRSE.bat: conecta con la IP del anfitrion.
+- Los dos usan su guardado propio en .\save-lan.
+- Tambien se puede pasar el parametro coop a cualquiera de los dos BAT.
+  Ejemplo: JUGAR-ANFITRION.bat coop
+- JUGAR-COOP-ANFITRION.bat y JUGAR-COOP-UNIRSE.bat son accesos directos
+  para la mision cooperativa M021.
+
+AVISO: el coop M021 es experimental.
+
+==============================================================
+NUEVO: ZOIDS BATTLE ONLINE COOP (desde el menu, experimental)
+==============================================================
+
+Ademas de los .bat, el modo cooperativo se juega desde el menu del juego
+(abre el juego normal, sin .bat, con tus datos VS III extraidos):
+
+  Titulo -> ZOIDS BATTLE -> ONLINE -> NEW (partida nueva) o LOAD (cargar)
+  -> elige un slot de guardado -> HOST o JOIN
+
+  * HOST: espera a que tu amigo se conecte. Dale tu IP de ZeroTier.
+  * JOIN: escribe la IP del anfitrion con la cuadricula (digitos, "."),
+    DELETE borra y CONNECT conecta.
+  * El garaje online es el garaje nativo del juego (FARM, montaje, tienda
+    y pintura). El host usa su partida guardada y el invitado usa los Zoids
+    del host. El dinero es compartido y solo el host guarda la partida.
+    Ves a tu companero en el HUD. Cuando ambos pulsan READY desde el garaje,
+    empieza la batalla en el mismo bando contra la CPU.
+
+Notas:
+  * Los dos necesitan el mismo build y los mismos datos extraidos.
+  * El host necesita UDP entrante en el puerto 29452 (ver arriba).
+  * Es experimental: si algo falla, anota que pantalla era y que hacia el
+    otro jugador, y guarda el log del juego.
+  * Los .bat de arriba siguen funcionando (duelo 1v1 y coop M021).

@@ -1,0 +1,334 @@
+/* Entry point of the native port: sets up the host side, then runs the game's main().
+
+   --game bl|vs3 picks the game's data (Zoids Battle Legends or Zoids VS III); other options
+   are in config.c's header. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <limits.h>
+
+#include <SDL3/SDL.h>
+
+#include "port.h"
+#include "port_debug.h"
+#include "paint.h"
+#include "port_game.h"
+#include "port_host.h"
+#include "net_internal.h"
+#include "net_zoids.h"
+
+extern void zoids_main(void); /* the game's main(), renamed by -Dmain=zoids_main */
+extern void port_watchdog_start(void);
+
+PortConfig g_port;
+int port_dash_log_enabled;
+int port_debug_kill_key_enabled;
+int port_debug_kill_seconds = -1;
+int port_debug_kill_human = -1; /* 0=Host, 1=Join */
+int port_debug_kill_scenario;
+
+static int parse_kill_seconds(const char *text, int *value)
+{
+    int n = 0;
+    if (!*text) return 0;
+    for (; *text; ++text) {
+        if (*text < '0' || *text > '9') return 0;
+        const int digit = *text - '0';
+        if (n > (INT_MAX / 60 - digit) / 10) return 0;
+        n = n * 10 + digit;
+    }
+    *value = n;
+    return 1;
+}
+
+static int parse_mission(const char *text, int *value)
+{
+    int n = 0;
+    if (!text || !*text) return 0;
+    for (const char *p = text; *p; ++p) {
+        if (*p < '0' || *p > '9') return 0;
+        int digit = *p - '0';
+        if (n > (21 - digit) / 10) return 0;
+        n = n * 10 + digit;
+    }
+    if (n != 21) return 0;
+    *value = n;
+    return 1;
+}
+
+static int game_thread(void *unused)
+{
+    (void)unused;
+    if (!net_accept()) exit(1);
+    port_watchdog_start(); /* watches (and profiles) this thread */
+    zoids_main();
+    port_log_flush();
+    exit(0);
+}
+
+int main(int argc, char **argv)
+{
+    int direct = 0;
+    int role = NET_OFF;
+    int coop = 0;
+    int mission = 0;
+    int solo_debug = 0;
+    const char *join_ip = NULL;
+    int lobby_debug = NET_OFF;
+    const char *lobby_ip = NULL;
+    int squad_debug = 0;
+    int battle_debug = NET_OFF;
+    const char *battle_ip = NULL;
+    unsigned battle_arena = 0;
+    int debug_port = 0;
+    const char *dbg_list = 0, *dvd_path_test = NULL;
+    unsigned long reset_code = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--zoids-lobby-debug")) {
+            if (lobby_debug || i + 1 >= argc) goto bad_lobby_debug;
+            const char *mode = argv[++i];
+            if (!strcmp(mode, "host")) {
+                lobby_debug = NET_HOST;
+            } else if (!strcmp(mode, "join") && i + 1 < argc && argv[i+1][0] != '-') {
+                lobby_debug = NET_JOIN;
+                lobby_ip = argv[++i];
+            } else goto bad_lobby_debug;
+        } else if (!strcmp(argv[i], "--zoids-battle-debug") || !strcmp(argv[i], "--squad-test")) {
+            squad_debug = !strcmp(argv[i], "--squad-test");
+            if (battle_debug || i + 1 >= argc) goto bad_battle_debug;
+            const char *mode = argv[++i];
+            if (!strcmp(mode, "host")) {
+                battle_debug = NET_HOST;
+            } else if (!strcmp(mode, "join") && i + 1 < argc &&
+                       argv[i + 1][0] != '-') {
+                battle_debug = NET_JOIN;
+                battle_ip = argv[++i];
+            } else goto bad_battle_debug;
+        } else if (!strcmp(argv[i], "--arena") && i + 1 < argc) {
+            const char *a = argv[++i];
+            if (a[0] != 'B' || a[1] < '0' || a[1] > '9' ||
+                a[2] < '0' || a[2] > '9' || a[3] < '0' || a[3] > '9' ||
+                a[4] != '\0') goto bad_battle_debug;
+            battle_arena = (unsigned)((a[1] - '0') * 100 +
+                                      (a[2] - '0') * 10 + a[3] - '0');
+        } else if (!strcmp(argv[i], "--coop")) {
+            coop = 1;
+        } else if (!strcmp(argv[i], "--solo-debug")) {
+            solo_debug = 1;
+        } else if (!strcmp(argv[i], "--coop-mission")) {
+            if (i + 1 >= argc || !parse_mission(argv[i + 1], &mission)) {
+                fprintf(stderr, "LAN: --coop-mission currently supports decimal mission 21 only\n");
+                return 1;
+            }
+            ++i;
+            coop = 1;
+        } else if (!strcmp(argv[i], "--host") || !strcmp(argv[i], "--join")) {
+            if (role || (!strcmp(argv[i], "--join") && i + 1 == argc)) {
+                fprintf(stderr, "LAN: use --host or --join IPv4\n");
+                return 1;
+            }
+            role = !strcmp(argv[i], "--host") ? NET_HOST : NET_JOIN;
+            if (role == NET_JOIN) join_ip = argv[++i];
+            direct = 1;
+        } else if (!strcmp(argv[i], "--disc") && i + 1 < argc)
+            g_port.disc_root = argv[++i];
+        else if (!strcmp(argv[i], "--game") && i + 1 < argc) {
+            /* which game's data runs in the engine; port_config_paths fills it in from the
+               data when the flag is missing */
+            if (!strcmp(argv[i + 1], "bl"))
+                port_game = PORT_GAME_BL;
+            else if (!strcmp(argv[i + 1], "vs3"))
+                port_game = PORT_GAME_VS3;
+            else
+                port_log("config: unknown game '%s' (--game bl|vs3), running Battle Legends\n", argv[i + 1]);
+            i++;
+        }
+        else if (!strcmp(argv[i], "--campaign") && i + 1 < argc) {
+            if (!strcmp(argv[i + 1], "bl") || !strcmp(argv[i + 1], "bl_story") || !strcmp(argv[i + 1], "vs2"))
+                port_campaign = PORT_CAMPAIGN_BL;
+            else if (!strcmp(argv[i + 1], "vs3") || !strcmp(argv[i + 1], "default"))
+                port_campaign = PORT_CAMPAIGN_DEFAULT;
+            else
+                port_log("config: unknown campaign '%s' (--campaign vs3|bl), using default\n", argv[i + 1]);
+            i++;
+        }
+        else if (!strcmp(argv[i], "--save") && i + 1 < argc)
+            g_port.save_root = argv[++i];
+        else if (!strcmp(argv[i], "--input") && i + 1 < argc)
+            g_port.input_script = argv[++i];
+        else if (!strcmp(argv[i], "--trace-stubs"))
+            g_port.trace_stubs = 1;
+        else if (!strcmp(argv[i], "--child"))
+            g_port.child = 1;
+        else if (!strcmp(argv[i], "--headless"))
+            g_port.headless = 1;
+        else if (!strcmp(argv[i], "--shots") && i + 1 < argc)
+            g_port.shot_dir = argv[++i];
+        else if (!strcmp(argv[i], "--shot") && i + 1 < argc) {
+            char *end;
+            g_port.shot_frame = strtol(argv[++i], &end, 0);
+            if (*end == '/')
+                g_port.shot_period = strtol(end + 1, NULL, 0);
+        } else if (!strcmp(argv[i], "--direct"))
+            direct = 1;
+        else if (!strcmp(argv[i], "--dvd-path-test") && i + 1 < argc)
+            dvd_path_test = argv[++i];
+        else if (!strcmp(argv[i], "--debug"))
+            port_debug_kill_key_enabled = 1;
+        else if (!strcmp(argv[i], "--debug-kill-enemies")) {
+            port_debug_kill_key_enabled = 1;
+            port_debug_kill_seconds = 5;
+        } else if (!strncmp(argv[i], "--debug-kill-enemies=",
+                            sizeof "--debug-kill-enemies=" - 1)) {
+            if (!parse_kill_seconds(argv[i] + sizeof "--debug-kill-enemies=" - 1,
+                                    &port_debug_kill_seconds)) {
+                fprintf(stderr, "ZOIDS BATTLE: --debug-kill-enemies=N needs nonnegative whole seconds\n");
+                return 1;
+            }
+            port_debug_kill_key_enabled = 1;
+        } else if (!strcmp(argv[i], "--debug-kill-human=host") ||
+                   !strcmp(argv[i], "--debug-kill-human=join")) {
+            port_debug_kill_human = !strcmp(argv[i], "--debug-kill-human=join");
+            port_debug_kill_key_enabled = 1;
+            port_debug_kill_seconds = 5;
+        } else if (!strcmp(argv[i], "--debug-kill-human-victory")) {
+            port_debug_kill_scenario = 1;
+            port_debug_kill_key_enabled = 1;
+            port_debug_kill_seconds = 5;
+        } else if (!strcmp(argv[i], "--debug-kill-both-humans")) {
+            port_debug_kill_scenario = 2;
+            port_debug_kill_key_enabled = 1;
+            port_debug_kill_seconds = 5;
+        } else if (!strcmp(argv[i], "--debug-port") && i + 1 < argc)
+            debug_port = (int)strtol(argv[++i], NULL, 0);
+        else if (!strcmp(argv[i], "--dbg") && i + 1 < argc)
+            dbg_list = argv[++i];
+        else if (!strcmp(argv[i], "--reset-code") && i + 1 < argc)
+            reset_code = strtoul(argv[++i], NULL, 0);
+    }
+    if (role == NET_JOIN || battle_debug == NET_JOIN) {
+        port_debug_kill_key_enabled = 0;
+        port_debug_kill_seconds = -1;
+        port_debug_kill_human = -1;
+        port_debug_kill_scenario = 0;
+    }
+    /* startup values for the named debug ints: ZOIDS_DBG first, then --dbg (so the
+       command line wins); same "name=value,..." list as the `set` command's parts */
+    const char *dbg_env = getenv("ZOIDS_DBG");
+    if (dbg_env)
+        port_dbg_parse(dbg_env);
+    if (dbg_list)
+        port_dbg_parse(dbg_list);
+    port_config_load(argc, argv);
+    port_config_paths();
+    if (lobby_debug) {
+        if (role || coop || mission || solo_debug || dvd_path_test) goto bad_lobby_debug;
+        if (!PORT_IS_VS3 || PORT_IS_BL_CAMPAIGN) {
+            fprintf(stderr, "ZOIDS LOBBY: --zoids-lobby-debug requires VS III data and campaign\n");
+            return 1;
+        }
+        return zoids_lobby_debug(lobby_debug == NET_HOST, lobby_ip);
+    }
+    if (battle_debug) {
+        if (role || coop || mission || solo_debug || dvd_path_test ||
+            !PORT_IS_VS3 || PORT_IS_BL_CAMPAIGN || !battle_arena) {
+            fprintf(stderr, "ZOIDS BATTLE: use VS III, --zoids-battle-debug host|join IPv4 --arena B005\n");
+            return 1;
+        }
+        if (!(squad_debug ? zoids_squad_test_start : zoids_battle_debug_start)(battle_debug == NET_HOST, battle_ip,
+                                      battle_arena)) {
+            fprintf(stderr, "ZOIDS BATTLE: arena B%03u is unavailable or not in the local catalog\n",
+                    battle_arena);
+            return 1;
+        }
+        direct = 1;
+    }
+    if (mission && !port_bl_available) {
+        fprintf(stderr, "LAN: Battle Legends content is missing or incomplete.\n");
+        return 1;
+    }
+    if ((coop || mission) && !role) {
+        fprintf(stderr, "LAN: --coop and --coop-mission require --host or --join\n");
+        return 1;
+    }
+    if (solo_debug && (role != NET_HOST || mission != 21)) {
+        fprintf(stderr, "LAN: --solo-debug is limited to --host --coop-mission 21\n");
+        return 1;
+    }
+    net_set_coop(coop);
+    net_set_mission(mission);
+    net_set_solo_debug(solo_debug);
+    if (role && (!PORT_IS_VS3 || !net_start(role, join_ip))) {
+        fprintf(stderr, "LAN: VS III data, a valid IPv4 address and available UDP port required\n");
+        return 1;
+    }
+    if (role) {
+        if (net_mission())
+            port_log("LAN: mission coop requested: M%03d (host/join)\n", net_mission());
+        else if (net_coop())
+            port_log("LAN: coop requested: game_type=5, roster=4 Shield Liger (2 human team 0, 2 AI team 1)\n");
+        _putenv_s("ZOIDS_MENU_SCENE", "0");
+        g_port.skip_movies = 1;
+    }
+    if (battle_debug) g_port.skip_movies = 1;
+    if (dvd_path_test) {
+        const int entry = port_dvd_entry(dvd_path_test);
+        fprintf(stderr, "disc lookup: %s -> %s (%lld bytes)\n", dvd_path_test, port_dvd_entry_path(entry),
+                port_dvd_entry_size(entry));
+        return entry < 0;
+    }
+    if (!g_port.child && !direct && port_use_launcher())
+        return port_launcher(argc, argv);
+    if (PORT_IS_VS3 && !battle_debug && !role) port_paint_prepare(g_port.disc_root);
+    port_config_load_mods();
+    port_log("zoids_bl: disc files at %s, memory cards in %s\n", g_port.disc_root, g_port.save_root);
+    if (PORT_IS_BL_CAMPAIGN)
+        port_log("zoids_bl: Battle Legends story campaign enabled on VS III (save file: %s)\n",
+                 port_card_filename("ZOIDSVS2.TEA"));
+    if (reset_code)
+        port_reset_restore(reset_code);
+    const char *dash_log = getenv("ZOIDS_DASH_LOG");
+    port_dash_log_enabled = dash_log && !strcmp(dash_log, "1");
+    if (!g_port.headless && !port_window_init()) {
+        port_log("no window: running headless\n");
+        g_port.headless = 1;
+    }
+    /* without a window the renderer still runs when frames are to be captured */
+    if (g_port.headless && g_port.shot_frame > 0)
+        port_gfx_init_offscreen();
+    port_audio_init();
+    /* the TCP debug server (--debug-port, or ZOIDS_DEBUG_PORT): after the window, before the
+       game starts; not started when neither is given */
+    if (debug_port <= 0) {
+        const char *env = getenv("ZOIDS_DEBUG_PORT");
+        if (env)
+            debug_port = (int)strtol(env, NULL, 0);
+    }
+    if (debug_port > 0)
+        port_debug_server_start(debug_port);
+    if (!g_port.headless) {
+        /* the window stays on the main thread (SDL wants its events and swapchain there) and
+           shows pictures at the display's rate; the game gets a thread of its own */
+        SDL_PropertiesID props = SDL_CreateProperties();
+        SDL_SetPointerProperty(props, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, (void *)game_thread);
+        SDL_SetStringProperty(props, SDL_PROP_THREAD_CREATE_NAME_STRING, "game");
+        SDL_SetNumberProperty(props, SDL_PROP_THREAD_CREATE_STACKSIZE_NUMBER, 64 << 20);
+        SDL_Thread *t = SDL_CreateThreadWithProperties(props);
+        SDL_DestroyProperties(props);
+        if (!t)
+            port_fatal("could not start the game thread: %s", SDL_GetError());
+        SDL_DetachThread(t);
+        port_window_loop();
+    }
+    if (!net_accept()) return 1;
+    port_watchdog_start();
+    zoids_main();
+    return 0;
+
+bad_lobby_debug:
+    fprintf(stderr, "ZOIDS LOBBY: use --zoids-lobby-debug host|join IPv4 without legacy LAN flags\n");
+    return 1;
+bad_battle_debug:
+    fprintf(stderr, "ZOIDS BATTLE: use --zoids-battle-debug host|join IPv4 --arena B005\n");
+    return 1;
+}

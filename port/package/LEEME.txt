@@ -1,0 +1,66 @@
+Zoids PC — Alfa
+==============
+
+Este paquete permite instalar y jugar Zoids Battle Legends y Zoids VS III en PC.
+No incluye datos de los juegos: debes tener el disco original y proporcionar tu
+propia imagen de disco.
+
+Battle Legends se instala como contenido adicional para la campaña que se abre
+desde el modo Mission de VS III. Para jugar esa campaña, instala los dos juegos
+en la misma carpeta. El lanzador utiliza una sola instalación de los ejecutables.
+
+La licencia del port y los avisos de terceros se incluyen en LICENSE, NOTICE,
+CREDITS.md y la carpeta licenses.
+
+Requisitos: Windows 10/11 de 64 bits, GPU compatible con Vulkan o D3D12 y
+aproximadamente 2 GB de espacio libre por juego.
+
+Instalación: descomprime el paquete en una carpeta donde puedas escribir (por
+ejemplo, %LOCALAPPDATA%\ZoidsPC) y ejecuta zoids_launcher.exe. En «Setup wizard»
+elige primero el idioma del lanzador y del juego. Si ya tienes los datos,
+pulsa «Usar data-vs3 existente» y elige la carpeta que contiene menu y
+etc/n_Zoid.dat. También puedes elegir una carpeta de destino y la imagen
+de VS III. Puedes añadir Battle Legends.
+Se admiten ISO, GCM y CISO. En «Startup» elige el idioma y el renderizador.
+Vulkan es la opción predeterminada en instalaciones nuevas. También puedes
+activar pantalla completa y saltar los videos iniciales y las demos del título.
+En «Graphics» elige los componentes opcionales y confirma con «Install». Puedes omitir la preparación de pintura.
+
+El asistente también permite instalar solo los escaladores. Deja ambos discos
+en blanco y elige AMD FSR y Frame Generation (471 MB), Intel XeSS (92 MB) o
+NVIDIA DLSS para RTX (276 MB). El instalador verifica las descargas oficiales
+y las DLL con SHA-256. No sustituye DLL diferentes. Elige el escalador en
+CONFIG > Rendering. Las descargas son opcionales.
+Para RVZ o NKit, el lanzador busca DolphinTool.exe y convierte la imagen a
+un ISO temporal. Si no lo encuentra, consigue Dolphin en
+https://dolphin-emu.org/download/ y pon DolphinTool.exe junto al lanzador,
+o convierte la imagen a ISO en Dolphin. Para NKit puede hacer falta un ISO
+recuperado o una copia limpia del disco. La conversión necesita más espacio.
+
+Para VS III puedes seleccionar tu propio parche de inglés .xdelta después
+de elegir una imagen limpia japonesa del juego (GZVJ). Extrae el .xdelta del archivo RAR
+primero. El parche no está incluido.
+
+En Battle Legends, «Japanese voices (Vs. II)» permite instalar las voces de
+tu propia imagen japonesa de Zoids VS. II. Puedes cambiar entre inglés y
+japonés en el lanzador. Las voces sin equivalente japonés quedan en inglés.
+
+Pulsa «Play» para jugar. Si quieres, puedes crear accesos directos en el
+escritorio y en el menú Inicio durante la instalación.
+
+Ajusta la imagen, los gráficos y la iluminación en CONFIG dentro del juego.
+Elige el renderizador, la transformación por GPU y la carga de texturas HD
+en Settings → Launch options del lanzador. Los controles y la configuración
+están en zoids_pc.ini. F11 cambia la pantalla completa.
+
+Para desinstalar, elimina esta carpeta y los accesos directos del escritorio y
+del menú Inicio. Esto también elimina las partidas guardadas de esta carpeta.
+
+Código fuente de esta versión (AGPL-3.0-only)
+https://github.com/krisis111/ZoidsPC/tree/v0.1.0-alpha
+
+Elige Español en CONFIG > Display > Language para traducir la interfaz y las
+dos campañas. El catálogo se encuentra en translations/es.ini. Los datos de
+disco, el parche inglés y las DLL opcionales de escalado se instalan aparte.
+El cooperativo de 2 a 4 jugadores se abre desde ZOIDS BATTLE > ONLINE.
+Las campañas de Mission Mode son para un jugador. El cooperativo es experimental. Usa redes de confianza y respalda tus partidas.

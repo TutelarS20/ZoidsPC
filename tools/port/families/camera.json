@@ -1,0 +1,19 @@
+﻿{
+    "prefix":  "CS",
+    "embed":  [
+
+              ],
+    "family":  "Cam3,CameraState2,CameraState3:0x590",
+    "passive":  [
+                    "CameraState:0x51C",
+                    "CameraState:0xC",
+                    "CameraState3:0x264",
+                    "CameraState3:0x248",
+                    "CameraState3:0x1CC",
+                    "CameraState3:0x25C",
+                    "MessageCamera:0x1C8",
+                    "CamTmpV2:0x344",
+                    "CamMine:0x1B4"
+                ],
+    "array":  "sCamera"
+}
