@@ -4,11 +4,28 @@
 #include <string.h>
 
 #include "port.h"
+#include "localization.h"
+#include "port_ui_game.h"
+#include <SDL3/SDL.h>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #endif
+
+static void SDLCALL open_bug_report(void *unused)
+{
+    (void)unused;
+    port_log_flush();
+    if (!port_launch_report(0))
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Zoids PC",
+            port_tr("Could not open the launcher. Check that zoids_launcher.exe is installed."), NULL);
+}
+
+void port_pause_report(void)
+{
+    SDL_RunOnMainThread(open_bug_report, NULL, false);
+}
 
 #define FIX_FILE "reset_fix.bin"
 
@@ -69,6 +86,35 @@ static void append_arg(char *cmd, size_t n, const char *arg)
     cmd[len] = 0;
 }
 
+/* A draft must survive the supervised game and must not inherit its log handle. */
+int port_launch_report(unsigned long error)
+{
+    const char *base = SDL_GetBasePath();
+    if (!base) return 0;
+    char exe[4096], code[16], cmd[32768] = {0};
+    if (SDL_snprintf(exe, sizeof exe, "%szoids_launcher.exe", base) >= (int)sizeof exe) return 0;
+    SDL_snprintf(code, sizeof code, "%lu", error);
+    const char *args[] = {exe, "--report", "--ini", port_config_ini_path(),
+                          "--language", port_locale_code(), error ? "--crash" : NULL, code, NULL};
+    for (int i = 0; args[i]; ++i)
+        append_arg(cmd, sizeof cmd, args[i]);
+    WCHAR command[32768];
+    STARTUPINFOW si = {sizeof si};
+    PROCESS_INFORMATION pi;
+    DWORD flags = CREATE_BREAKAWAY_FROM_JOB;
+    for (;;) {
+        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cmd, -1, command, SDL_arraysize(command)))
+            return 0;
+        if (CreateProcessW(NULL, command, NULL, NULL, FALSE, flags, NULL, NULL, &si, &pi))
+            break;
+        if (!flags || GetLastError() != ERROR_ACCESS_DENIED) return 0;
+        flags = 0; /* A third-party job may forbid leaving it. */
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return 1;
+}
+
 /* returns the exit code to end the launcher with */
 int port_launcher(int argc, char **argv)
 {
@@ -76,7 +122,7 @@ int port_launcher(int argc, char **argv)
     GetModuleFileNameA(NULL, exe, sizeof exe);
     HANDLE job = CreateJobObjectA(NULL, NULL);
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim = {0};
-    lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
     SetInformationJobObject(job, JobObjectExtendedLimitInformation, &lim, sizeof lim);
     static char cmd[32768];
     cmd[0] = 0;
@@ -96,11 +142,15 @@ int port_launcher(int argc, char **argv)
     GetExitCodeProcess(pi.hProcess, &exit_code);
     CloseHandle(pi.hProcess);
     CloseHandle(job);
+    // The normal launcher owns the prompt. A direct double-click has only this supervisor.
+    if (exit_code && !SDL_getenv("ZOIDS_LOG_CAPTURED") && !g_port.headless)
+        port_launch_report(exit_code);
     return (int)exit_code;
 }
 
 int port_use_launcher(void) { return !IsDebuggerPresent(); }
 #else
+int port_launch_report(unsigned long error) { (void)error; return 0; }
 int port_launcher(int argc, char **argv)
 {
     (void)argc, (void)argv;

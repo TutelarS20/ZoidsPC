@@ -20,6 +20,8 @@ void port_locale_menu(const unsigned int *offsets, int count, const unsigned cha
 void port_locale_map(const void *base, int mode, int number);
 const char *port_campaign_text(const char *src);
 const char *port_translation(const char *key);
+void port_disc_name(char *out, int capacity, const char *kind, int id, const char *source, const char *fallback);
+const char *port_name_translation(const char *kind, int id, const char *source, const char *fallback);
 void port_disc_text(char *out, int capacity, const char *src, int limit);
 void port_menu_text(char *out, int capacity, const char *src);
 

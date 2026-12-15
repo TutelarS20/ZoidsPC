@@ -298,7 +298,7 @@ void menu_sDispBattleShopZoidHaveZoidList(void)
             const int type = owned_list ? IveSave[0].owned_zoids[index] : IveSave[0].zoid_list[index];
             if (type < 0 || type >= 300)
                 continue;
-            sprintf(shop.rows[row].name, "%.52s", Tea_zoiddat[type].name);
+            port_zoid_name(shop.rows[row].name, sizeof shop.rows[row].name, type);
             shop.rows[row].portrait_hash = owned_list ? port_owned_portrait(&IveSave[0], index, nullptr)
                                                       : port_catalog_portrait_hash(type);
             if (!owned_list && row == shop.selected)

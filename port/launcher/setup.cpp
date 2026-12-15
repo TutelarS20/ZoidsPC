@@ -71,6 +71,12 @@ void SetupWizard::picked(const std::string &path, const std::string &failure)
     }
 }
 
+void draw_patch_source()
+{
+    ImGui::TextLinkOpenURL(port_tr("Get the English patch by Traceytrace"),
+                           "https://www.romhacking.net/translations/6799/");
+}
+
 void SetupWizard::discs()
 {
     auto row = [&](Pick id, const char *label, std::string &path, const char *hint, bool removable) {
@@ -98,8 +104,11 @@ void SetupWizard::discs()
             startup[DataDir] = original[DataDir];
         } else ImGui::TextWrapped("%s", startup[DataDir].c_str());
     } else row(Pick::VS3, port_tr("VS III disc"), image[1], port_tr("Japanese disc (GZVJ)"), true);
+    draw_patch_source();
+    if (existing)
+        ImGui::TextWrapped("%s", port_tr("The patch requires a clean Japanese disc. Use Reinstall for local data-vs3 or choose a new data folder."));
     if (!image[1].empty()) {
-        row(Pick::Patch, port_tr("English patch"), patch, port_tr("Optional .xdelta for a clean Japanese image"), true);
+        row(Pick::Patch, port_tr("English patch"), patch, port_tr("Optional .rar, .zip or .xdelta for a clean Japanese disc"), true);
         ImGui::Checkbox(port_tr("Prepare Paint Workshop after extraction"), &paint);
     }
     row(Pick::BL, "Battle Legends", image[0], port_tr("Optional US disc or Japanese VS II"), true);
@@ -281,6 +290,7 @@ void draw_install_progress(InstallJob *job)
     else
         switch (job->step.load()) {
         case InstallJob::Converting: status = port_tr("Converting to ISO with DolphinTool..."); break;
+        case InstallJob::ReadingPatch: status = port_tr("Extracting the English patch..."); break;
         case InstallJob::Patching: status = port_tr("Applying the English patch..."); break;
         case InstallJob::Unpacking: status = port_tr("Unpacking disc image..."); break;
         case InstallJob::ConvertingData: status = port_tr("Converting game data..."); break;

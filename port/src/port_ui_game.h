@@ -249,8 +249,15 @@ struct PortResult {
 void port_ui_result(const struct PortResult *r);
 
 /* the battle PAUSE menu (sDispPause in src/ui/s_disp.cpp), every frame it is up */
+enum { PORT_PAUSE_RESUME, PORT_PAUSE_EXIT_OR_RETRY, PORT_PAUSE_REPORT, PORT_PAUSE_COUNT };
+static inline int port_pause_move(int selection, int up, int enhanced)
+{
+    const int rows = enhanced ? PORT_PAUSE_COUNT : 2;
+    return (selection + (up ? rows-1 : 1)) % rows;
+}
+void port_pause_report(void);
 struct PortPause {
-    int sel; /* menuRet: 0 RETURN GAME, 1 EXIT GAME or online RETRY */
+    int sel;
     int online, ready, peer_ready;
 };
 void port_ui_pause(const struct PortPause *p);

@@ -24,7 +24,7 @@ inline constexpr LaunchOption launch_catalog[] = {
     {"--window", "WxH", "1280x720", "Desktop window size in pixels.", LaunchOptionGroup::Common, false},
     {"--desktop", "N", "2", "Open the window on virtual desktop N (1-based).", LaunchOptionGroup::Common, false},
     {"--scale", "N", "2", "Render scale 1-8 (decimals allowed), a resolution like 1080p, or auto.", LaunchOptionGroup::Common, false},
-    {"--aspect", "RATIO", "16:9", "Picture aspect: 4:3, 16:9, 16:10, 21:9, a decimal ratio, or auto.", LaunchOptionGroup::Common, false},
+    {"--aspect", "RATIO", "auto", "Picture aspect: 4:3, 16:9, 16:10, 21:9, a decimal ratio, or auto.", LaunchOptionGroup::Common, false},
     {"--vsync", nullptr, nullptr, "Enable vertical sync.", LaunchOptionGroup::Common, false},
     {"--no-vsync", nullptr, nullptr, "Disable vertical sync.", LaunchOptionGroup::Common, false},
     {"--interp", nullptr, nullptr, "Enable frame interpolation.", LaunchOptionGroup::Common, false},

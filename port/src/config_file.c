@@ -33,7 +33,7 @@ static const char default_ini[] =
     "; picture shape: 4:3 (original), 16:9, 16:10, 21:9, any W:H, or auto (the monitor's shape).\n"
     "; Wider than 4:3 shows more of the battle at the sides; menus adapted to wide pictures\n"
     "; spread their panels to the edges, the rest stays 4:3 in the middle.\n"
-    "aspect = 4:3\n"
+    "aspect = auto\n"
     "\n"
     "; rain: 0 = vanilla, 1 = replaced, 2 = off\n"
     "rain_mode = 1\n"

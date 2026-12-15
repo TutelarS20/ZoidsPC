@@ -141,6 +141,7 @@ void port_gfx_present_done(int submitted);
 void port_window_loop(void);    /* main thread: events and pictures until the game ends */
 int port_window_threaded(void); /* the game runs on its own thread and the window on the main one */
 void *port_window_hwnd(void);   /* the window's HWND (NULL without one), for the debug server */
+int port_pad_recent(void);
 void port_input_event(const void *sdl_event); /* SDL_Event from the window's event pump */
 
 /* debug-server input (port/src/input.c, driven by port/src/debug_server.c) */
@@ -212,6 +213,7 @@ int port_ui_offscreen_ready(void);
 /* launcher and legacy reset fixtures (port/src/reset.c) */
 int port_use_launcher(void);
 int port_launcher(int argc, char **argv);
+int port_launch_report(unsigned long error);
 void port_reset_restore(unsigned long code);
 unsigned long port_reset_code(void);
 

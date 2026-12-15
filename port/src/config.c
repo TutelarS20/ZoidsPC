@@ -7,7 +7,7 @@
     [video]
     render_scale = 2        ; 1..8 times the GameCube's 640x480 (decimals too), lines like
                            ; 1080p, or auto (the monitor's height)
-   aspect = 4:3            ; 4:3 (original), 16:9, 16:10, 21:9, W:H, or auto (the monitor's)
+   aspect = auto           ; 4:3 (original), 16:9, 16:10, 21:9, W:H, or auto (the monitor's)
    fullscreen = 0
    window_width = 0        ; 0: from the aspect (720 lines high)
    window_height = 0
@@ -544,7 +544,7 @@ void port_config_load(int argc, char **argv)
     menu_scene = 1;
     SDL_SetAtomicInt(&hud_palette, PORT_HUD_PALETTE_DEFAULT);
     g_port.render_scale = 2;
-    g_port.aspect = 4.0f / 3.0f;
+    g_port.aspect = 0; /* Auto: resolve once the display is available. */
     g_port.rain_mode = 1;
     g_port.interpolate = 0;
     g_port.vsync = 1;

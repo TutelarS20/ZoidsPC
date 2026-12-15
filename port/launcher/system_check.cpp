@@ -143,6 +143,13 @@ std::vector<CheckLine> check_vulkan()
                 const bool cpu = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
                 std::string text = std::string("Vulkan ") + api + " - " + p.deviceName +
                                    " (driver " + driver_version(p, driver.driverID) + ")";
+                VkPhysicalDeviceMemoryProperties memory{};
+                vk.vkGetPhysicalDeviceMemoryProperties(devices[i], &memory);
+                VkDeviceSize local = 0;
+                for (uint32_t heap = 0; heap < memory.memoryHeapCount; ++heap)
+                    if (memory.memoryHeaps[heap].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)
+                        local += memory.memoryHeaps[heap].size;
+                if (local) text += " - " + std::to_string(local >> 20) + " MiB device-local";
                 if (loader >= VK_API_VERSION_1_3 && p.apiVersion >= VK_API_VERSION_1_3 && !cpu)
                     lines.push_back({CheckLevel::Green, text});
                 else

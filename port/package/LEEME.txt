@@ -37,9 +37,11 @@ https://dolphin-emu.org/download/ y pon DolphinTool.exe junto al lanzador,
 o convierte la imagen a ISO en Dolphin. Para NKit puede hacer falta un ISO
 recuperado o una copia limpia del disco. La conversión necesita más espacio.
 
-Para VS III puedes seleccionar tu propio parche de inglés .xdelta después
-de elegir una imagen limpia japonesa del juego (GZVJ). Extrae el .xdelta del archivo RAR
-primero. El parche no está incluido.
+Parche de inglés opcional de Traceytrace para VS III
+https://www.romhacking.net/translations/6799/
+En el asistente o al reinstalar, selecciona el disco japonés original y el
+archivo RAR, ZIP o .xdelta. Si falla la extracción, selecciona el .xdelta
+descomprimido. El parche se descarga por separado.
 
 En Battle Legends, «Japanese voices (Vs. II)» permite instalar las voces de
 tu propia imagen japonesa de Zoids VS. II. Puedes cambiar entre inglés y
@@ -47,6 +49,12 @@ japonés en el lanzador. Las voces sin equivalente japonés quedan en inglés.
 
 Pulsa «Play» para jugar. Si quieres, puedes crear accesos directos en el
 escritorio y en el menú Inicio durante la instalación.
+
+La relación de aspecto predeterminada es Auto. Para cambiarla, abre
+CONFIG > Pantalla. Las instalaciones existentes conservan su ajuste.
+
+Puedes reportar un problema desde el lanzador o pulsando Start en batalla.
+Revisa el borrador de GitHub antes de publicarlo. El ZIP se comparte manualmente.
 
 Ajusta la imagen, los gráficos y la iluminación en CONFIG dentro del juego.
 Elige el renderizador, la transformación por GPU y la carga de texturas HD
@@ -57,7 +65,7 @@ Para desinstalar, elimina esta carpeta y los accesos directos del escritorio y
 del menú Inicio. Esto también elimina las partidas guardadas de esta carpeta.
 
 Código fuente de esta versión (AGPL-3.0-only)
-https://github.com/krisis111/ZoidsPC/tree/v0.1.0-alpha
+https://github.com/krisis111/ZoidsPC/tree/v0.1.1-alpha
 
 Elige Español en CONFIG > Display > Language para traducir la interfaz y las
 dos campañas. El catálogo se encuentra en translations/es.ini. Los datos de

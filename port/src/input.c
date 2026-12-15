@@ -150,6 +150,13 @@ static SDL_Mutex *binds_lock;
 #define DEVICE_PAD 0
 #define DEVICE_KEYBOARD 1
 static int last_device = DEVICE_PAD;
+static SDL_AtomicInt last_pad_tick;
+
+int port_pad_recent(void)
+{
+    const Uint32 last = (Uint32)SDL_GetAtomicInt(&last_pad_tick);
+    return last && (Uint32)SDL_GetTicks() - last < 500;
+}
 
 static SDL_Mutex *bind_lock(void)
 {
@@ -282,8 +289,10 @@ static void read_gamepad(SDL_Gamepad *g, PortPad *pad, int track)
             SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16384 ||
             SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16384)
             used = 1;
-        if (used)
+        if (used) {
             last_device = DEVICE_PAD;
+            SDL_SetAtomicInt(&last_pad_tick, (int)SDL_GetTicks());
+        }
     }
     if (m)
         SDL_UnlockMutex(m);

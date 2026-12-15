@@ -1,5 +1,6 @@
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_menu_scope.h"
+#include "../../port/game/battle_preview_labels.h"
 extern "C" {
 #pragma readonly_strings on
 #pragma dont_inline on
@@ -125,9 +126,15 @@ s32 port_be_ui;
 static int entry_route;
 
 #include "../../port/src/localization.h"
-void port_be_copy(char *dst, const char *src)
+void port_pilot_name(char *dst, int capacity, int id)
 {
-    port_disc_text(dst, 32, src, 31);
+    port_disc_name(dst, capacity, "pilot", id, Tea_persondat[id].name,
+                   battle_pilot_fallback({PilotBank::VS3, id}));
+}
+
+void port_zoid_name(char *dst, int capacity, int id)
+{
+    port_disc_name(dst, capacity, "zoid", id, Tea_zoiddat[id].name, nullptr);
 }
 
 void port_be_publish(void)
@@ -154,7 +161,7 @@ void port_be_publish(void)
     for (i = 0; i < 2; i++) {
         if (who[i] < 0 || who[i] >= pilot_limit)
             continue;
-        port_be_copy(b.name[i], Tea_persondat[who[i]].name);
+        port_pilot_name(b.name[i], sizeof b.name[i], who[i]);
         b.stat[i][0] = *(s16 *)&Tea_persondat[who[i]].name[0x20];
         b.stat[i][1] = *(s16 *)&Tea_persondat[who[i]].name[0x22];
         b.stat[i][2] = *(s16 *)&Tea_persondat[who[i]].name[0x24];
@@ -165,7 +172,7 @@ void port_be_publish(void)
         for (i = 0; i < b.list_count; i++) {
             s16 p = IveSave[0].persons[i + menufarmst[menumode]];
             if (p >= 0 && p < pilot_limit)
-                port_be_copy(b.list[i], Tea_persondat[p].name);
+                port_pilot_name(b.list[i], sizeof b.list[i], p);
         }
     }
     port_ui_battle_entry(&b);

@@ -140,6 +140,27 @@ void port_locale_menu(const unsigned int *offsets, int count, const unsigned cha
     SDL_SetAtomicInt(&japanese_disc, data[0] >= 0x80);
 }
 
+// Only replace Japanese labels. Keep Latin-script disc patches and custom names.
+const char *port_name_translation(const char *kind, int id, const char *source, const char *fallback) {
+    if (!source || id < 0 || language() == JA) return NULL;
+    for (int i = 0; i < 31 && source[i]; ++i) {
+        if ((unsigned char)source[i] < 0x80) continue;
+        char key[32];
+        SDL_snprintf(key, sizeof key, "vs3.%s.%d", kind, id);
+        const char *label = lookup(key);
+        return label ? label : fallback;
+    }
+    return NULL;
+}
+
+void port_disc_name(char *out, int capacity, const char *kind, int id, const char *source, const char *fallback) {
+    const char *name = port_name_translation(kind, id, source, fallback);
+    if (name)
+        SDL_utf8strlcpy(out, name, capacity);
+    else
+        port_disc_text(out, capacity, source, 31);
+}
+
 void port_disc_text(char *out, int capacity, const char *src, int limit) {
     if (capacity < 1)
         return;

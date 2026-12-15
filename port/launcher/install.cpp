@@ -236,17 +236,75 @@ bool convert_iso(InstallJob &job, const std::string &iso, SDL_IOStream *log)
     });
 }
 
-bool patch_iso(InstallJob &job, const std::string &input, const std::string &iso, SDL_IOStream *log)
+constexpr uint64_t max_patch_bytes = 512ull * 1024 * 1024;
+
+bool patch_archive(const std::string &path)
+{
+    const auto ext = fs::path(wide_path(path)).extension();
+    return !_wcsicmp(ext.c_str(), L".rar") || !_wcsicmp(ext.c_str(), L".zip");
+}
+
+// Stream only the patch to a fixed staging file. Never extract archive paths
+// or run any executable supplied by the download.
+bool unpack_patch(InstallJob &job, const std::string &target, SDL_IOStream *log)
+{
+    job.step = InstallJob::ReadingPatch;
+    job.progress = 0.f;
+    job.message = port_tr("Cannot read the patch archive. Extract it manually and select the .xdelta file.");
+    wchar_t system[MAX_PATH];
+    const auto length = GetSystemDirectoryW(system, MAX_PATH);
+    if (!length || length >= MAX_PATH) return false;
+    const auto tar = (fs::path(system) / L"tar.exe").u8string();
+    const char *args[] = {tar.c_str(), "-xOf", job.patch.c_str(), "*.xdelta", nullptr};
+    const auto props = SDL_CreateProperties();
+    const bool ready = props && SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args) &&
+        SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP) &&
+        SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL);
+    auto *child = ready ? SDL_CreateProcessWithProperties(props) : nullptr;
+    SDL_DestroyProperties(props);
+    if (!child) return false;
+    auto *stream = SDL_GetProcessOutput(child);
+    auto *file = SDL_IOFromFile(target.c_str(), "wb");
+    bool ok = stream && file;
+    uint64_t size = 0;
+    int code = -1;
+    while (ok && job.phase.load() != InstallJob::CancelRequested) {
+        char bytes[65536];
+        const size_t n = SDL_ReadIO(stream, bytes, sizeof bytes);
+        if (n) {
+            size += n;
+            ok = size <= max_patch_bytes && SDL_WriteIO(file, bytes, n) == n;
+        } else if (SDL_GetIOStatus(stream) == SDL_IO_STATUS_NOT_READY) {
+            SDL_Delay(1);
+        } else {
+            ok = SDL_GetIOStatus(stream) == SDL_IO_STATUS_EOF;
+            break;
+        }
+    }
+    const bool canceled = job.phase.load() == InstallJob::CancelRequested;
+    if (!ok || canceled) SDL_KillProcess(child, true);
+    SDL_WaitProcess(child, true, &code);
+    SDL_DestroyProcess(child);
+    if (file && !SDL_CloseIO(file)) ok = false;
+    SDL_IOprintf(log, "Patch archive: %llu bytes, tar exit %d\n", (unsigned long long)size, code);
+    if (canceled) job.message = port_tr("Installation canceled.");
+    if (canceled || !ok || code || !size) return false;
+    job.message.clear();
+    return true;
+}
+
+bool patch_iso(InstallJob &job, const std::string &input, const std::string &patch_path,
+               const std::string &iso, SDL_IOStream *log)
 {
     job.progress = 0.f;
     job.step = InstallJob::Patching;
     SDL_IOprintf(log, "Applying player-provided xdelta patch: %s\n", job.patch.c_str());
     using File = std::unique_ptr<FILE, decltype(&fclose)>;
     File source(_wfopen(wide_path(input).c_str(), L"rb"), fclose);
-    File patch(_wfopen(wide_path(job.patch).c_str(), L"rb"), fclose);
+    File patch(_wfopen(wide_path(patch_path).c_str(), L"rb"), fclose);
     File output(_wfopen(wide_path(iso).c_str(), L"wb"), fclose);
     SDL_PathInfo info;
-    if (!source || !patch || !output || !SDL_GetPathInfo(job.patch.c_str(), &info) || !info.size) {
+    if (!source || !patch || !output || !SDL_GetPathInfo(patch_path.c_str(), &info) || !info.size) {
         job.message = port_tr("Could not open the source ISO, xdelta patch or temporary output file.");
         return false;
     }
@@ -307,13 +365,17 @@ bool prepare_and_extract(InstallJob &job, const std::string &work, const std::st
     }
     if (!disc.needs_conversion && !check_image(job, disc))
         return false;
-    const uint64_t required = install_space + gamecube_iso_size * (convert + !job.patch.empty());
+    const bool archive = patch_archive(job.patch);
+    const uint64_t required = install_space + gamecube_iso_size * (convert + !job.patch.empty())
+                              + (archive ? max_patch_bytes : 0);
     uint64_t bytes;
     if (free_install_space(job.base, bytes) && bytes < required) {
         job.message = "Not enough free space for the install and its temporary files (need about " +
                       std::to_string((required + 1048575) / 1048576) + " MiB).";
         return false;
     }
+    const auto patch_path = archive ? work + "/english.xdelta" : job.patch;
+    if (archive && !unpack_patch(job, patch_path, log)) return false;
     std::string input = job.image;
     if (convert) {
         input = work + "/converted.iso";
@@ -328,7 +390,7 @@ bool prepare_and_extract(InstallJob &job, const std::string &work, const std::st
         return false;
     if (!job.patch.empty()) {
         const auto patched = work + "/patched.iso";
-        if (!patch_iso(job, input, patched, log))
+        if (!patch_iso(job, input, patch_path, patched, log))
             return false;
         ready = inspect_disc(patched);
         if (!check_image(job, ready, "The patched image"))

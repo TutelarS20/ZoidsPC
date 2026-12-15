@@ -28,10 +28,13 @@ void zoids_pause_poll(ZoidsPause *p, unsigned player, unsigned players)
     unsigned action = 0;
     if (pressed & 0x1000) action = PAUSE_TOGGLE;
     else if (zoids_pause_active(p)) {
-        if (pressed & 12) p->selection ^= 1;
+        if (pressed & 12) p->selection = port_pause_move(p->selection, pressed & 8, 1);
         if (pressed & 0x200) action = PAUSE_TOGGLE;
         else if (pressed & 0x400) action = PAUSE_RETRY;
-        else if (pressed & 0x100) action = p->selection ? PAUSE_RETRY : PAUSE_TOGGLE;
+        else if (pressed & 0x100) {
+            if (p->selection == PORT_PAUSE_REPORT) port_pause_report();
+            else action = p->selection == PORT_PAUSE_EXIT_OR_RETRY ? PAUSE_RETRY : PAUSE_TOGGLE;
+        }
     }
     if (player != ZOIDS_HOST && action) {
         if (p->request != PAUSE_TOGGLE) p->request = action;

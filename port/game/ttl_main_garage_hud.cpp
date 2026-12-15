@@ -323,7 +323,7 @@ void port_zoid_list_row(PortZoidListRow *row, const GameSaveRecord *save, int sl
 {
     const int type = save->owned_zoids[slot];
     if (type < 0 || type >= 300) return;
-    sprintf(row->name, "%.54s", Tea_zoiddat[type].name);
+    port_zoid_name(row->name, sizeof row->name, type);
     row->owner = zoids_campaign_other_player(type);
     row->portrait_hash = port_owned_portrait(save, slot, &row->face);
 }
@@ -333,7 +333,7 @@ static void entry_card(PortEntryCard &card, const GameSaveRecord &save, int pilo
 {
     if (pilot >= 0 && pilot < 120) {
         const auto &person = Tea_persondat[pilot];
-        port_be_copy(card.pilot, person.name);
+        port_pilot_name(card.pilot, sizeof card.pilot, pilot);
         for (int k = 0; k < 3; ++k)
             card.stat[k] = *(const s16 *)((const u8 *)&person + 0x20 + 2*k);
         entry_art(menu_personp[pilot], partner, art);
@@ -341,7 +341,7 @@ static void entry_card(PortEntryCard &card, const GameSaveRecord &save, int pilo
     if (slot < 0 || slot >= 30 || slot >= save.owned_zoid_count) return;
     const int type = save.owned_zoids[slot];
     if (type < 0 || type >= 300) return;
-    sprintf(card.zoid, "%.54s", Tea_zoiddat[type].name);
+    port_zoid_name(card.zoid, sizeof card.zoid, type);
     // Match menu_sDispBattleEntryPersonZoidStatus, including the preview slot.
     auto *state = &((ZoidStateV2 *)Zoid)[partner ? 1 : 0];
     zdCalcFarm((ZoidState *)state, 0, slot, -1);
@@ -379,7 +379,7 @@ void port_publish_entry_hud()
         const int pilots[] = {save.field_1600, save.field_1602};
         for (int i = 0; i < entry.count; ++i)
             if (pilots[i] >= 0 && pilots[i] < 121)
-                port_be_copy(entry.rows[i].name, Tea_persondat[pilots[i]].name);
+                port_pilot_name(entry.rows[i].name, sizeof entry.rows[i].name, pilots[i]);
         if (entry.selected >= 0 && entry.selected < entry.count)
             pilot = pilots[entry.selected];
     } else if (menumode == 7 || menumode == 8) {
@@ -679,7 +679,7 @@ static void publish_team_pilots(PortOnlineFarmState &team)
         const int id = team.members[i].pilot_id;
         if (id < 0 || id >= 120) continue;
         auto &pilot = team.pilots[i];
-        port_be_copy(pilot.name, Tea_persondat[id].name);
+        port_pilot_name(pilot.name, sizeof pilot.name, id);
         auto *archive = static_cast<MenuArchive *>(menu_personp[id]);
         if (!anchor || !archive) continue;
         auto *face = GetChild(archive->joints[0], 0, 1, -1, -1, -1);
@@ -733,9 +733,9 @@ void port_farm_publish_screen(s32 screen)
         zoid[1] = IveSave[0].field_15FA;
         for (i = 0; i < 2; i++) {
             if (who[i] >= 0 && who[i] < (int)(sizeof Tea_persondat / sizeof Tea_persondat[0]))
-                port_be_copy(f.name[i * 2], Tea_persondat[who[i]].name);
+                port_pilot_name(f.name[i * 2], sizeof f.name[i * 2], who[i]);
             if (zoid[i] >= 0 && zoid[i] < (int)(sizeof Tea_zoiddat / sizeof Tea_zoiddat[0]))
-                port_be_copy(f.name[i * 2 + 1], Tea_zoiddat[zoid[i]].name);
+                port_zoid_name(f.name[i * 2 + 1], sizeof f.name[i * 2 + 1], zoid[i]);
         }
         f.online = zoids_campaign_native_active();
         if (f.mission || f.online)

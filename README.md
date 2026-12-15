@@ -4,7 +4,7 @@
 
 ![A blue Zoid drifting through the rain at night, sparks flying across the wet pavement](docs/night-drift.jpg)
 
-[**Download for Windows x64**](https://github.com/krisis111/ZoidsPC/releases/download/v0.1.0-alpha/ZoidsPC-v0.1.0-alpha-win64.zip) · [Release notes](https://github.com/krisis111/ZoidsPC/releases/latest)
+[**Download for Windows x64**](https://github.com/krisis111/ZoidsPC/releases/download/v0.1.1-alpha/ZoidsPC-v0.1.1-alpha-win64.zip) · [Release notes](https://github.com/krisis111/ZoidsPC/releases/latest)
 
 Play **Zoids VS III** on PC. Add **Battle Legends** to unlock its story in Mission Mode. Both stories are single-player.
 
@@ -13,11 +13,17 @@ Play **Zoids VS III** on PC. Add **Battle Legends** to unlock its story in Missi
 You'll need Windows 10 or 11 (64-bit), Vulkan or Direct3D 12, and about 2 GB per game. Game data isn't included.
 
 1. Extract the **win64 ZIP** and run `zoids_launcher.exe`.
-2. Choose your language. Spanish campaign text is included. The English VS III patch is optional and supplied separately.
+2. Choose your language. Spanish campaign text is included.
 3. Select your Japanese **VS III** disc image or **Use existing data-vs3** if you've already extracted it.
 4. Finish setup and press **Play**. On first launch, the Paint Workshop takes a few minutes to prepare in the background.
 
+**Optional English translation** · [Download Traceytrace’s patch](https://www.romhacking.net/translations/6799/). In Setup or Reinstall, select your clean Japanese disc, then choose the downloaded RAR, ZIP or extracted .xdelta. The original disc image stays unchanged.
+
 ISO, GCM and CISO work directly. RVZ and NKit require [DolphinTool](https://dolphin-emu.org/download/).
+
+## Bug reports
+
+Choose **Report a bug** in the launcher or **Start → Report a bug** in the game. After a crash, the launcher offers the same form. Review the GitHub draft before posting. Logs, screenshots and saves stay in the local ZIP until you share it.
 
 ## Zoids Battle · Online co-op
 

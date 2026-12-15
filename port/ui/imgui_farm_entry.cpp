@@ -15,13 +15,14 @@ void card(ImDrawList *dl, const LayoutTransform &lt, const PortEntryHud &entry,
     const char *art = entry.has_partner && entry.mode < 5
         ? (side ? "entry.partner_preview" : "entry.player_preview") : "entry.pilot_preview";
     const float zx = x+501, top = y+90;
-    const auto header = head(entry.partner == side ? bl_palette::mint : bl_palette::green);
+    const auto idle = vs3_colors() ? VS3_NAVY : bl_palette::green;
+    const auto header = entry.mode >= 5 || (focus && !entry.action) ? head() : idle;
     pilot_card(dl,lt,x,y,side != 0,data.pilot[0] ? data.pilot : nullptr,data.stat,now,header);
     rect(dl,lt,x+144,y+88,357,289,panel());
     if (data.pilot[0])
         draw_menu_picture(dl,lt,art,x+145,top,356,285);
 
-    rect(dl,lt,zx,y,501,50,header);
+    rect(dl,lt,zx,y,501,50,entry.mode >= 5 || (focus && entry.action) ? head() : idle);
     rect(dl,lt,zx,y+50,501,38,panel());
     draw_box_text(dl,font_main,27,data.zoid[0] ? upper(data.zoid).c_str() : "NO ENTRY",lt,
                   zx+29,y+50,452,38,AlignH::Left,COL_WHITE);
@@ -35,8 +36,11 @@ void card(ImDrawList *dl, const LayoutTransform &lt, const PortEntryHud &entry,
             draw_menu_picture(dl,lt,side ? "entry.partner_face" : "entry.player_face",zx,top,356,285);
     }
     menu_plate(dl,lt,zx,y+377,501,34,now,"ZOID");
-    if (focus)
+    if (focus) {
+        // Mark the whole active half, including its name and stats.
+        border(dl,lt,entry.action ? zx : x,y,501,411,4,VS3_GOLD);
         cursor(dl,lt,entry.action ? zx : x+145,top,false,now,glow(now));
+    }
 }
 
 void selection_list(ImDrawList *dl, const LayoutTransform &lt, const PortEntryHud &entry,

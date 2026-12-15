@@ -30,4 +30,5 @@ private:
     void graphics();
 };
 
+void draw_patch_source();
 void draw_install_progress(InstallJob *job);

@@ -8,6 +8,7 @@
 #include "config_file.h"
 #include "dolphin_tool.h"
 #include "game_run.h"
+#include "bug_report.h"
 #include "imgui_kit.h"
 #include "imgui_theme.h"
 #include "install.h"
@@ -90,12 +91,16 @@ struct Picker {
 struct Launcher {
     SDL_Window *window;
     std::string base, ini;
-    ImFont *display, *stats;
+    ImFont *display;
+    SDL_Texture *banner = nullptr;
     Game games[2] = {{install_games[0], false, false, {}}, {install_games[1], false, false, {}}};
     GameRun game_run;
     GameExit game_exit;
+    bugs::Report bug;
+    bugs::Action report_pick = bugs::Action::None;
+    bool reporting = false, report_only = false, done = false;
     bool show_notice = false, game_crashed = false, folder_error = false;
-    std::string notice_detail, copy_status;
+    std::string notice_detail;
 
     CheckLine windows, space{}, folder{};
     std::vector<CheckLine> vulkan;
@@ -116,9 +121,9 @@ struct Launcher {
     bool show_install = false, replace = false, desktop = false, start_menu = false, log_error = false;
     bool ready_to_install = false, show_dolphin_link = false;
 
-    Launcher(SDL_Window *window, const char *base, const std::string &ini, ImFont *display, ImFont *stats)
+    Launcher(SDL_Window *window, const char *base, const std::string &ini, ImFont *display)
         : window(window), base(base), ini(ini.empty() ? this->base + PORT_CONFIG_FILENAME : ini),
-          display(display), stats(stats), windows(check_windows()) {
+          display(display), windows(check_windows()) {
         vulkan_thread = SDL_CreateThread([](void *data) {
             auto &launcher = *static_cast<Launcher *>(data);
             launcher.vulkan = check_vulkan();
@@ -132,6 +137,7 @@ struct Launcher {
     }
 
     ~Launcher() {
+        if (banner) SDL_DestroyTexture(banner);
         if (install_thread) {
             job->cancel();
             SDL_WaitThread(install_thread, nullptr);
@@ -193,7 +199,6 @@ struct Launcher {
         notice_detail = detail;
         game_crashed = crashed;
         folder_error = false;
-        copy_status.clear();
         show_notice = true;
     }
 
@@ -205,8 +210,11 @@ struct Launcher {
             args.insert(args.end(), {"--disc", game.data_root});
         const auto options = split_arguments(settings.launch_options);
         args.insert(args.end(), options.begin(), options.end());
-        const DWORD error = game_run.start(base, base + "zoids_bl.exe", args, ini, settings.debug_menu);
+        game_exit = {};
+        const DWORD error = game_run.start(base, base + "zoids_bl.exe", args, settings.debug_menu);
         if (error != ERROR_SUCCESS) {
+            game_exit.error = error;
+            game_exit.launch_failed = true;
             report(false, port_tr("Windows error"), error);
             return;
         }
@@ -273,7 +281,7 @@ struct Launcher {
         pick = Pick::Patch;
         picker = std::make_shared<Picker>();
         static SDL_DialogFileFilter filters[2];
-        filters[0] = {port_tr("xdelta patch"), "xdelta;vcdiff;delta"};
+        filters[0] = {port_tr("English patch"), "rar;zip;xdelta;vcdiff;delta"};
         filters[1] = {port_tr("All files"), "*"};
         SDL_ShowOpenFileDialog(Picker::selected, new std::shared_ptr<Picker>(picker), window,
                                filters, SDL_arraysize(filters), nullptr, false);
@@ -329,7 +337,10 @@ struct Launcher {
                 auto path = std::move(pending->path), error = std::move(pending->error);
                 lock.unlock();
                 picker.reset();
-                if (setup.active()) setup.picked(path, error);
+                if (report_pick != bugs::Action::None) {
+                    bug.selected(report_pick, path, error, windows, vulkan_ready ? vulkan : std::vector<CheckLine>{});
+                    report_pick = bugs::Action::None;
+                } else if (setup.active()) setup.picked(path, error);
                 else check_selection(std::move(path), std::move(error));
             }
         }
@@ -449,6 +460,8 @@ struct Launcher {
                 ImGui::TextWrapped("%s — %s", selected_game->folder, port_tr("The folder already exists. It will only be replaced after successful extraction."));
             ImGui::BeginDisabled(picker != nullptr);
             if (selected_game == &install_games[1]) {
+                draw_patch_source();
+                ImGui::TextWrapped("%s", port_tr("Optional .rar, .zip or .xdelta for a clean Japanese disc"));
                 if (ImGui::Button(port_tr("Choose English patch (optional)")))
                     select_patch();
                 if (!patch.empty()) {
@@ -510,7 +523,7 @@ struct Launcher {
     }
 
     void draw_system_check() {
-        if (ImGui::CollapsingHeader(port_tr("System check"), ImGuiTreeNodeFlags_DefaultOpen)) {
+        if (ImGui::CollapsingHeader(port_tr("System check"))) {
             check_line(windows, 0);
             if (!vulkan_ready)
                 ImGui::TextDisabled("%s", port_tr("Checking Vulkan 1.3..."));
@@ -522,14 +535,26 @@ struct Launcher {
         }
     }
 
-    void card(const Game &game, float width, float height) {
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, game.installed
-            ? ImGui::ColorConvertU32ToFloat4(imk::COL_PANEL_DARK) : ImVec4(.12f, .12f, .12f, 1.f));
-        ImGui::PushStyleColor(ImGuiCol_Border, game.installed
-            ? ImGui::ColorConvertU32ToFloat4(imk::COL_TEAL_BG) : ImVec4(.31f, .31f, .31f, 1.f));
-        if (ImGui::BeginChild(game.info.arg, {width, height}, ImGuiChildFlags_Borders,
+    void draw_banner() {
+        const auto pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+        const ImVec2 end(pos.x + size.x, pos.y + size.y);
+        auto *dl = ImGui::GetWindowDrawList();
+        if (banner) {
+            const float width = size.y * banner->w / banner->h;
+            dl->AddImage((ImTextureID)(intptr_t)banner, {end.x-width,pos.y},end);
+            const auto left = IM_COL32(15,25,39,255), right = IM_COL32(15,25,39,0);
+            dl->AddRectFilledMultiColor({end.x-width,pos.y},{end.x-width*.55f,end.y},left,right,right,left);
+        }
+        dl->AddRectFilled(pos,{pos.x+4,end.y},IM_COL32(255,158,44,255));
+    }
+
+    void game_panel(const Game &game) {
+        constexpr float height = 188.f;
+        if (ImGui::BeginChild(game.info.arg, {0, height}, ImGuiChildFlags_Borders,
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-            ImGui::PushFont(display, 25.f);
+            draw_banner();
+            ImGui::SetCursorPosY(28.f);
+            ImGui::PushFont(display, 29.f);
             if (!game.installed)
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
             ImGui::TextUnformatted(port_tr(game.info.title));
@@ -537,27 +562,30 @@ struct Launcher {
                 ImGui::PopStyleColor();
             ImGui::PopFont();
 
-            ImGui::SetCursorPosY(height - 88.f);
+            ImGui::SetCursorPosY(height - 98.f);
+            ImGui::BeginDisabled(picker || job);
+            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(22,20,17,255));
+            ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(255,158,44,255));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(255,194,88,255));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(231,121,23,255));
+            if (ImGui::Button(port_tr(game.installed ? "Play" : "Install"), {140.f, 36.f})) {
+                if (game.installed) play(game);
+                else select_image(game.info);
+            }
+            ImGui::PopStyleColor(4);
+            ImGui::EndDisabled();
             if (game.installed) {
-                if (ImGui::Button(port_tr("Play"), {112.f, 36.f}))
-                    play(game);
-                if (game.info.id == install_games[1].id) {
-                    ImGui::SameLine();
-                    // A reinstall publishes next to the launcher, not to custom data_dir.
-                    const bool uses_custom_dir = !settings[DataDir].empty() && !game.use_local_data &&
-                        custom_location(game);
-                    ImGui::BeginDisabled(picker || job || uses_custom_dir);
-                    if (ImGui::Button(port_tr("Reinstall"), {100.f, 36.f}))
-                        select_image(game.info);
-                    if (uses_custom_dir && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                        ImGui::SetTooltip("%s", port_tr("VS III uses a custom data_dir. Reinstall is only for the local data-vs3 folder."));
-                    ImGui::EndDisabled();
-                }
-            } else {
-                ImGui::BeginDisabled(picker || job);
-                if (ImGui::Button(port_tr("Install"), {112.f, 36.f}))
+                ImGui::SameLine();
+                // A reinstall publishes next to the launcher, not to custom data_dir.
+                const bool uses_custom_dir = !settings[DataDir].empty() && !game.use_local_data &&
+                    custom_location(game);
+                ImGui::BeginDisabled(picker || job || uses_custom_dir);
+                if (ImGui::Button(port_tr("Reinstall"), {100.f, 36.f}))
                     select_image(game.info);
+                if (uses_custom_dir && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                    ImGui::SetTooltip("%s", port_tr("VS III uses a custom data_dir. Reinstall is only for the local data-vs3 folder."));
                 ImGui::EndDisabled();
+            } else {
                 ImGui::SameLine();
                 ImGui::TextDisabled("%s", port_tr("Not installed"));
             }
@@ -571,16 +599,10 @@ struct Launcher {
             ImGui::EndDisabled();
         }
         ImGui::EndChild();
-        ImGui::PopStyleColor(2);
     }
 
-    // The Battle Legends disc is not a game here: it supplies the content VS III's Battle
-    // Legends campaign (RT in the campaign menu) reads from data-pc.
+    // Battle Legends supplies the optional campaign inside VS III.
     void content_panel(const Game &game) {
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, game.installed
-            ? ImGui::ColorConvertU32ToFloat4(imk::COL_PANEL_DARK) : ImVec4(.12f, .12f, .12f, 1.f));
-        ImGui::PushStyleColor(ImGuiCol_Border, game.installed
-            ? ImGui::ColorConvertU32ToFloat4(imk::COL_TEAL_BG) : ImVec4(1.f, .80f, .38f, 1.f));
         if (ImGui::BeginChild(game.info.arg, {0.f, 0.f}, ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
             ImGui::PushFont(display, 20.f);
@@ -601,7 +623,6 @@ struct Launcher {
                 ImGui::TextColored({1.f, .80f, .38f, 1.f}, "%s", port_tr("Not installed"));
         }
         ImGui::EndChild();
-        ImGui::PopStyleColor(2);
     }
 
     void draw_settings() {
@@ -675,9 +696,11 @@ struct Launcher {
     }
 
     void draw_play(const ImGuiViewport *viewport) {
-        ImGui::PushFont(display, 34.f);
+        ImGui::PushFont(display, 30.f);
         ImGui::TextUnformatted("ZOIDS PC");
         ImGui::PopFont();
+        ImGui::SameLine();
+        ImGui::TextDisabled(ZOIDS_LAUNCHER_VERSION);
         ImGui::SameLine(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - 246.f);
         ImGui::BeginDisabled(picker || job);
         if (ImGui::Button(port_tr("Setup wizard"), {138.f, 0.f})) open_setup();
@@ -686,24 +709,24 @@ struct Launcher {
             open_settings();
         ImGui::EndDisabled();
 
-        ImGui::TextDisabled(ZOIDS_LAUNCHER_VERSION);
-        ImGui::SameLine();
+        game_panel(games[1]);
+        content_panel(games[0]);
+        draw_system_check();
+        ImGui::AlignTextToFramePadding();
         if (ImGui::TextLink(port_tr("Read me")))
             open_local(base + "LEEME.txt");
         ImGui::SameLine();
         if (ImGui::TextLink(port_tr("Licenses")))
             open_local(base + "licenses");
 
-        ImGui::Spacing();
-        ImGui::PushFont(stats, 15.f);
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(imk::COL_TEAL_HILITE), "%s", port_tr("SELECT A GAME"));
-        ImGui::PopFont();
-        ImGui::Spacing();
-
-        // VS III also plays the Battle Legends campaign, so it is the only game card.
-        card(games[1], 0.f, 144.f);
-        content_panel(games[0]);
-        draw_system_check();
+        ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - 170.f);
+        ImGui::BeginDisabled(picker || job);
+        ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(124,38,49,255));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(196,49,62,255));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(154,30,45,255));
+        if (ImGui::Button(port_tr("Report a bug"),{170,0})) open_report();
+        ImGui::PopStyleColor(3);
+        ImGui::EndDisabled();
         install_dialog(viewport);
 
         if (show_notice) {
@@ -716,31 +739,57 @@ struct Launcher {
             ImGui::TextUnformatted(notice_detail.c_str());
             if (game_crashed && game_exit.new_hang)
                 ImGui::TextUnformatted(port_tr("zoids_hang.txt was updated during this launch."));
-            if (game_crashed)
-                ImGui::TextUnformatted(port_tr("The report stays on this PC. Nothing is sent."));
-            if (ImGui::Button(port_tr("Open log folder")))
-                folder_error = !open_path(base);
-            ImGui::SameLine();
-            if (game_crashed) {
-                ImGui::BeginDisabled(!vulkan_ready);
-                if (ImGui::Button(port_tr("Copy report"))) {
-                    const auto text = game_run.report(game_exit, windows, vulkan);
-                    copy_status = SDL_SetClipboardText(text.c_str()) ? port_tr("Report copied to the clipboard.") :
-                                  port_tr("Could not copy the report.");
-                }
-                ImGui::EndDisabled();
-                if (!vulkan_ready && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                    ImGui::SetTooltip("%s", port_tr("Waiting for the system check."));
-                ImGui::SameLine();
-            }
-            if (ImGui::Button(port_tr("Close")))
+            ImGui::TextUnformatted(port_tr("Would you like to report this problem?"));
+            if (ImGui::Button(port_tr("Report a bug"))) {
+                open_report(&game_exit);
                 ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(port_tr("Open log folder"))) folder_error = !open_path(base);
+            ImGui::SameLine();
+            if (ImGui::Button(port_tr("Close"))) {
+                done = report_only;
+                ImGui::CloseCurrentPopup();
+            }
             if (folder_error)
                 ImGui::TextUnformatted(port_tr("Could not open the log folder."));
-            if (!copy_status.empty())
-                ImGui::TextUnformatted(copy_status.c_str());
             ImGui::EndPopup();
         }
+    }
+
+    void open_report(const GameExit *failure = nullptr) {
+        // Reports from Config may only use the current session's captured log.
+        bool have_log = true;
+        if (failure) have_log = !failure->launch_failed && game_run.has_log();
+        else if (report_only) {
+            const char *capture = SDL_getenv("ZOIDS_LOG_CAPTURED");
+            have_log = capture && !SDL_strcmp(capture,"1");
+        }
+        bug.begin(base, ini, failure, have_log);
+        reporting = true;
+    }
+
+    void draw_report() {
+        ImGui::BeginDisabled(picker != nullptr);
+        const auto action = bug.draw(windows, vulkan_ready ? &vulkan : nullptr);
+        ImGui::EndDisabled();
+        if (action == bugs::Action::Back) {
+            reporting = false;
+            done = report_only;
+            return;
+        }
+        if (action == bugs::Action::None) return;
+        report_pick = action;
+        picker = std::make_shared<Picker>();
+        auto *callback = new std::shared_ptr<Picker>(picker);
+        static const SDL_DialogFileFilter zip[] = {{"ZIP","zip"}};
+        static const SDL_DialogFileFilter images[] = {{"PNG / JPG / BMP","png;jpg;jpeg;bmp"}};
+        static const SDL_DialogFileFilter saves[] = {{"Zoids PC","sav;gci;tea"}};
+        if (action == bugs::Action::Export)
+            SDL_ShowSaveFileDialog(Picker::selected,callback,window,zip,1,"ZoidsPC-report.zip");
+        else
+            SDL_ShowOpenFileDialog(Picker::selected,callback,window,
+                action == bugs::Action::Image ? images : saves,1,nullptr,false);
     }
 
     void draw() {
@@ -749,7 +798,9 @@ struct Launcher {
         ImGui::SetNextWindowSize(viewport->Size);
         ImGui::Begin("Launcher", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
-        if (setup.active())
+        if (reporting)
+            draw_report();
+        else if (setup.active())
             draw_setup();
         else if (show_settings) {
             draw_settings();
@@ -761,7 +812,7 @@ struct Launcher {
     }
 };
 
-int run(SDL_Window *window, SDL_Renderer *renderer, const char *base, const std::string &ini, bool show_settings)
+int run(SDL_Window *window, SDL_Renderer *renderer, const char *base, const std::string &ini, bool show_settings, bool report_only, const std::string &language, DWORD crash_code)
 {
     port_locale_init_ui();
     IMGUI_CHECKVERSION();
@@ -773,7 +824,17 @@ int run(SDL_Window *window, SDL_Renderer *renderer, const char *base, const std:
     imk::apply_widget_style();
     auto &style = ImGui::GetStyle();
     style.WindowPadding = {24.f, 24.f};
-    style.ItemSpacing = {14.f, 12.f};
+    style.ItemSpacing = {12.f, 10.f};
+    style.ChildRounding = style.FrameRounding = 4.f;
+    style.Colors[ImGuiCol_WindowBg] = {0.035f,0.055f,0.083f,1};
+    style.Colors[ImGuiCol_ChildBg] = {0.059f,0.098f,0.153f,1};
+    style.Colors[ImGuiCol_Border] = {0.16f,0.24f,0.32f,1};
+    style.Colors[ImGuiCol_Button] = {0.13f,0.21f,0.30f,1};
+    style.Colors[ImGuiCol_ButtonHovered] = {0.17f,0.36f,0.47f,1};
+    style.Colors[ImGuiCol_ButtonActive] = {0.10f,0.29f,0.40f,1};
+    style.Colors[ImGuiCol_Header] = {0.10f,0.16f,0.23f,1};
+    style.Colors[ImGuiCol_TextLink] = {0.40f,0.82f,0.96f,1};
+    style.Colors[ImGuiCol_TextDisabled] = {0.56f,0.66f,0.74f,1};
     style.FramePadding = {10.f, 5.f};
     style.FontSizeBase = 16.f;
 
@@ -787,16 +848,28 @@ int run(SDL_Window *window, SDL_Renderer *renderer, const char *base, const std:
         fonts.display_fallback(io.Fonts);
     ImFont *body = is_file(fonts.wdxl) && have_noto
         ? fonts.body(io.Fonts, 36.f) : nullptr;
-    ImFont *stats = is_file(fonts.zen) ? fonts.stats(io.Fonts) : nullptr;
     io.FontDefault = body ? body : display;
 
     const bool platform_ready = ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     const bool renderer_ready = platform_ready && ImGui_ImplSDLRenderer3_Init(renderer);
     if (renderer_ready) {
-        Launcher launcher(window, base, ini, display, stats ? stats : display);
+        Launcher launcher(window, base, ini, display);
         const bool first_run = !is_file(launcher.ini);
         launcher.refresh_installs();
-        if (show_settings)
+        if (!report_only) {
+            if (auto *image = SDL_LoadPNG((launcher.base + "ui/launcher.png").c_str())) {
+                launcher.banner = SDL_CreateTextureFromSurface(renderer, image);
+                SDL_DestroySurface(image);
+            }
+        }
+        if (report_only) {
+            if (!language.empty()) port_locale_set(language.c_str());
+            launcher.report_only = true;
+            if (crash_code) {
+                launcher.game_exit.code = crash_code;
+                launcher.report(true,port_tr("Exit code"),crash_code);
+            } else launcher.open_report();
+        } else if (show_settings)
             launcher.open_settings();
         else if (first_run || !launcher.games[1].installed)
             launcher.open_setup();
@@ -805,12 +878,12 @@ int run(SDL_Window *window, SDL_Renderer *renderer, const char *base, const std:
             ImGui_ImplSDL3_ProcessEvent(&event);
             if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                 quit = true;
-            if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED && !launcher.show_settings && !launcher.setup.active() &&
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED && !launcher.reporting && !launcher.show_settings && !launcher.setup.active() &&
                 !launcher.game_run.running() && !launcher.job)
                 launcher.refresh_installs();
         };
         const bool vsync = SDL_SetRenderVSync(renderer, 1);
-        while (!quit) {
+        while (!quit && !launcher.done) {
             SDL_Event event;
             if ((launcher.game_run.running() || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)) &&
                 SDL_WaitEventTimeout(&event, 100))
@@ -907,6 +980,7 @@ int selftest_child(const std::string &mode)
         // More than 200 lines and more than one tail-reader block.
         for (int i = 1; i <= 205; i++)
             std::fprintf(stderr, "launcher self-test line %03d: simulated game stderr\n", i);
+        std::fprintf(stderr, "private C:\\Users\\Example\\game\nprivate 192.168.0.1\nprivate name = example\nprivate user=demo\n");
         return 23;
     }
     if (mode == "hang") {
@@ -944,11 +1018,18 @@ int selftest(const std::string &ini)
     GameRun run;
     GameExit result;
     auto launch = [&](const char *mode) {
-        return run.start(base, exe, {"--selftest-child", mode}, ini, false) == ERROR_SUCCESS && run.finish(result, 10000);
+        return run.start(base, exe, {"--selftest-child", mode}, false) == ERROR_SUCCESS && run.finish(result, 10000);
     };
     if (!launch("exit") || !result.crashed() || result.code != 23 || result.new_hang)
         return 4;
-    const auto crash = run.report(result, windows, vulkan);
+    bugs::Report report;
+    report.begin(base,ini,&result,run.has_log());
+    const auto crash = report.summary(windows,vulkan) + report.tail;
+    const auto url = report.issue_url("# ? & \xc3\xb1");
+    if (crash.find("private") != std::string::npos ||
+        url.find("&body=%23%20%3F%20%26%20%C3%B1") == std::string::npos ||
+        url.find("simulated") != std::string::npos) return 10;
+    if (!report.write_zip(base+"test-report.zip", report.summary(windows,vulkan))) return 9;
     if (!SDL_SaveFile((base + "crash-report.txt").c_str(), crash.data(), crash.size()) ||
         crash.find("line 005:") != std::string::npos || crash.find("line 006:") == std::string::npos ||
         crash.find("line 205:") == std::string::npos || crash.find("Exit code: 23") == std::string::npos ||
@@ -956,9 +1037,10 @@ int selftest(const std::string &ini)
         return 5;
     if (!launch("hang") || !result.crashed() || result.code || !result.new_hang)
         return 6;
-    const auto hang = run.report(result, windows, vulkan);
+    report.begin(base,ini,&result,run.has_log());
+    const auto hang = report.summary(windows,vulkan) + report.tail;
     if (!SDL_SaveFile((base + "hang-report.txt").c_str(), hang.data(), hang.size()) ||
-        hang.find("No log was captured") == std::string::npos ||
+        hang.find("simulated watchdog dump") == std::string::npos ||
         hang.find("zoids_hang.txt was updated") == std::string::npos)
         return 7;
     if (!launch("clean") || result.crashed())
@@ -973,15 +1055,29 @@ int main(int argc, char **argv)
         return install_test(argc, argv);
     if (argc == 3 && !SDL_strcmp(argv[1], "--selftest-child"))
         return selftest_child(argv[2]);
-    bool show_settings = false, run_selftest = false;
+    bool show_settings = false, run_selftest = false, report_only = false;
+    std::string language;
+    DWORD crash_code = 0;
     std::string ini;
     for (int i = 1; i < argc; i++) {
         const std::string arg = argv[i];
         if (arg == "--ini") {
-            if (++i == argc || !port_config_is_absolute(argv[i]))
-                return 1;
+            if (++i == argc) return 1;
             ini = argv[i];
-        } else if (arg == "--settings")
+            if (!port_config_is_absolute(ini.c_str())) {
+                if (!report_only) return 1;
+                char *cwd = SDL_GetCurrentDirectory();
+                if (!cwd) return 1;
+                ini = cwd + ini;
+                SDL_free(cwd);
+            }
+        } else if (arg == "--report")
+            report_only = true;
+        else if (arg == "--crash" && i+1 < argc)
+            crash_code = SDL_strtoul(argv[++i],nullptr,10);
+        else if (arg == "--language" && i+1 < argc)
+            language = argv[++i];
+        else if (arg == "--settings")
             show_settings = true;
         else if (arg == "--selftest")
             run_selftest = true;
@@ -999,7 +1095,7 @@ int main(int argc, char **argv)
     int result = 1;
     if (base && renderer) {
         SDL_SetWindowMinimumSize(window, 660, 420);
-        result = run(window, renderer, base, ini, show_settings);
+        result = run(window, renderer, base, ini, show_settings, report_only, language, crash_code);
     } else {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, window_title, SDL_GetError(), window);
     }

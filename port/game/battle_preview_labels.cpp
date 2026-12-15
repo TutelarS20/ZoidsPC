@@ -12,7 +12,9 @@ constexpr const char *common[] = {
     "REPUBLIC SOLDIER A","REPUBLIC SOLDIER B","IMPERIAL SOLDIER A","IMPERIAL SOLDIER B"
 };
 
-const char *fallback(PreviewPilot p)
+}
+
+const char *battle_pilot_fallback(PreviewPilot p)
 {
     if (p.id < 0 || p.bank == PilotBank::Custom) return nullptr;
     if (p.bank == PilotBank::VS1) {
@@ -51,6 +53,7 @@ const char *fallback(PreviewPilot p)
     return p.id >= 95 && p.id <= 118 ? fuzors[p.id - 95] : nullptr;
 }
 
+namespace {
 void format(char (&out)[32], PreviewPilot p)
 {
     const char *src = p.name;
@@ -63,7 +66,7 @@ void format(char (&out)[32], PreviewPilot p)
         while (n && out[n - 1] == ' ') --n;
     }
     if (!n) {
-        src = fallback(p);
+        src = battle_pilot_fallback(p);
         if (!src) { out[0] = 0; return; }
         while (n < sizeof out - 1 && src[n]) {
             out[n] = src[n];

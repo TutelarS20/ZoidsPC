@@ -39,7 +39,7 @@ Destination install_destination(const std::string &path);
 
 struct InstallJob {
     enum Phase { Extracting, CancelRequested, Finishing, Painting, SkipPaint, Done };
-    enum Step { Preparing, Converting, Patching, Unpacking, ConvertingData };
+    enum Step { Preparing, Converting, ReadingPatch, Patching, Unpacking, ConvertingData };
     std::atomic<Phase> phase{Extracting};
     std::atomic<bool> skip_paint{false};
     std::atomic<Step> step{Preparing};

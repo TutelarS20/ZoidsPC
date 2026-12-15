@@ -559,6 +559,12 @@ void sDispContinue_vs3(void *enable)
 #endif
 
 #ifdef ZOIDS_PORT64
+static bool use_port_pause()
+{
+    return port_ui_game_ready() && !port_ui_dialogs_off() && sCamNN == 1 &&
+           GameMode.game_type != 2 && GameMode.game_type != 4 && GameMode.game_type != 5;
+}
+
 void sDispPause_vs3(PauseCamera *camera)
 {
     HSD_JObj *child;
@@ -593,10 +599,7 @@ void sDispPause_vs3(PauseCamera *camera)
     if (pause == 0)
         return;
 #ifdef ZOIDS_PORT64
-    /* the port's interface draws the pause menu (port/ui pause.rml); VS mode (game types
-       2 / 4) keeps the 3D. */
-    s32 port_pause = port_ui_game_ready() && !port_ui_panels_off() && sCamNN == 1 &&
-                     GameMode.game_type != 2 && GameMode.game_type != 4 && GameMode.game_type != 5;
+    const bool port_pause = use_port_pause();
 #endif
     if (pause == 0 || PAD_START(pad) == 0) {
 #ifdef ZOIDS_PORT64
@@ -686,10 +689,14 @@ void sDispPauseProc_vs3(void)
     if (pad->field_4E)
         return;
     if (pad->field_58 || pad->field_57) {
-        menuRet = 1 - menuRet;
+        menuRet = port_pause_move(menuRet, pad->field_57, use_port_pause());
         SeOn(0x71);
     }
     if (pad->field_48 && !pad->field_42) {
+        if (menuRet == PORT_PAUSE_REPORT) {
+            port_pause_report();
+            return;
+        }
         s32 index = -1;
         if (menuRet == 1) {
             if (GameMode.game_type == 2) {

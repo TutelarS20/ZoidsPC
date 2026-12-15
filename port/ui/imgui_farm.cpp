@@ -13,6 +13,7 @@ extern "C" void *port_portrait_cache_texture(unsigned long long hash);
 void imgui_picture_additive(const ImDrawList *,const ImDrawCmd *);
 
 extern "C" int port_paint_gpu(void);
+extern "C" int port_pad_recent(void);
 
 namespace {
 std::mutex paint_shop_lock;
@@ -20,6 +21,14 @@ PortPaintShopView paint_shop_view{};
 PortPaintShopCommand paint_shop_command{};
 std::atomic<bool> paint_shop_request{false}, paint_shop_available{false}, paint_shop_active{false};
 SDL_Window *paint_shop_window;
+bool menu_cursor_visible;
+
+void menu_cursor(bool show) {
+    if (show == menu_cursor_visible) return;
+    menu_cursor_visible = show;
+    if (show) SDL_ShowCursor();
+    else SDL_HideCursor();
+}
 struct MenuInput {
     SDL_EventType type;
     int button = 0;
@@ -85,6 +94,16 @@ bool menu_ui_event(SDL_Window *window, const SDL_Event &event)
     const bool pointer = event.type == SDL_EVENT_MOUSE_MOTION ||
                          event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP;
     const bool menu_pointer = pointer && (port_menu_scene_active() || port_farm_config_active());
+    // Desktop mappings can emit mouse events while a stick is held. Keep them
+    // out of both the system cursor and the ImGui hover queue.
+    if (!active && menu_pointer) {
+        if (event.type == SDL_EVENT_MOUSE_MOTION) {
+            if (port_pad_recent() || (!event.motion.xrel && !event.motion.yrel)) return true;
+            menu_cursor(true);
+        } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            menu_cursor(true);
+        }
+    }
     if (!active && !paint_shop_available.load() && !menu_pointer) return false;
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
         (event.key.key == SDLK_F6 || (active && event.key.key == SDLK_ESCAPE))) {
@@ -135,6 +154,9 @@ bool menu_ui_event(SDL_Window *window, const SDL_Event &event)
 
 void menu_ui_replay()
 {
+    if (SDL_IsMainThread() && menu_cursor_visible && !paint_shop_active.load() &&
+        (port_pad_recent() || (!port_menu_scene_active() && !port_farm_config_active())))
+        menu_cursor(false);
     std::lock_guard<std::mutex> lock(paint_shop_lock);
     auto &io = ImGui::GetIO();
     if (paint_shop_active.load()) io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;

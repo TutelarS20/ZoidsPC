@@ -10,20 +10,29 @@ void draw_pause(ImDrawList *dl, const LayoutTransform &lt, const ImSnapshot<Port
     if (!fresh(p.tick, now)) { shown = false; return; }
     if (!shown) { opened = now; shown = true; }
     float a = std::min(1.f, (now-opened)/150.f);
+    const auto &state = p.value;
+    const char *second = state.online ? (state.ready ? "RETRY READY" : "RETRY") : "EXIT GAME";
+    auto report_button = [&](float x, float y, float width) {
+        const bool selected = state.sel == PORT_PAUSE_REPORT;
+        auto lo = lt.to_px(x,y), hi = lt.to_px(x+width,y+52);
+        dl->AddRectFilled(lo,hi,scale_alpha(selected ? IM_COL32(192,38,47,255) : IM_COL32(82,21,29,240),a));
+        dl->AddRect(lo,hi,scale_alpha(selected ? COL_WHITE : IM_COL32(236,77,82,255),a),0,0,lt.len_px(selected ? 3.f : 1.f));
+        draw_label(dl,lt,"REPORT A BUG",720,AlignH::Center,y+26,28,1,
+                   selected ? COL_WHITE : IM_COL32(255,142,142,255),IM_COL32_BLACK,a,2,true,width-16);
+    };
     if (PORT_IS_VS3) {
-        const auto &state = p.value;
-        const char *second = state.online ? (state.ready ? "RETRY READY" : "RETRY") : "EXIT GAME";
-        menu_style::panel(dl,lt,450,424,540,state.online ? 257 : 211,a);
-        draw_label(dl,lt,"PAUSE",720,AlignH::Center,463,30,3,AS_CYAN_HI,IM_COL32_BLACK,a);
+        menu_style::panel(dl,lt,450,390,540,state.online ? 322 : 276,a);
+        draw_label(dl,lt,"PAUSE",720,AlignH::Center,429,30,3,AS_CYAN_HI,IM_COL32_BLACK,a);
         for (int i=0; i<2; ++i) {
-            const float y=498+60*i;
+            const float y=464+60*i;
             if (i==state.sel) menu_style::focus(dl,lt,466,y,508,56,a);
             draw_label(dl,lt,i ? second : "RETURN GAME",720,AlignH::Center,y+28,33,2,
                        i==state.sel ? AS_TEXT : menu_style::muted,IM_COL32_BLACK,a);
         }
+        report_button(466,598,508);
         if (state.online)
             draw_label(dl,lt,state.peer_ready ? "TEAM READY" : "WAITING FOR TEAM",
-                       720,AlignH::Center,648,23,2,AS_CYAN_HI,IM_COL32_BLACK,a);
+                       720,AlignH::Center,681,23,2,AS_CYAN_HI,IM_COL32_BLACK,a);
         return;
     }
     auto color = [a](ImU32 c) { return scale_alpha(c, a); };
@@ -40,11 +49,11 @@ void draw_pause(ImDrawList *dl, const LayoutTransform &lt, const ImSnapshot<Port
         dl->AddRectFilled(lt.to_px(485,y+1), lt.to_px(955,y+57),
                           color(i == p.value.sel ? IM_COL32(16,237,165,255) : IM_COL32(19,137,100,255)));
         e.begin("pause.menu_label");
-        const char *second = p.value.online ? (p.value.ready ? "RETRY READY" : "RETRY") : "EXIT GAME";
         draw_label(dl, lt, i ? second : "RETURN GAME", 720, AlignH::Center, y+29, e.font(40), 4,
                    COL_WHITE, IM_COL32(13,11,12,255), a, 3, true);
     }
+    report_button(484,666,472);
     if (p.value.online)
         draw_label(dl, lt, p.value.peer_ready ? "PARTNER READY" : "PARTNER WAITING",
-                   720, AlignH::Center, 692, 27, 2, COL_WHITE, IM_COL32(13,11,12,255), a, 3, true);
+                   720, AlignH::Center, 751, 27, 2, COL_WHITE, IM_COL32(13,11,12,255), a, 3, true);
 }

@@ -222,6 +222,7 @@ int port_window_init(void)
         port_log("window: SDL_CreateWindow failed: %s\n", SDL_GetError());
         return 0;
     }
+    SDL_HideCursor();
 #ifdef _WIN32
     if (restore && !port_config_vk_hidden()) {
         SDL_SetWindowPosition(window, x, y);

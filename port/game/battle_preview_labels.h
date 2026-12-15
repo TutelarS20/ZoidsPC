@@ -12,4 +12,5 @@ struct PreviewPilot {
 struct BattlePreviewLabels {
     char first[32], second[32], combined[68];
 };
+const char *battle_pilot_fallback(PreviewPilot pilot);
 BattlePreviewLabels battle_preview_labels(PreviewPilot first, PreviewPilot second);

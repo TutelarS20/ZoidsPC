@@ -465,31 +465,23 @@ void entry_move_focus(bool has_partner, s32 &mode_before_exit, bool online)
     const bool down = sPad1->field_50 || sPad1->field_54;
     const bool left = sPad1->field_51 || sPad1->field_55;
     const bool right = sPad1->field_52 || sPad1->field_56;
-    const bool previous = up || (!has_partner && left);
-    const bool next = down || (!has_partner && right);
     const int mode = menumode;
-    const int row = menufarmcl[mode];
-
+    const int column = menufarmcl[mode]; // 0 pilot, 1 Zoid
     if (mode == 2) {
-        if (previous)
-            menumode = mode_before_exit;
-        else
-            return;
-    } else if (next && row == 1) {
+        if (!up && !left) return;
+        menumode = mode_before_exit;
+    } else if (has_partner && !online && ((down && mode == 3) || (up && mode == 4))) {
+        // Cards are stacked. Moving between them preserves the selected column.
+        menumode = down ? 4 : 3;
+        menufarmcl[menumode] = menufarmsl[menumode] = column;
+    } else if (!online && column == 0 && (right || (!has_partner && down))) {
+        menufarmcl[mode] = menufarmsl[mode] = 1;
+    } else if (!online && column == 1 && (left || (!has_partner && up))) {
+        menufarmcl[mode] = menufarmsl[mode] = 0;
+    } else if ((right && column == 1) || (down && (!has_partner || mode == 4))) {
         mode_before_exit = mode;
         menumode = 2;
         menufarmcl[2] = menufarmsl[2] = 2;
-    } else if (online) {
-        return; // Online ENTRY only offers the local Zoid and EXIT.
-    } else if (has_partner && (left || right)) {
-        menumode = left ? 3 : 4;
-        if (menumode == mode)
-            return;
-        menufarmcl[menumode] = menufarmsl[menumode] = row;
-    } else if (previous && row == 1) {
-        menufarmcl[mode] = menufarmsl[mode] = 0;
-    } else if (next && row == 0) {
-        menufarmcl[mode] = menufarmsl[mode] = 1;
     } else {
         return;
     }

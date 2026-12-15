@@ -5,6 +5,7 @@
 #include "game_part_data.h"
 #include "map_info.h"
 #include "../src/port_game.h"
+#include "../src/localization.h"
 #include "../src/port_debug.h"
 #include "../include/port_debug_menu_bridge.h"
 #include "../src/mod/mod_api.h"
@@ -253,6 +254,8 @@ void zoid_rt_copy_name(int zoid_type, const char *fallback, char *dst, int dst_s
         return;
     dst[0] = '\0';
     if (zoid_type >= 0 && zoid_type < DBG_ZOID_DATA_MAX) {
+        const char *translated = PORT_IS_VS3 ? port_name_translation("zoid", zoid_type, Tea_zoiddat[zoid_type].name, 0) : 0;
+        if (translated && copy_ascii_trimmed(dst, dst_size, translated, dst_size)) return;
         if (copy_ascii_trimmed(dst, dst_size, Tea_zoiddat[zoid_type].name,
                                (int)sizeof(Tea_zoiddat[zoid_type].name)) > 0)
             return;

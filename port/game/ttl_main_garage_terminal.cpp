@@ -84,9 +84,9 @@ void port_publish_save_terminal()
         row.stage = save.stage + 1;
         row.farm = save.field_1C87 == 1;
         if (save.field_1600 >= 0 && save.field_1600 < 121)
-            sprintf(row.pilot, "%.46s", Tea_persondat[save.field_1600].name);
+            port_pilot_name(row.pilot, sizeof row.pilot, save.field_1600);
         if (save.single_team == 1 && save.field_1602 >= 0 && save.field_1602 < 121)
-            sprintf(row.partner, "%.46s", Tea_persondat[save.field_1602].name);
+            port_pilot_name(row.partner, sizeof row.partner, save.field_1602);
     }
     port_save_terminal_publish(&screen);
 }
@@ -130,7 +130,7 @@ void port_shop_publish_menu()
     if (slot >= 0 && slot < 30 && slot < IveSave[0].owned_zoid_count) {
         const int type = IveSave[0].owned_zoids[slot];
         if (type >= 0 && type < 300) {
-            sprintf(shop.featured_zoid, "%.52s", Tea_zoiddat[type].name);
+            port_zoid_name(shop.featured_zoid, sizeof shop.featured_zoid, type);
             const unsigned long long hash = port_portrait_hash_slot(&IveSave[0], slot);
             shop.featured_hash = port_shop_portrait_exists(hash) ? hash : port_catalog_portrait_hash(type);
         }
@@ -173,7 +173,7 @@ bool port_shop_publish_parts()
         return true;
     }
     if (!shop.selling && dlgzoidno >= 0 && dlgzoidno < 300)
-        sprintf(shop.compatible_zoid, "%.52s", Tea_zoiddat[dlgzoidno].name);
+        port_zoid_name(shop.compatible_zoid, sizeof shop.compatible_zoid, dlgzoidno);
     for (int row = 0; row < shop.count; ++row) {
         const int index = shop.start + row;
         if (index < 0 || index >= shop.total)
