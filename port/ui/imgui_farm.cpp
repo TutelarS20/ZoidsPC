@@ -389,7 +389,7 @@ using namespace imk;
 namespace {
 void plate(ImDrawList *dl, const LayoutTransform &lt, const PortFarm &f, Uint32 now) {
     static const char *const titles[] = {"FARM","ENTRY","SETTING","SHOP","MAP INFO","SYSTEM",
-        "ZOIDS SAVE","ZOIDS LOAD","ZOIDS SAVE","ZOIDS LOAD","FARM","SETUP","GALLERY"};
+        "ZOIDS SAVE","ZOIDS LOAD","ZOIDS SAVE","ZOIDS LOAD","FARM","SETUP","ZOIDS MUSEUM"};
     auto title = [](int id) { return id >= 0 && id < IM_ARRAYSIZE(titles) ? titles[id] : "FARM"; };
     const float blend = f.title == f.previous_title ? 1.f : farm_ease(now - f.title_tick, 180.f);
     menu_title(dl,lt,now,title(f.title),title(f.previous_title),blend);
@@ -493,7 +493,10 @@ void draw_farm(ImDrawList *dl, const LayoutTransform &lt, const ImSnapshot<PortF
                 auto row = controls;
                 row.y0 += lt.len_px(y);
                 const int start = dl->VtxBuffer.Size;
-                menu_guide(dl, row, slot, kind);
+                const bool inspecting = f.title == PORT_TITLE_GALLERY && !port_frame_setting_zoids();
+                const char *caption = inspecting && kind == 0 ? "ZOID LIST" :
+                                      inspecting && kind == 1 ? "BACK" : nullptr;
+                menu_guide(dl, row, slot, kind, caption);
                 for (int i = start; i < dl->VtxBuffer.Size; ++i)
                     dl->VtxBuffer[i].col = scale_alpha(dl->VtxBuffer[i].col, opacity * plate_reveal);
             };

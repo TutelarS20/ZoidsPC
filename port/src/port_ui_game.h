@@ -164,7 +164,8 @@ const struct PortEntryHud *port_frame_entry_hud(void);
 
 struct PortSettingZoids {
     int count, selected, first, total;
-    struct PortZoidListRow rows[4];
+    int museum;
+    struct PortZoidListRow rows[8];
 };
 void port_setting_zoids_publish(const struct PortSettingZoids *list);
 const struct PortSettingZoids *port_frame_setting_zoids(void);

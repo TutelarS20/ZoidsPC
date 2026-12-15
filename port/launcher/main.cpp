@@ -9,6 +9,7 @@
 #include "dolphin_tool.h"
 #include "game_run.h"
 #include "bug_report.h"
+#include "updater.h"
 #include "imgui_kit.h"
 #include "imgui_theme.h"
 #include "install.h"
@@ -95,6 +96,7 @@ struct Launcher {
     SDL_Texture *banner = nullptr;
     Game games[2] = {{install_games[0], false, false, {}}, {install_games[1], false, false, {}}};
     GameRun game_run;
+    Updater updater;
     GameExit game_exit;
     bugs::Report bug;
     bugs::Action report_pick = bugs::Action::None;
@@ -701,6 +703,10 @@ struct Launcher {
         ImGui::PopFont();
         ImGui::SameLine();
         ImGui::TextDisabled(ZOIDS_LAUNCHER_VERSION);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(picker || job);
+        updater.draw_button();
+        ImGui::EndDisabled();
         ImGui::SameLine(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - 246.f);
         ImGui::BeginDisabled(picker || job);
         if (ImGui::Button(port_tr("Setup wizard"), {138.f, 0.f})) open_setup();
@@ -798,7 +804,9 @@ struct Launcher {
         ImGui::SetNextWindowSize(viewport->Size);
         ImGui::Begin("Launcher", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
-        if (reporting)
+        if (updater.busy())
+            updater.draw_progress();
+        else if (reporting)
             draw_report();
         else if (setup.active())
             draw_setup();
@@ -812,7 +820,7 @@ struct Launcher {
     }
 };
 
-int run(SDL_Window *window, SDL_Renderer *renderer, const char *base, const std::string &ini, bool show_settings, bool report_only, const std::string &language, DWORD crash_code)
+int run(SDL_Window *window, SDL_Renderer *renderer, const char *base, const std::string &ini, bool show_settings, bool report_only, const std::string &language, DWORD crash_code, int update_result)
 {
     port_locale_init_ui();
     IMGUI_CHECKVERSION();
@@ -857,6 +865,7 @@ int run(SDL_Window *window, SDL_Renderer *renderer, const char *base, const std:
         const bool first_run = !is_file(launcher.ini);
         launcher.refresh_installs();
         if (!report_only) {
+            launcher.updater.initialize(update_result, ini);
             if (auto *image = SDL_LoadPNG((launcher.base + "ui/launcher.png").c_str())) {
                 launcher.banner = SDL_CreateTextureFromSurface(renderer, image);
                 SDL_DestroySurface(image);
@@ -876,8 +885,10 @@ int run(SDL_Window *window, SDL_Renderer *renderer, const char *base, const std:
         bool quit = false;
         auto handle_event = [&](const SDL_Event &event) {
             ImGui_ImplSDL3_ProcessEvent(&event);
-            if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
-                quit = true;
+            if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+                if (launcher.updater.busy()) launcher.updater.cancel();
+                else quit = true;
+            }
             if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED && !launcher.reporting && !launcher.show_settings && !launcher.setup.active() &&
                 !launcher.game_run.running() && !launcher.job)
                 launcher.refresh_installs();
@@ -890,7 +901,7 @@ int run(SDL_Window *window, SDL_Renderer *renderer, const char *base, const std:
                 handle_event(event);
             while (SDL_PollEvent(&event))
                 handle_event(event);
-            if (quit)
+            if (quit || launcher.updater.poll())
                 break;
             launcher.check_process();
             launcher.check_install();
@@ -1058,6 +1069,7 @@ int main(int argc, char **argv)
     bool show_settings = false, run_selftest = false, report_only = false;
     std::string language;
     DWORD crash_code = 0;
+    int update_result = 0;
     std::string ini;
     for (int i = 1; i < argc; i++) {
         const std::string arg = argv[i];
@@ -1077,6 +1089,8 @@ int main(int argc, char **argv)
             crash_code = SDL_strtoul(argv[++i],nullptr,10);
         else if (arg == "--language" && i+1 < argc)
             language = argv[++i];
+        else if (arg == "--updated" || arg == "--update-failed")
+            update_result = arg == "--updated" ? 1 : -1;
         else if (arg == "--settings")
             show_settings = true;
         else if (arg == "--selftest")
@@ -1095,7 +1109,7 @@ int main(int argc, char **argv)
     int result = 1;
     if (base && renderer) {
         SDL_SetWindowMinimumSize(window, 660, 420);
-        result = run(window, renderer, base, ini, show_settings, report_only, language, crash_code);
+        result = run(window, renderer, base, ini, show_settings, report_only, language, crash_code, update_result);
     } else {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, window_title, SDL_GetError(), window);
     }

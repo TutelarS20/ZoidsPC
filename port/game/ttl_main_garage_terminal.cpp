@@ -1,4 +1,5 @@
 #include "../../port/src/port_menu_scope.h"
+#include "../src/localization.h"
 extern "C" {
 #pragma readonly_strings on
 #pragma dont_inline on
@@ -181,7 +182,13 @@ bool port_shop_publish_parts()
         const int part = IveSave[0].list_parts[index];
         if (part < 0 || part >= 450)
             continue;
-        sprintf(shop.rows[row].name, "%.51s", Tea_partsdat[part].name);
+        const auto &data = Tea_partsdat[part];
+        // Both strings on disc are Shift-JIS, including spaces in the short labels.
+        const char *name = port_name_translation("part", part, data.name, data.short_name);
+        if (name == data.short_name && *name)
+            port_disc_text(shop.rows[row].name, sizeof shop.rows[row].name, name, sizeof data.short_name);
+        else
+            port_disc_name(shop.rows[row].name, sizeof shop.rows[row].name, "part", part, data.name, nullptr);
         if (row != shop.selected)
             continue;
         shop.price = shop.selling ? Tea_partsdat[part].field_54 : Tea_partsdat[part].price;

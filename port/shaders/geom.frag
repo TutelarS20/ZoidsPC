@@ -479,6 +479,8 @@ ivec4 sample_map(uint map, vec2 uv)
         vec4 masks[2] = vec4[2](texture(paint_mask0, uv), texture(paint_mask1, uv));
         bool paint_raw = (paint_flags & 1) != 0;
         bool paint_src = (paint_flags & 2) != 0;
+        // Workshop colors use the mesh normal. Only stock auto-materials add relief.
+        bool use_normal_map = paint_raw && paint_src;
         float detail = base_sample.r * (255.0/128.0);
         vec3 albedo = vec3(0.0);
         float metal = 0.0, roughness = 0.0;
@@ -507,7 +509,7 @@ ivec4 sample_map(uint map, vec2 uv)
                             abs(texture(paint_base, uv+vec2(0,texel.y)).r -
                                 texture(paint_base, uv-vec2(0,texel.y)).r);
         float edge_nm = 0.0;
-        if (paint_raw) {
+        if (use_normal_map) {
             vec2 nt = 1.0 / vec2(textureSize(paint_normal, 0));
             float du = texture(paint_normal, uv + vec2(nt.x, 0)).x - texture(paint_normal, uv - vec2(nt.x, 0)).x;
             float dv = texture(paint_normal, uv + vec2(0, nt.y)).y - texture(paint_normal, uv - vec2(0, nt.y)).y;
@@ -538,7 +540,7 @@ ivec4 sample_map(uint map, vec2 uv)
         // A bounded reflection multiplier enters TEV as albedo, never as an
         // unlit post-add. Existing lighting/shadow/fog therefore still attenuate it.
         vec3 pnrm = normalize(v_nrm_view);
-        if (paint_raw) {
+        if (use_normal_map) {
             vec3 nts = texture(paint_normal, uv).xyz * 2.0 - 1.0;
 #if PAINT_NORMAL_FLIP_Y
             nts.y = -nts.y;

@@ -156,17 +156,13 @@ struct Cam3 {
 };
 
 extern "C" {
-extern u8 *mgP;
 void camOnWin00_vs3(void *, void *);
 }
 
 void camOnDie_vs3(Cam3 *camera)
 {
     if (!camera || !camera->cobj || !camera->zoid) return;
-    ZoidState *subject = camera->zoid;
-    if (mgP && mgP[0x3093] < 16 && Zoid[mgP[0x3093]].joint)
-        subject = &Zoid[mgP[0x3093]];
-    camOnWin00_vs3(camera, subject);
+    camOnWin00_vs3(camera, camera->zoid);
 }
 
 extern "C" {

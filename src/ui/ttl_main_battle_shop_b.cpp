@@ -39,6 +39,7 @@ extern "C" {
 
 #include "ttl_main_internal.h"
 #include "../../port/src/net_zoids_campaign.h"
+#include "../../port/src/net_squad_garage.h"
 #ifdef ZOIDS_PORT64
 #define IveSave (zoids_campaign_native_records())
 #endif
@@ -52,18 +53,62 @@ s32 menufncZoidBattle_BattleMenuShop(void)
     return menufncZoidBattle_BattleMenuShop_impl(false);
 }
 
+// Slot 3 is shared by the catalog, hangar and parts pages.
+static void shop_resize_list(int count, int page)
+{
+    const int visible = count < page ? count : page;
+    const int last = count ? count - 1 : 0;
+    menusetmn[3] = count;
+    menusetmh[3] = visible;
+    if (menusetcl[3] > last) menusetcl[3] = last;
+    if (menusetst[3] > count - visible) menusetst[3] = count - visible;
+    menusetsl[3] = menusetcl[3] - menusetst[3];
+}
+
+// Keep drawing the active page while the host serializes orders. Rebuild
+// from the acknowledged stock even on rejection (another player may have sold it).
+static bool shop_trade(unsigned action, unsigned item)
+{
+    const bool submitted = zoids_campaign_request(action, item);
+    while (submitted && squad_trade_pending() && zoids_lobby_state() == ZOIDS_STATE_LOBBY) {
+        sPadAll();
+        menu_sDispBattleShop();
+    }
+    if (zoids_lobby_state() != ZOIDS_STATE_LOBBY) return false;
+    if (!submitted || !squad_trade_succeeded()) SeCancel();
+    return true;
+}
+
+enum class ShopPage { Menu, Catalog, Hangar, BuyParts, SellParts };
+
+// Refresh only between inputs. The preview can temporarily occupy a free slot.
+static bool shop_page_active(bool online, ShopPage page, s16 *slots)
+{
+    if (!online) return true;
+    if (zoids_lobby_state() != ZOIDS_STATE_LOBBY) return false;
+    if (!zoids_campaign_native_refresh()) return true;
+    auto &save = IveSave[0];
+    slots[0] = slots[2] = save.zoid_slot;
+    slots[1] = save.partner_slot;
+    save.field_15F8 = save.zoid_slot;
+    menuSortPartsHave();
+    const int category = menusetcl[2];
+    if (page == ShopPage::Menu) return true;
+    if (page == ShopPage::BuyParts || page == ShopPage::SellParts) {
+        if (page == ShopPage::SellParts) menuPartsHaveListZoid(category, -1);
+        else if (category == 1) menuPartsShopListAttackerCompareZoid(category, dlgzoidno);
+        else menuPartsShopListZoid(category, dlgzoidno);
+        shop_resize_list(save.list_count, 5);
+    } else {
+        menudispshophavezoidlist = menumodeShop;
+        shop_resize_list(page == ShopPage::Catalog ? (u8)save.zoid_list_count : save.owned_zoid_count, 4);
+    }
+    return menusetmn[3] > 0;
+}
+
 s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
 {
-#ifdef ZOIDS_PORT64
     const bool online = vs3 && zoids_campaign_native_active();
-    const auto request = [&](unsigned action, unsigned item) {
-        if (!online) return false;
-        if (!zoids_campaign_request(action, item)) SeCancel();
-        return true; // Leave the preview and refresh from the host in FARM.
-    };
-#else
-    const auto request = [](unsigned, unsigned) { return false; };
-#endif
     s32 unk0 = 0;
     s32 unk1 = 0;
     s32 unk2 = 0;
@@ -73,7 +118,6 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
     f32 unkf = 0.0f;
     s32 i = 0;
     s32 k = 0;
-    s32 mh = 0;
     s32 mn = 0;
     s32 color = 1;
     s32 j = 0;
@@ -194,7 +238,7 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
     menuDetailMode = 1;
     detCustm(IveSave[0].zoid_slot);
     flPicturePrologue();
-    for (;;) {
+    while (shop_page_active(online, ShopPage::Menu, zn)) {
         sPadAll();
 #ifdef ZOIDS_PORT64
         if (online) {
@@ -344,7 +388,7 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                     if (menumodeShop == 1) {
                         menuDetailMode = 2;
                         detZoid(-1);
-                        for (;;) {
+                        while (shop_page_active(online, ShopPage::Catalog, zn)) {
                             sPadAll();
                             if (vs3) { sPad2->field_47 = 0; sPad2->field_62 = 0; }
                             menu_sDispBattleShop();
@@ -418,12 +462,15 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                                 SeLiftStop();
                                 menudispyesnopoint = 1;
                                 menufncShopyesno(1);
-                                if (menudispyesnopoint != 0) {
+                                if (online && menudispyesnopoint != 0) {
+                                    if (!shop_trade(ZOIDS_GARAGE_BUY_ZOID, dlgzoidno)) goto shop_done;
+                                    // Restore the local model on the lift before accepting another input.
+                                    if (!zoids_campaign_native_open()) goto shop_done;
+                                    zn[0] = zn[2] = IveSave[0].zoid_slot;
+                                } else if (menudispyesnopoint != 0) {
 #ifdef ZOIDS_PORT64
                                     port_shop_lift = ShopLift::Idle;
 #endif
-                                    if (request(ZOIDS_GARAGE_BUY_ZOID, dlgzoidno))
-                                        goto shop_done;
                                     IveSave[0].money -= Tea_zoiddat[dlgzoidno].field_50;
                                     IveSave[0].zoid_slot = IveSave[0].owned_zoid_count;
                                     IveSave[0].field_15F4 = IveSave[0].owned_zoids[IveSave[0].zoid_slot];
@@ -461,7 +508,8 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                                     menu_sDispBattleShop();
                                 SeLiftStop();
                                 menudispshophavezoidlist = menumodeShop;
-                                IveSave[0].owned_zoids[IveSave[0].owned_zoid_count] = -1;
+                                if (!online) // Co-op already restored the host's complete hangar.
+                                    IveSave[0].owned_zoids[IveSave[0].owned_zoid_count] = -1;
 #ifdef ZOIDS_PORT64
                                 port_shop_lift = ShopLift::Idle;
 #endif
@@ -473,7 +521,7 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                     } else if (menumodeShop == 2) {
                         menusetmn[3] = IveSave[0].owned_zoid_count;
                         detCustm(-1);
-                        for (;;) {
+                        while (shop_page_active(online, ShopPage::Hangar, zn)) {
                             sPadAll();
                             if (vs3) { sPad2->field_47 = 0; sPad2->field_62 = 0; }
                             menu_sDispBattleShop();
@@ -514,8 +562,10 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                                 menudispshophavezoidlist = menumodeShop;
                                 continue;
                             }
-                            if (request(ZOIDS_GARAGE_SELL_ZOID, menusetcl[3]))
-                                goto shop_done;
+                            if (online) {
+                                if (!shop_trade(ZOIDS_GARAGE_SELL_ZOID, menusetcl[3])) goto shop_done;
+                                continue;
+                            }
                             ttl_WeaponAllUnMount(menusetcl[3]);
                             for (i = 0; i < 8; i++) {
                                 if ((k = ttl_ZoidRemoveContractWep(0, menusetcl[3], i)) != -1) {
@@ -645,7 +695,7 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                         menudispshophavezoidlist = 2;
                         menusetbtanm[8].cur = 1;
                         menu_sDispBattleShop();
-                        for (;;) {
+                        while (shop_page_active(online, ShopPage::Hangar, zn)) {
                             sPadAll();
                             if (vs3) { sPad2->field_47 = 0; sPad2->field_62 = 0; }
                             menu_sDispBattleShop();
@@ -662,7 +712,6 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                             dlgzoidno = IveSave[0].owned_zoids[menusetcl[3]];
                             i = menusetsl[3];
                             k = menusetst[3];
-                            mh = menusetmh[3];
                             mn = menusetmn[3];
                             menuPartsShopListAttackerCompareZoid(1, dlgzoidno);
                             if (IveSave[0].list_count == 0) {
@@ -685,7 +734,7 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                             menusetbtanm[8].cur = 4;
                             while (menusetbtanm[8].cur != 5)
                                 menu_sDispBattleShop();
-                            for (;;) {
+                            while (shop_page_active(online, ShopPage::BuyParts, zn)) {
                                 sPadAll();
                                 if (vs3) { sPad2->field_47 = 0; sPad2->field_62 = 0; }
                                 menu_sDispBattleShop();
@@ -721,8 +770,10 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                                     menufncShopyesno(1);
                                     if (menudispyesnopoint != 1)
                                         continue;
-                                    if (request(ZOIDS_GARAGE_BUY_PART, dlgpartsno))
-                                        goto shop_done;
+                                    if (online) {
+                                        if (!shop_trade(ZOIDS_GARAGE_BUY_PART, dlgpartsno)) goto shop_done;
+                                        continue;
+                                    }
                                     IveSave[0].owned_parts[IveSave[0].owned_part_count] = dlgpartsno;
                                     IveSave[0].owned_part_count++;
                                     IveSave[0].money -= Tea_partsdat[dlgpartsno].price;
@@ -732,8 +783,8 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                             }
                             menusetsl[3] = i;
                             menusetst[3] = k;
-                            menusetmh[3] = mh;
-                            menusetmn[3] = mn;
+                            menusetcl[3] = i + k;
+                            shop_resize_list(online ? IveSave[0].owned_zoid_count : mn, 4);
                             menusetbtanm[8].cur = 6;
                             while (menusetbtanm[8].cur != 0)
                                 menu_sDispBattleShop();
@@ -777,7 +828,7 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                         while (menusetbtanm[8].cur != 8)
                             menu_sDispBattleShop();
                         shopDispParts(0);
-                        for (;;) {
+                        while (shop_page_active(online, ShopPage::SellParts, zn)) {
                             sPadAll();
                             if (vs3) { sPad2->field_47 = 0; sPad2->field_62 = 0; }
                             menu_sDispBattleShop();
@@ -802,8 +853,10 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                             menufncShopyesno(0);
                             if (menudispyesnopoint == 0)
                                 continue;
-                            if (request(ZOIDS_GARAGE_SELL_PART, IveSave[0].list_parts[sel]))
-                                goto shop_done;
+                            if (online) {
+                                if (!shop_trade(ZOIDS_GARAGE_SELL_PART, IveSave[0].list_parts[sel])) goto shop_done;
+                                continue;
+                            }
                             OSReport("po=%d parts=%d col=%d max=%d \n", IveSave[0].list_flag[sel], (dlgpartsno = IveSave[0].list_parts[sel], dlgpartsno), menusetcl[3], count);
                             IveSave[0].money += Tea_partsdat[dlgpartsno].field_54;
                             menuDelPartsHave(dlgpartsno);
@@ -860,7 +913,7 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                         menudispshophavezoidlist = 2;
                         menusetbtanm[8].cur = 1;
                         menu_sDispBattleShop();
-                        for (;;) {
+                        while (shop_page_active(online, ShopPage::Hangar, zn)) {
                             sPadAll();
                             if (vs3) { sPad2->field_47 = 0; sPad2->field_62 = 0; }
                             menu_sDispBattleShop();
@@ -878,7 +931,6 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                             dlgzoidno = IveSave[0].owned_zoids[menusetcl[3]];
                             i = menusetsl[3];
                             k = menusetst[3];
-                            mh = menusetmh[3];
                             mn = menusetmn[3];
                             menuPartsShopListZoid(2, IveSave[0].owned_zoids[menusetcl[3]]);
                             menusetbtanm[8].cur = 3;
@@ -895,7 +947,7 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                             menusetbtanm[8].cur = 4;
                             while (menusetbtanm[8].cur != 5)
                                 menu_sDispBattleShop();
-                            for (;;) {
+                            while (shop_page_active(online, ShopPage::BuyParts, zn)) {
                                 sPadAll();
                                 if (vs3) { sPad2->field_47 = 0; sPad2->field_62 = 0; }
                                 menu_sDispBattleShop();
@@ -930,8 +982,10 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                                     menufncShopyesno(1);
                                     if (menudispyesnopoint == 0)
                                         continue;
-                                    if (request(ZOIDS_GARAGE_BUY_PART, dlgpartsno))
-                                        goto shop_done;
+                                    if (online) {
+                                        if (!shop_trade(ZOIDS_GARAGE_BUY_PART, dlgpartsno)) goto shop_done;
+                                        continue;
+                                    }
                                     IveSave[0].owned_parts[IveSave[0].owned_part_count] = dlgpartsno;
                                     IveSave[0].owned_part_count++;
                                     IveSave[0].money -= Tea_partsdat[dlgpartsno].price;
@@ -941,8 +995,8 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                             }
                             menusetsl[3] = i;
                             menusetst[3] = k;
-                            menusetmh[3] = mh;
-                            menusetmn[3] = mn;
+                            menusetcl[3] = i + k;
+                            shop_resize_list(online ? IveSave[0].owned_zoid_count : mn, 4);
                             menusetbtanm[8].cur = 6;
                             while (menusetbtanm[8].cur != 0)
                                 menu_sDispBattleShop();
@@ -985,7 +1039,7 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                         menusetbtanm[8].cur = 7;
                         while (menusetbtanm[8].cur != 8)
                             menu_sDispBattleShop();
-                        for (;;) {
+                        while (shop_page_active(online, ShopPage::SellParts, zn)) {
                             s32 count2;
                             s16 slot2;
                             sPadAll();
@@ -1014,8 +1068,10 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                             sel = menumode;
                             slot2 = IveSave[0].list_flag[menusetcl[3]];
                             dlgpartsno = IveSave[0].list_parts[menusetcl[3]];
-                            if (request(ZOIDS_GARAGE_SELL_PART, dlgpartsno))
-                                goto shop_done;
+                            if (online) {
+                                if (!shop_trade(ZOIDS_GARAGE_SELL_PART, dlgpartsno)) goto shop_done;
+                                continue;
+                            }
                             IveSave[0].money += Tea_partsdat[dlgpartsno].field_54;
                             menuDelPartsHave(dlgpartsno);
                             menuSortPartsHave();
@@ -1069,7 +1125,7 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                         menudispshophavezoidlist = 2;
                         menusetbtanm[8].cur = 1;
                         menu_sDispBattleShop();
-                        for (;;) {
+                        while (shop_page_active(online, ShopPage::Hangar, zn)) {
                             sPadAll();
                             if (vs3) { sPad2->field_47 = 0; sPad2->field_62 = 0; }
                             menu_sDispBattleShop();
@@ -1087,7 +1143,6 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                             dlgzoidno = IveSave[0].owned_zoids[menusetcl[3]];
                             i = menusetsl[3];
                             k = menusetst[3];
-                            mh = menusetmh[3];
                             mn = menusetmn[3];
                             menuPartsShopListZoid(3, IveSave[0].owned_zoids[menusetcl[3]]);
                             menusetbtanm[8].cur = 3;
@@ -1104,7 +1159,7 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                             menusetbtanm[8].cur = 4;
                             while (menusetbtanm[8].cur != 5)
                                 menu_sDispBattleShop();
-                            for (;;) {
+                            while (shop_page_active(online, ShopPage::BuyParts, zn)) {
                                 sPadAll();
                                 if (vs3) { sPad2->field_47 = 0; sPad2->field_62 = 0; }
                                 menu_sDispBattleShop();
@@ -1139,8 +1194,10 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                                     menufncShopyesno(1);
                                     if (menudispyesnopoint == 0)
                                         continue;
-                                    if (request(ZOIDS_GARAGE_BUY_PART, dlgpartsno))
-                                        goto shop_done;
+                                    if (online) {
+                                        if (!shop_trade(ZOIDS_GARAGE_BUY_PART, dlgpartsno)) goto shop_done;
+                                        continue;
+                                    }
                                     IveSave[0].owned_parts[IveSave[0].owned_part_count] = dlgpartsno;
                                     IveSave[0].owned_part_count++;
                                     IveSave[0].money -= Tea_partsdat[dlgpartsno].price;
@@ -1150,8 +1207,8 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                             }
                             menusetsl[3] = i;
                             menusetst[3] = k;
-                            menusetmh[3] = mh;
-                            menusetmn[3] = mn;
+                            menusetcl[3] = i + k;
+                            shop_resize_list(online ? IveSave[0].owned_zoid_count : mn, 4);
                             SetMenuMsgAdr(0x46, menudispwinstr);
                             menusetbtanm[8].cur = 6;
                             while (menusetbtanm[8].cur != 0)
@@ -1195,7 +1252,7 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                         menusetbtanm[8].cur = 7;
                         while (menusetbtanm[8].cur != 8)
                             menu_sDispBattleShop();
-                        for (;;) {
+                        while (shop_page_active(online, ShopPage::SellParts, zn)) {
                             s32 count2;
                             s16 slot2;
                             sPadAll();
@@ -1225,8 +1282,10 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                             slot2 = IveSave[0].list_flag[menusetcl[3]];
 
                             dlgpartsno = IveSave[0].list_parts[menusetcl[3]];
-                            if (request(ZOIDS_GARAGE_SELL_PART, dlgpartsno))
-                                goto shop_done;
+                            if (online) {
+                                if (!shop_trade(ZOIDS_GARAGE_SELL_PART, dlgpartsno)) goto shop_done;
+                                continue;
+                            }
                             IveSave[0].money += Tea_partsdat[dlgpartsno].field_54;
                             menuDelPartsHave(dlgpartsno);
                             menuSortPartsHave();

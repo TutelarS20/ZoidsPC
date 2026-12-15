@@ -29,7 +29,7 @@ void port_zoids_check_host_end(void);
 int port_zoids_online_end(void);
 void port_zoids_filter_dead_pad(int identity, PortPad *pad);
 void zoids_battle_debug_kill_enemies(void);
-void zoids_tally_step(PortOnlineResult *view, unsigned frame, int skip);
+void zoids_tally_step(PortOnlineResult *view, unsigned frame);
 void port_zoids_result_step(void);
 void port_zoids_result_clear(void);
 

@@ -416,6 +416,14 @@ int squad_farm_toggle(void)
     return zoids_lobby_ready();
 }
 
+int squad_trade_pending(void) { return team.active && team.shop.pending; }
+
+int squad_trade_succeeded(void)
+{
+    const int seat = zoids_lobby_player();
+    return team.active && seat >= 0 && !team.shop.pending && team.shop.result[seat] == STOCK_OK;
+}
+
 const char *squad_farm_status(void)
 {
     if (team.save_failed) return "SAVE FAILED";

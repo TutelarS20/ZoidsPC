@@ -18,7 +18,7 @@ $docs = @(
     'NOTICE',
     'port/deps/vcdiff/LICENSE-vcdiff.txt'
 )
-$files = @('zoids_launcher.exe', 'zoids_bl.exe', 'SDL3.dll', 'zoids_extract.exe')
+$files = @('zoids_launcher.exe', 'zoids_update.exe', 'zoids_bl.exe', 'SDL3.dll', 'zoids_extract.exe')
 $folders = @('shaders', 'ui')
 
 if ([string]::IsNullOrWhiteSpace($Name) -or $Name -in @('.', '..') -or

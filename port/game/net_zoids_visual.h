@@ -32,6 +32,7 @@ int zb_weapon_distances(int slot, float *body_to_model, float *mount_to_model);
 int zb_join_visual_active(void);
 bool zb_intro_ready(unsigned attempt, int player);
 const ZbHud *zb_join_hud(void);
+bool zb_join_health_bar(unsigned slot);
 void zb_report_hud_drawn(int hp, int max_hp, int ammo, int lock);
 
 #endif

@@ -901,7 +901,6 @@ void menu_sDispDetailPerson(f32 a_, f32 b_);
 void menu_sDispDetailAll(void);
 void eyeCamSet(void);
 void GalleryKey(void);
-void menu_sDispBattleGalleryExitAndListBt(void);
 void menu_sDispBattleGalleryZoidList(void);
 void menu_sDispGallery(void);
 void zdSetGameZoidMount(s16 player, ZoidState *zoid);

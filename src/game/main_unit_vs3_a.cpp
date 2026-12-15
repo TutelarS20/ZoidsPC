@@ -1518,7 +1518,7 @@ s32 putBP_vs3(void)
             for (j = 0; j < 5; j++) {
                 if ((bp + 6)[i] < bp[i]) {
                     (bp + 6)[i]++;
-                    if (*(s8 *)(sPad1 + 0x42) != 0 || GameMode.game_type == 4) {
+                    if (GameMode.game_type == 4) {
                         (bp + 6)[i] = bp[i];
                     }
                     cnt++;

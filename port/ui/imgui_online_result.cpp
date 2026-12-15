@@ -20,6 +20,7 @@ void draw_online_result(ImDrawList *dl, const imk::LayoutTransform &lt, const Po
                             view.battle.outcome == ZOIDS_RESULT_DEFEAT ? 1 : 2;
         draw_result(dl, tw::root("result", lt), banner, banner.tick);
     }
+    if (view.battle.outcome == ZOIDS_RESULT_VICTORY && !view.show_rank) return;
     const int first = dl->VtxBuffer.Size;
     draw_zoids_choices(dl, lt, view);
     const float fade = std::clamp((float(view.panel_frame) - 8.f) / 12.f, 0.f, 1.f);

@@ -289,7 +289,7 @@ if(WIN32)
     add_executable(zoids_launcher WIN32 launcher/main.cpp launcher/setup.cpp launcher/install.cpp launcher/system_check.cpp
         src/localization.c
         launcher/dolphin_tool.cpp launcher/settings.cpp launcher/game_run.cpp launcher/bug_report.cpp
-        launcher/report_zip.cpp deps/vcdiff/vcdiff.c
+        launcher/report_zip.cpp launcher/updater.cpp deps/vcdiff/vcdiff.c
         src/config_file.c ${IMGUI_CORE_SRC} "${ZOIDS_VOLK_SRC}/volk.c"
         "${ZOIDS_IMGUI_SRC}/backends/imgui_impl_sdl3.cpp"
         "${ZOIDS_IMGUI_SRC}/backends/imgui_impl_sdlrenderer3.cpp"
@@ -298,7 +298,7 @@ if(WIN32)
         "${ZOIDS_IMGUI_SRC}" "${ZOIDS_IMGUI_SRC}/backends")
     target_include_directories(zoids_launcher SYSTEM PRIVATE "${ZOIDS_VULKAN_HEADERS}" "${ZOIDS_VOLK_SRC}")
     target_compile_definitions(zoids_launcher PRIVATE IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS VK_NO_PROTOTYPES)
-    target_compile_definitions(zoids_launcher PRIVATE ZOIDS_LAUNCHER_VERSION="0.1.1-alpha")
+    target_compile_definitions(zoids_launcher PRIVATE ZOIDS_LAUNCHER_VERSION="0.1.2-alpha")
     if(ENABLE_DEBUG_MENU)
         target_compile_definitions(zoids_launcher PRIVATE ZOIDS_LAUNCHER_DEBUG_MENU=1)
     endif()
@@ -319,7 +319,18 @@ add_executable(zoids_extract ${EXTRACT_SRC})
 target_compile_options(zoids_extract PRIVATE -std=gnu11 -Wall -Wno-unused-parameter -O2)
 if(WIN32)
     target_link_options(zoids_extract PRIVATE -municode)
-    add_dependencies(zoids_launcher zoids_extract)
+    find_program(ZOIDS_CSC csc.exe PATHS "$ENV{SystemRoot}/Microsoft.NET/Framework64/v4.0.30319" REQUIRED)
+    set(UPDATE_EXE "${CMAKE_CURRENT_BINARY_DIR}/zoids_update.exe")
+    file(TO_NATIVE_PATH "${UPDATE_EXE}" UPDATE_OUT)
+    add_custom_command(OUTPUT "${UPDATE_EXE}"
+        COMMAND "${ZOIDS_CSC}" /nologo /optimize+ /platform:x64
+            /reference:System.IO.Compression.dll,System.IO.Compression.FileSystem.dll,System.Web.Extensions.dll
+            "/out:${UPDATE_OUT}" Update.cs
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/launcher"
+        DEPENDS launcher/Update.cs VERBATIM)
+    add_custom_target(zoids_updater DEPENDS "${UPDATE_EXE}")
+    add_dependencies(zoids_launcher zoids_extract zoids_updater)
+    install(FILES "${UPDATE_EXE}" DESTINATION . COMPONENT Alpha)
 
     # Package only the files needed for a fresh install. The launcher extracts
     # game data from the player's disc after the package has been unzipped.

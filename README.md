@@ -4,7 +4,7 @@
 
 ![A blue Zoid drifting through the rain at night, sparks flying across the wet pavement](docs/night-drift.jpg)
 
-[**Download for Windows x64**](https://github.com/krisis111/ZoidsPC/releases/download/v0.1.1-alpha/ZoidsPC-v0.1.1-alpha-win64.zip) · [Release notes](https://github.com/krisis111/ZoidsPC/releases/latest)
+[**Download for Windows x64**](https://github.com/krisis111/ZoidsPC/releases/download/v0.1.2-alpha/ZoidsPC-v0.1.2-alpha-win64.zip) · [Release notes](https://github.com/krisis111/ZoidsPC/releases/latest)
 
 Play **Zoids VS III** on PC. Add **Battle Legends** to unlock its story in Mission Mode. Both stories are single-player.
 
@@ -21,6 +21,10 @@ You'll need Windows 10 or 11 (64-bit), Vulkan or Direct3D 12, and about 2 GB per
 
 ISO, GCM and CISO work directly. RVZ and NKit require [DolphinTool](https://dolphin-emu.org/download/).
 
+## Updates
+
+The launcher checks GitHub on startup. Select **Update** beside the version to download, verify and restart. Close the game first. Saves, game data, mods and settings stay in place.
+
 ## Bug reports
 
 Choose **Report a bug** in the launcher or **Start → Report a bug** in the game. After a crash, the launcher offers the same form. Review the GitHub draft before posting. Logs, screenshots and saves stay in the local ZIP until you share it.
@@ -31,8 +35,8 @@ Choose **Report a bug** in the launcher or **Start → Report a bug** in the gam
 
 Use the same build on a shared LAN or private VPN. Everyone needs VS III. Battle Legends is optional.
 
-1. Open **Zoids Battle → Online → New**.
-2. **Host** — Choose a save slot and share your PC's LAN or VPN IPv4 address.
+1. Open **Zoids Battle → Online**.
+2. **Host** — Select **Host → Load Game** or **New Game**, choose a save slot and share your PC's LAN or VPN IPv4 address.
 3. **Guests** — Select **Join** and enter the host's IPv4 address.
 4. **Host** — Select **Start Co-op**. A full team starts automatically.
 

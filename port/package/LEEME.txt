@@ -53,6 +53,10 @@ escritorio y en el menú Inicio durante la instalación.
 La relación de aspecto predeterminada es Auto. Para cambiarla, abre
 CONFIG > Pantalla. Las instalaciones existentes conservan su ajuste.
 
+El lanzador busca versiones nuevas en GitHub al abrirse. Cierra el juego y
+pulsa Actualizar junto a la versión. La descarga se verifica antes de reiniciar.
+Se conservan los datos de los juegos, las partidas, los mods y los ajustes.
+
 Puedes reportar un problema desde el lanzador o pulsando Start en batalla.
 Revisa el borrador de GitHub antes de publicarlo. El ZIP se comparte manualmente.
 
@@ -65,10 +69,12 @@ Para desinstalar, elimina esta carpeta y los accesos directos del escritorio y
 del menú Inicio. Esto también elimina las partidas guardadas de esta carpeta.
 
 Código fuente de esta versión (AGPL-3.0-only)
-https://github.com/krisis111/ZoidsPC/tree/v0.1.1-alpha
+https://github.com/krisis111/ZoidsPC/tree/v0.1.2-alpha
 
 Elige Español en CONFIG > Display > Language para traducir la interfaz y las
 dos campañas. El catálogo se encuentra en translations/es.ini. Los datos de
 disco, el parche inglés y las DLL opcionales de escalado se instalan aparte.
-El cooperativo de 2 a 4 jugadores se abre desde ZOIDS BATTLE > ONLINE.
+Para jugar entre 2 y 4 personas, abre Batalla de Zoids > En línea.
+El anfitrión elige Crear sala y luego Cargar partida o Nueva partida.
+Los demás eligen Unirse e ingresan la IPv4 del anfitrión.
 Las campañas de Mission Mode son para un jugador. El cooperativo es experimental. Usa redes de confianza y respalda tus partidas.

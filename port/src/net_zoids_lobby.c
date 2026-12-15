@@ -926,6 +926,11 @@ static void tick_result(Uint64 now)
 {
     if (lobby.player || lobby.state != ZOIDS_STATE_RESULT ||
         lobby.result_ack != lobby.party.remote_mask) return;
+    // A faster peer cannot end a victory while another is still counting BP.
+    if (lobby.result.outcome == ZOIDS_RESULT_VICTORY && squad_campaign_active()) {
+        for (unsigned i = 0; i < lobby.party.players; ++i)
+            if (!lobby.choice[i]) return;
+    }
     unsigned retries = 0;
     for (unsigned i = 0; i < lobby.party.players; ++i) {
         if (lobby.choice[i] == ZOIDS_RESULT_CONTINUE) {

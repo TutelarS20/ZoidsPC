@@ -157,6 +157,7 @@ static_assert(sizeof(ZbPoseSlot) == 52 && sizeof(ZbPoseBlock) == 644 &&
 struct ZbPoseCache {
     ZbPoseSlot previous, latest;
     u32 previous_tick, latest_tick, blend;
+    u32 damage_tick;
     u8 have;
     u8 bound;
 };
@@ -461,6 +462,14 @@ const ZbHud *zb_join_hud(void)
     return zb_join_visual_active() && zb_hud_tick ? &zb_hud : 0;
 }
 
+bool zb_join_health_bar(unsigned slot)
+{
+    if (slot >= ZOIDS_NET_MAX_SLOTS) return false;
+    const auto &pose = zb_pose[slot];
+    return pose.damage_tick && pose.latest.state == ZB_STATE_ALIVE &&
+           pose.latest_tick - pose.damage_tick < 60;
+}
+
 void zb_report_hud_drawn(int hp, int max_hp, int ammo, int lock)
 {
     if (zb_hud_tick < zb_hud_draw_tick + 120) return;
@@ -565,6 +574,15 @@ static int zb_pose_rx(const u8 *data, int length)
         if (!zb_roster_slot(s.slot)) continue;
         ZbPoseCache &c = zb_pose[s.slot];
         if (c.have && packet.tick <= c.latest_tick) continue;
+        // Clients present poses without running the damage simulation. Use the
+        // host clock so packet duplication, pauses and display FPS cannot extend the bar.
+        if (s.state != ZB_STATE_ALIVE || !c.have || c.latest.state != ZB_STATE_ALIVE)
+            c.damage_tick = 0;
+        else if (s.health > 0 && s.health < c.latest.health) {
+            c.damage_tick = packet.tick;
+            if (getenv("ZOIDS_SQUAD_TRACE"))
+                OSReport("SQUAD: hit tick=%u slot=%u hp=%d->%d\n", packet.tick, s.slot, c.latest.health, s.health);
+        }
         c.previous = c.have ? c.latest : s;
         c.previous_tick = c.have ? c.latest_tick : packet.tick;
         c.latest = s;

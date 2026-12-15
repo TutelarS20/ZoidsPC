@@ -25,7 +25,7 @@ constexpr int kDebugRetryWaitFrames = 60;
 constexpr int kCameraCut = 24;
 constexpr long long kPanelDelay = 40500000LL; // one second in port_ticks
 long long result_start;
-bool result_orbit;
+bool result_orbit, tally_complete;
 int result_frames, panel_frames;
 unsigned campaign_rank;
 int next_preview = -1;
@@ -234,8 +234,13 @@ void port_zoids_result_step(void)
         OSReport("ZOIDS BATTLE: result delay_ms=%d orbit=%d\n", (int)(elapsed / 40500), result_orbit);
     if (view.panel_frame == 1)
         zoids_result_log(&view.battle, zoids_lobby_attempt_number(), player);
-    zoids_tally_step(&view, view.panel_frame, view.panel_frame > kInputGraceFrames && sPad1[0x5e]);
-    if (!choice[0]) select_action(player, view.panel_frame);
+    zoids_tally_step(&view, view.panel_frame);
+    if (view.show_rank && !tally_complete) {
+        tally_complete = true;
+        OSReport("ZOIDS BATTLE: tally complete attempt=%u frame=%u bp=%u\n",
+                 zoids_lobby_attempt_number(), view.panel_frame, view.shown[ZOIDS_BP_ROWS]);
+    }
+    if ((!won || view.show_rank) && !choice[0]) select_action(player, view.panel_frame);
     zoids_lobby_result_view(&view.battle, choice);
     view.choosing = zoids_lobby_state() == ZOIDS_STATE_RESULT;
     view.cleared_stage = squad_campaign_active() && view.battle.outcome == ZOIDS_RESULT_VICTORY;
@@ -260,6 +265,6 @@ void port_zoids_result_clear(void)
     const PortOnlineResult view = {};
     port_online_result_publish(&view);
     result_frames = panel_frames = 0;
-    result_orbit = false;
+    result_orbit = tally_complete = false;
 }
 }

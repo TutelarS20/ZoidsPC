@@ -1,5 +1,6 @@
 #include "imgui_online_result.h"
 #include "imgui_screens.h"
+#include "../src/localization.h"
 #include "../src/port_online_result.h"
 #include <cstdio>
 
@@ -16,6 +17,7 @@ void lettering(ImDrawList *dl, const LayoutTransform &lt, const char *text,
                float left, float right, float y, float size, ImU32 color, float alpha)
 {
     if (!font_main || alpha <= 0) return;
+    text = port_tr(text);
     size *= 1.16f;
     const float px = lt.len_px(size);
     if (!valid_text_size(px)) return;
@@ -82,20 +84,22 @@ void draw_zoids_choices(ImDrawList *dl, const imk::LayoutTransform &lt, const Po
 {
     using namespace imk;
     rect(dl,lt,-lt.edge_shift,959,1440+2*lt.edge_shift,62,IM_COL32(0,0,0,180));
-    const bool counting = view.battle.outcome == ZOIDS_RESULT_VICTORY && !view.show_rank;
+    if (view.cleared_stage) {
+        if (view.local) draw_label(dl,lt,"WAITING FOR TEAM",720,AlignH::Center,990,28,3,ready,shadow,1);
+        else command(dl,lt,126,0,view.battle.campaign_rank ? "CAMPAIGN CLEAR" : "NEXT STAGE");
+        return;
+    }
     if (!view.choosing || view.local == ZOIDS_RESULT_CONTINUE || view.peer == ZOIDS_RESULT_CONTINUE) {
         draw_label(dl,lt,"CONTINUE",720,AlignH::Center,990,28,3,cyan,shadow,1);
         return;
     }
     command(dl,lt,126,0,"CONTINUE");
-    if (counting) command(dl,lt,458,1,"SKIP");
     if (view.local == ZOIDS_RESULT_RETRY)
         draw_label(dl,lt,"READY",724,AlignH::Left,990,26,2,ready,shadow,1);
     else
-        command(dl,lt,692,3,view.cleared_stage ? "READY" : "RETRY");
+        command(dl,lt,692,3,"RETRY");
     if (view.squad) {
-        const char *hint = view.cleared_stage ? "NEXT STAGE" : "RETRY REQUIRES EVERYONE";
-        if (view.battle.campaign_rank) hint = "CAMPAIGN CLEAR";
+        const char *hint = "RETRY REQUIRES EVERYONE";
         draw_label(dl,lt,hint,1344,AlignH::Right,990,24,2,COL_WHITE,shadow,1,2,true,390);
         return;
     }

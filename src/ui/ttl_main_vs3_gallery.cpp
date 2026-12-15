@@ -61,7 +61,6 @@ void ttlMenuPurgeBack(void);
 void ttlMenuPurgeDetail(void);
 void menuZoidGallery_InitData(void);
 void GalleryKey(void);
-void menu_sDispBattleGalleryExitAndListBt(void);
 void menu_sDispBattleGalleryZoidList(void);
 void menu_sDispGallery(void);
 void zdSetGameZoidMount(s16 player, ZoidState *zoid);
@@ -74,11 +73,14 @@ s32 *zoid_rt_current_animation(void *zoid);
 #endif
 #include "ttl_main_garage_models_internal.h"
 #include "../../port/game/ttl_main_garage_hud_internal.h"
-#include "../../port/game/ttl_main_garage_portraits_internal.h"
+#include "../../port/game/ttl_main_garage_world_internal.h"
+extern void HSD_CObjSetEyePosition(HSD_CObj *, f32 *);
+extern void HSD_CObjSetInterest(HSD_CObj *, f32 *);
 void stZoidA(ZoidState *zoid)
 {
     // VS3: unsure: the original tests a pointer at 0x2094; this port keeps that
     // storage as four bytes, so use its first byte rather than a 32-bit ZoidState offset.
+    aNumTBL = aNumTBL2 = 0;
     if (!zoid || !zoid->joint || zoid->anim_data[0] == 0)
         return;
     ZoidSetAnim(zoid, 0x40);
@@ -86,14 +88,9 @@ void stZoidA(ZoidState *zoid)
     HSD_JObjReqAnimAll(zoid->joint, 0.0f);
     jobjAnim(zoid->joint);
     sMakeMatrix(zoid->joint);
-    aNumTBL = 0;
-    aNumTBL2 = 0;
 }
 #ifdef ZOIDS_PORT64
-/* ---- Zoids VS III (port_game == VS3) ---- */
-/* These three screens exist only in VS III (no port implementation yet). Each returns the
-   state that sends ttlMain back to the title / main menu: state 8 is menufncPushStart
-   (the title "press start" screen, which then shows the main menu). */
+enum { GalleryInspect = 0, GalleryList = 3 };
 static f32 camAngY = 0.1f, camAngZ = 0.261799395f, camScoF = 45.0f, camLenX = 20.0f;
 void GalleryKey(void)
 {
@@ -124,8 +121,6 @@ void eyeCamSet(void)
         camAngZ = -1.3962634f;
     if (camLenX < 2.0f)
         camLenX = 2.0f;
-    if (camLenX > 50.0f)
-        camLenX = 50.0f;
     if (camScoF < 20.0f)
         camScoF = 20.0f;
     if (camScoF > 100.0f)
@@ -137,40 +132,30 @@ void eyeCamSet(void)
     eyeCam[0] = camLenX * cos_z * sin_y;
     eyeCam[1] = camLenX * sin_z + lookCamY;
     eyeCam[2] = camLenX * cos_z * cos_y;
-    HSD_CObjSetFov(((MenuArchive *)menu_back1p)->cobj, camScoF);
-}
-
-void menu_sDispBattleGalleryExitAndListBt(void)
-{
-    HSD_JObj *first;
-    HSD_JObj *second;
-    if (menumode != 5 || !menu1p)
-        return;
-    first = GetChild(((MenuArchive *)menu1p)->joints[5], 0, menusetcl[5] == 0 ? 3 : 2, -1, -1, -1);
-    second = GetChild(((MenuArchive *)menu1p)->joints[5], 0, menusetcl[5] == 0 ? 2 : 3, -1, -1, -1);
-    if (menucuranm[0] == 1) {
-        menucuranm[0] = 3;
-        sSetAnim1(menu1p, 5, first, 2);
-        jobjAnim(first);
-    }
-    sSetAnim1(menu1p, 5, second, 1);
-    jobjAnim(second);
-    if (menucuranm[0] == 2) {
-        if (jobjAnim(first))
-            menucuranm[0] = 3;
-    } else if (menucuranm[0] == 3) {
-        SetAnimArc2((MenuArchive *)menu1p, 5, 2);
-        jobjAnim(first);
-        menucuranm[0] = 2;
-    }
-    jobjDispAll(GetChild(((MenuArchive *)menu1p)->joints[5], 0, 2, -1, -1, -1));
-    jobjDispAll(GetChild(((MenuArchive *)menu1p)->joints[5], 0, 3, -1, -1, -1));
+    HSD_CObj *camera = ((MenuArchive *)menu_back1p)->cobj;
+    f32 target[] = {0.0f, lookCamY, 0.0f};
+    HSD_CObjSetEyePosition(camera, eyeCam);
+    HSD_CObjSetInterest(camera, target);
+    HSD_CObjSetFov(camera, camScoF);
 }
 
 void menu_sDispBattleGalleryZoidList(void)
 {
-    if (menumode != 3 || !menu1p)
+    if (port_terminal_ready()) {
+        PortSettingZoids list = {};
+        list.museum = 1;
+        list.total = IveSave[0].zoid_list_count;
+        list.first = menusetst[GalleryList];
+        list.selected = menusetsl[GalleryList];
+        while (list.count < menusetmh[GalleryList] && list.first + list.count < list.total) {
+            const int type = IveSave[0].zoid_list[list.first + list.count];
+            auto &row = list.rows[list.count++];
+            port_zoid_name(row.name, sizeof row.name, type);
+            row.portrait_hash = port_catalog_portrait_hash(type);
+        }
+        port_setting_zoids_publish(&list);
         return;
+    }
     HSD_JObj *root = ((MenuArchive *)menu1p)->joints[6];
     jobjDisp(GetChild(root, 0, 2, -1, -1, -1));
     jobjDisp(GetChild(root, 0, 2, 0, -1, -1));
@@ -187,7 +172,7 @@ void menu_sDispBattleGalleryZoidList(void)
         jobjCopyPos(entry, model);
         HSD_JObjDispAll(model, 0, 7, 0);
         char text[56];
-        sprintf(text, " %.52s", Tea_zoiddat[zoid].name);
+        port_zoid_name(text, sizeof text, zoid);
         putAscJobj(entry, 0, text);
         if (i == menusetsl[3]) {
             menuyesnoshopmsg[0x20] = 0;
@@ -226,6 +211,8 @@ void menu_sDispGallery(void)
     HSD_StartRender(0);
     port_text_frame_begin();
     HSD_SetZSortMode(1, 1);
+    // The GX recorder starts each frame in 2D, including perspective menus.
+    port_gx_set_garage_world(1);
     GalleryKey();
     if (HSD_CObjSetCurrent(((MenuArchive *)menu_bg1p)->cobj)) {
         HSD_LObjSetCurrentAll(((MenuArchive *)menu_bg1p)->lobj);
@@ -260,17 +247,16 @@ void menu_sDispGallery(void)
         HSD_CObjEndCurrent();
         GXSetCullMode(2);
     }
+    port_gx_set_garage_world(0);
     HSD_SetZSortMode(0, 0);
     if (HSD_CObjSetCurrent(((MenuArchive *)menu1p)->cobj)) {
         HSD_LObjSetCurrentAll(((MenuArchive *)menu1p)->lobj);
         HSD_LObjSetupInit(((MenuArchive *)menu1p)->cobj);
         GXSetCullMode(0);
         port_menu_header(PORT_TITLE_GALLERY);
-        menu_sDispBattleGalleryExitAndListBt();
-        menu_sDispBattleGalleryZoidList();
+        if (menumode == GalleryList) menu_sDispBattleGalleryZoidList();
         flPictureDispParts(detPartsn);
         menu_sDispDetailAll();
-        menu_sDispYesNoMenu();
         HSD_CObjEndCurrent();
         GXSetCullMode(2);
     }
@@ -301,12 +287,9 @@ void menuZoidGallery_InitData(void)
         267,268,269,270,271,272,273,274,275,276,277,278,279,-1
     };
     GameSaveRecord *r = &IveSave[0];
-    char text[80];
     iveClear(0);
     r->money = 30000;
     r->has_data = 0;
-    r->zoid_list_count = 0;
-    r->field_1A0F = 0;
     r->zoid_list_count = 0;
     r->field_1A0F = 0;
     for (s32 i = 0; i < 300; ++i) {
@@ -377,7 +360,6 @@ void menuZoidGallery_InitData(void)
             r->part_colors[i][j] = 0;
         }
     }
-    (void)text;
 }
 
 void zdSetGameZoidMount(s16 player, ZoidState *zoid)
@@ -407,6 +389,27 @@ void zdSetGameZoidMount(s16 player, ZoidState *zoid)
     zdLoadOption(zoid, GameZoid[player].field_5E);
 }
 
+static void gallery_show_zoid(s16 type)
+{
+    if (type < 0 || type >= 300 || (type == dlgzoidno && Zoid[0].joint)) return;
+    if (Zoid[0].joint) {
+        ZoidWeaponPurge(&Zoid[0]);
+        ZoidPurge(&Zoid[0]);
+    }
+    dlgzoidno = type;
+    IveSave[0].field_15F4 = type;
+    ttl_GameZoidSetZoidDefParts(0, type);
+    ZoidInit(&Zoid[0], type);
+    if (!Zoid[0].joint) {
+        OSReport("VS3 gallery: Zoid %d has no model joint\n", type);
+        return;
+    }
+    if (!ZoidColor(&Zoid[0], GameZoid[0].color, 0))
+        ZoidColor(&Zoid[0], 0, 0);
+    zdSetGameZoidMount(0, &Zoid[0]);
+    stZoidA(&Zoid[0]);
+}
+
 s32 menufncZoidGalleryMenu_vs3(void)
 {
     s32 i;
@@ -433,11 +436,13 @@ s32 menufncZoidGalleryMenu_vs3(void)
     ttlMenuLoadDetail();
     ttlMenuLoadZoidBanner();
     ttlMenuLoadPersonBanner();
-    ttlMenuLoadYesNo();
     menuZoidGallery_InitData();
-    menumode = 3;
+    menumode = GalleryList;
     dlgpersonno = 0;
-    dlgzoidno = 0;
+    dlgzoidno = -1;
+    camAngY = -0.32f;
+    camAngZ = 0.22f;
+    camScoF = 52.0f;
     TEA_SetTimerInit();
     ttl_SortZoidKind(0, 5);
     menudispyesnoflag = 0;
@@ -463,159 +468,79 @@ s32 menufncZoidGalleryMenu_vs3(void)
     menusetcl[2] = menusetsl[2] = 0;
     menusetmh[2] = menusetmn[2] = 4;
     menusetcl[3] = menusetsl[3] = 0;
-    menusetmh[3] = 8;
     menusetmn[3] = IveSave[0].zoid_list_count;
-    if (menusetmn[3] < 4)
-        menusetmh[3] = menusetmn[3];
-    menusetcl[4] = menusetsl[4] = 0;
-    menusetmh[4] = 8;
-    menusetmn[4] = 10;
-    menusetcl[5] = menusetsl[5] = 0;
-    menusetmh[5] = menusetmn[5] = 2;
+    menusetmh[3] = menusetmn[3] < 8 ? menusetmn[3] : 8;
     menusetbtanm[7].cur = 0;
     SetAnimArc2((MenuArchive *)menu_bg1p, 0, 0);
     menucuranm[0] = 1;
     menuZoidBattleShopmenubuttonset();
-    dlgzoidno = IveSave[0].zoid_list[menusetcl[3]];
-    ttl_GameZoidSetZoidDefParts(0, dlgzoidno);
-    if (dlgzoidno != -1)
-        ZoidInit(&Zoid[0], dlgzoidno);
-    if (dlgzoidno != -1 && !Zoid[0].joint)
-        OSReport("VS3 gallery: Zoid %d has no model joint\n", dlgzoidno);
-    if (ZoidColor(&Zoid[0], GameZoid[0].color, 0) == 0)
-        ZoidColor(&Zoid[0], 0, 0);
-    ttl_GameZoidSetZoidDefParts(0, dlgzoidno);
-    zdSetGameZoidMount(0, &Zoid[0]);
-    stZoidA(&Zoid[0]);
-    detZoid(dlgzoidno);
+    if (menusetmn[3]) gallery_show_zoid(IveSave[0].zoid_list[0]);
     menudispshophavezoidlist = 0;
     menuzoidhavepartslist = 0;
     SetMenuMsgAdr(0x4F, menudispwinstr);
     menuSetTitle(7);
     menuSetTitleButton(0x67);
     menuDetailMode = 2;
-    detZoid(dlgzoidno);
     flPicturePrologue();
     dspLoadF = 0;
     VISetBlack(1);
     blackTm = 0;
 
-gallery_menu_loop:
-    for (;;) {
-        ++blackTm;
-        if (blackTm > 5)
-            VISetBlack(0);
+    int preview_delay = 0;
+    while (menusetmn[GalleryList]) {
+        if (blackTm < 6 && ++blackTm == 6) VISetBlack(0);
         sPadAll();
         sPad2->field_62 = 0;
         sPad2->field_47 = 0;
-        menuSE_FLAG_U = menuSE_FLAG_D = menuSE_FLAG_L = menuSE_FLAG_R = 1;
-        menuSE_FLAG_ON = menumode != 0;
-        if (menumode == 5)
-            menusetcl[menumode] = TEA_menufnc0(&menusetsl[5], &menusetst[5],
-                                                menusetmn[5], menusetmh[5], 0, 1);
-        else
-            menusetcl[menumode] = TEA_menufnc0(&menusetsl[menumode],
-                                                &menusetst[menumode],
-                                                menusetmn[menumode],
-                                                menusetmh[menumode], 1, 1);
-        if (menumode == 3)
-            detZoid(IveSave[0].zoid_list[menusetcl[3]]);
-        else
-            detZoid(dlgzoidno);
-        if (!sPad1->pressed_a) {
-            if (sPad1->field_5E) {
-                if (menumode == 0) {
-                    SeCancel();
-                    menumode = 3;
-                    goto gallery_menu_loop;
-                }
-                if (menumode == 3) {
-                    SeCancel();
-                    menumode = 5;
-                    menucuranm[0] = 1;
-                    menusetcl[5] = menusetsl[5] = 1;
-                    menusetst[5] = 0;
-                    goto gallery_menu_loop;
-                }
-                if (menumode == 5 && menusetcl[5] == 0) {
-                    SeCancel();
-                    menucuranm[0] = 1;
-                    menusetcl[menumode] = menusetsl[menumode] = 1;
-                    menusetst[menumode] = 0;
-                    goto gallery_menu_loop;
-                }
+        if (sPad1->field_5E) {
+            SeCancel();
+            if (menumode == GalleryList) break;
+            menumode = GalleryList;
+        } else if (menumode == GalleryList) {
+            menuSE_FLAG_U = menuSE_FLAG_D = menuSE_FLAG_L = menuSE_FLAG_R = menuSE_FLAG_ON = 1;
+            const int previous = menusetcl[GalleryList];
+            const int index = TEA_menufnc0(&menusetsl[GalleryList], &menusetst[GalleryList],
+                                           menusetmn[GalleryList], menusetmh[GalleryList], 1, 1);
+            menusetcl[GalleryList] = index;
+            // Avoid loading every intermediate archive when paging through the catalog.
+            if (index != previous) preview_delay = 8;
+            if (sPad1->pressed_a || (preview_delay && --preview_delay == 0)) {
+                gallery_show_zoid(IveSave[0].zoid_list[index]);
+                preview_delay = 0;
             }
-            menu_sDispGallery();
-            continue;
-        }
-        if (menumode == 3) {
-            ZoidWeaponPurge(&Zoid[0]);
-            ZoidPurge(&Zoid[0]);
-            dlgzoidno = IveSave[0].zoid_list[menusetcl[3]];
-            ttl_GameZoidSetZoidDefParts(0, dlgzoidno);
-            if (dlgzoidno != -1)
-                ZoidInit(&Zoid[0], dlgzoidno);
-            if (dlgzoidno != -1 && !Zoid[0].joint)
-                OSReport("VS3 gallery: Zoid %d has no model joint\n", dlgzoidno);
-            if (ZoidColor(&Zoid[0], GameZoid[0].color, 0) == 0)
-                ZoidColor(&Zoid[0], 0, 0);
-            ttl_GameZoidSetZoidDefParts(0, dlgzoidno);
-            zdSetGameZoidMount(0, &Zoid[0]);
-            stZoidA(&Zoid[0]);
-            detZoid(dlgzoidno);
-            SeRet();
-            menumode = 0;
-        } else if (menumode == 0) {
-            SeRet();
-            menumode = 3;
-        } else {
-            if (menumode != 5)
-                break;
-            SeRet();
-            if (menusetcl[menumode] == 0) {
-                menumode = 3;
-            } else {
-                menumode = 6;
-                menudispyesnoflag = 1;
-                menudispyesnopoint = 1;
-                do {
-                    sPadAll();
-                    menudispyesnopoint = menuYesNo(menudispyesnopoint, "",
-                                                    GetMenuMsgAdr(100));
-                    menu_sDispGallery();
-                } while (!sPad1->pressed_a);
-                menudispyesnoflag = 0;
+            if (sPad1->pressed_a && Zoid[0].joint) {
                 SeRet();
-                menumode = 5;
-                if (menudispyesnopoint != 0) {
-                    flPictureEpilogue();
-                    VISetBlack(0);
-                    menusetbtanm[4].cur = 4;
-                    menusetbtanm[4].state = 1;
-                    menuHiddenTitle();
-                    menumode = 0;
-                    menu_sDispGallery();
-                    for (i = 0; i < 3; ++i) {
-                        menubackcampos[i] = menubackcambak[i];
-                        menubackintpos[i] = menubackintbak[i];
-                    }
-                    menu_sDispGallery();
-                    ZoidWeaponPurge(&Zoid[0]);
-                    ttl_WeaponAllUnMount(IveSave[0].zoid_slot);
-                    ZoidPurge(&Zoid[0]);
-                    ttlMenuPurgeDetail();
-                    PurgeArc2(menu_bg1p);
-                    menu_bg1p = 0;
-                    ttlMenuPurgeBack();
-                    ttlMenuPurgeParts();
-                    ttlMenuAllPurge();
-                    GameMode.vs3_field_56 = 1;
-                    dspLoadF = 1;
-                    return 8;
-                }
+                menumode = GalleryInspect;
             }
+        } else if (sPad1->pressed_a) {
+            SeRet();
+            menumode = GalleryList;
         }
+        detZoid(IveSave[0].zoid_list[menusetcl[GalleryList]]);
+        menu_sDispGallery();
     }
+    flPictureEpilogue();
+    VISetBlack(0);
+    menuHiddenTitle();
+    menumode = 0;
+    for (i = 0; i < 3; ++i) {
+        menubackcampos[i] = menubackcambak[i];
+        menubackintpos[i] = menubackintbak[i];
+    }
+    if (Zoid[0].joint) {
+        ZoidWeaponPurge(&Zoid[0]);
+        ttl_WeaponAllUnMount(IveSave[0].zoid_slot);
+        ZoidPurge(&Zoid[0]);
+    }
+    ttlMenuPurgeDetail();
+    PurgeArc2(menu_bg1p);
+    menu_bg1p = 0;
+    ttlMenuPurgeBack();
+    ttlMenuPurgeParts();
+    ttlMenuAllPurge();
+    GameMode.vs3_field_56 = 1;
+    dspLoadF = 1;
+    return 8;
 }
 
 #endif

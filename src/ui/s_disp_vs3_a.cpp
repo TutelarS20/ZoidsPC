@@ -11,6 +11,7 @@ extern "C" {
 
 extern void SetAnimArc2(ModelArchive *archive, s32 model, s32 selected);
 extern s32 usbForce;
+extern void port_zoid_name(char *dst, int capacity, int id);
 extern ModelArchive *LoadArc2_(char *name, s32 flag);
 extern HSD_JObj *CopyJoint2(ModelArchive *archive, s32 model);
 extern void sDispLoadPartsOrder(void);
@@ -628,7 +629,8 @@ void s1pTarget_vs3(CameraState2 *camera, ZoidState *zoid)
                 jobjDisp(lock2);
         }
         health = other->health;
-        if (!hud && other->health_bar_timer != 0) {
+        const bool show_hp = hud ? zb_join_health_bar(i) : other->health_bar_timer != 0;
+        if (show_hp && health > 0 && other->max_health > 0) {
             HSD_JObj *child;
             HSD_JObjSetTranslateX(bar, 2.0f + x);
             HSD_JObjSetTranslateY(bar, y - 2.0f);
@@ -645,7 +647,11 @@ void s1pTarget_vs3(CameraState2 *camera, ZoidState *zoid)
                 jobjCopyPos(GetChild(bar, 0, 0, j, -1, -1), digit);
                 jobjDispAll(digit);
             }
-            putAscJobj(GetChild(bar, 0, 0, 4, -1, -1), 0, (digit = bar, digit = dsp1p->models[12], (char *)&Tea_zoiddat[other->type]));
+            if (other->type >= 0 && other->type < 300) {
+                char name[64];
+                port_zoid_name(name, sizeof name, other->type);
+                putAscJobj(GetChild(bar, 0, 0, 4, -1, -1), 0, name);
+            }
         }
         if (GameMode.game_type == 5 && i < 4 && other->stel_state == 0 &&
             dsp1p->model_count > 18 && dsp1p->models[18] != 0) {

@@ -5,6 +5,7 @@
 #include "detail_english.h"
 #include "hud_palette.h"
 #include "../src/port_game.h"
+#include "../src/localization.h"
 #include "../include/port_host.h"
 #include <cmath>
 #include <cstdlib>
@@ -316,16 +317,17 @@ void draw_shop_buy(ImDrawList *dl, const LayoutTransform &lt, const PortShopBuy 
     static constexpr const char *categories[] = {
         "ZOIDS", "WEAPON", "OPTION", "SUB PARTS"
     };
-    char title[48];
+    char title[96];
+    const char *action = port_tr(shop->selling ? "SELL" : "BUY");
     if (shop->home)
         SDL_strlcpy(title, "SHOP", sizeof title);
     else if (shop->categories)
-        SDL_snprintf(title, sizeof title, "SHOP  /  %s", shop->selling ? "SELL" : "BUY");
+        SDL_snprintf(title, sizeof title, "%s  /  %s", port_tr("SHOP"), action);
     else
-        SDL_snprintf(title, sizeof title, "SHOP  /  %s %s",
-                     shop->selling ? "SELL" : "BUY", categories[shop->category]);
+        SDL_snprintf(title, sizeof title, "%s  /  %s %s",
+                     port_tr("SHOP"), action, port_tr(categories[shop->category]));
     char balance[40];
-    SDL_snprintf(balance, sizeof balance, "BALANCE  %d BP", shop->balance);
+    SDL_snprintf(balance, sizeof balance, "%s  %d BP", port_tr("BALANCE"), shop->balance);
     terminal_shell(dl, lt, p, title, balance);
 
     const bool bl = bl_palette::active();
@@ -392,7 +394,7 @@ void draw_shop_buy(ImDrawList *dl, const LayoutTransform &lt, const PortShopBuy 
             draw_box_text(dl, font, 24, shop->compatible_zoid, lt, view_x + 24, image_y + 12,
                           view_w - 48, 40, AlignH::Left, AS_CYAN_HI);
         char stock[64];
-        SDL_snprintf(stock, sizeof stock, "OWNED  %d     EQUIPPED  %d", shop->owned, shop->equipped);
+        SDL_snprintf(stock, sizeof stock, "%s  %d     %s  %d", port_tr("OWNED"), shop->owned, port_tr("EQUIPPED"), shop->equipped);
         draw_box_text(dl, font, 23, stock, lt, view_x + 24, caption_y - 51,
                       view_w - 48, 40, AlignH::Right, AS_TEXT);
     }
@@ -512,8 +514,9 @@ void draw_save_terminal(ImDrawList *dl, const LayoutTransform &lt, const PortSav
 
 void draw_setting_zoid_list(ImDrawList *dl, const LayoutTransform &lt, const PortSettingZoids &list)
 {
-    constexpr float y = 344, width = 394, heading = 40, row_h = 72, icon_size = 64;
-    const float x = 72 - lt.edge_shift;
+    constexpr float width = 394, heading = 40, row_h = 72, icon_size = 64;
+    const float x = list.museum ? 1440 + lt.edge_shift - width - 72 : 72 - lt.edge_shift;
+    const float y = list.museum ? 232 : 344;
     const float h = heading + list.count * row_h + 6;
     const bool bl = bl_palette::active();
     rect(dl, lt, x, y, width, h, bl ? IM_COL32_BLACK : AS_PANEL);
@@ -521,7 +524,7 @@ void draw_setting_zoid_list(ImDrawList *dl, const LayoutTransform &lt, const Por
     as_bar(dl, lt, x, y, width, heading, nullptr, AsState::Normal,
            AlignH::Left, 24, 1.0f, bl ? HudColorRole::Action : HudColorRole::Header);
     auto *font = ImGui::GetFont();
-    draw_box_text(dl, font, 24, "LIST", lt, x + 16, y, 160, heading, AlignH::Left, AS_TEXT);
+    draw_box_text(dl, font, 24, list.museum ? "ZOID LIST" : "LIST", lt, x + 16, y, 204, heading, AlignH::Left, AS_TEXT);
     char page[32];
     SDL_snprintf(page, sizeof page, "%02d / %02d", list.first + list.selected + 1, list.total);
     draw_box_text(dl, font, 22, page, lt, x + 240, y, 134, heading,

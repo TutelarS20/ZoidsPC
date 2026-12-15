@@ -30,6 +30,8 @@ int squad_farm_request(const struct GameSaveRecord *save, unsigned revision, uns
 int squad_farm_toggle(void);
 int squad_farm_save(void);
 void squad_farm_painted(void);
+int squad_trade_pending(void);
+int squad_trade_succeeded(void);
 const char *squad_farm_status(void);
 void squad_capture_faces(void);
 void squad_members(PortSquadMember *members);

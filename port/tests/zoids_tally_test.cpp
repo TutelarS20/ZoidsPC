@@ -9,8 +9,7 @@ extern "C" int SeOn(int id)
     return 0;
 }
 
-static PortOnlineResult sample(unsigned frame, bool skip = false,
-                               ZoidsNetResult outcome = ZOIDS_RESULT_VICTORY)
+static PortOnlineResult sample(unsigned frame, ZoidsNetResult outcome = ZOIDS_RESULT_VICTORY)
 {
     PortOnlineResult result{};
     auto &r = result.battle;
@@ -22,7 +21,7 @@ static PortOnlineResult sample(unsigned frame, bool skip = false,
     r.bonus_bp[1] = 2;
     r.total_bp = 8083;
     r.rank = 4;
-    zoids_tally_step(&result, frame, skip);
+    zoids_tally_step(&result, frame);
     assert(r.total_bp == 8083 && r.rank == 4);
     return result;
 }
@@ -40,10 +39,9 @@ int main()
     assert(sample(1400).show_rank && sounds == 1);
     assert(sample(1401).show_rank && sounds == 1);
     assert(!sample(1).tally_frame);
-    const auto skipped = sample(35, true);
-    assert(skipped.show_rank && skipped.shown[5] == done.shown[5]);
-    assert(sample(36, true).show_rank && sounds == 2);
-    assert(!sample(1).tally_frame && !sample(91).show_rank);
-    assert(!sample(1500, true, ZOIDS_RESULT_DEFEAT).tally_frame);
-    assert(!sample(1500, true, ZOIDS_RESULT_DRAW).tally_frame);
+    for (unsigned frame = 2; frame < 1400; ++frame)
+        assert(!sample(frame).show_rank);
+    assert(sample(1400).show_rank && sounds == 2);
+    assert(!sample(1500, ZOIDS_RESULT_DEFEAT).tally_frame);
+    assert(!sample(1500, ZOIDS_RESULT_DRAW).tally_frame);
 }

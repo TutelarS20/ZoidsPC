@@ -31,6 +31,7 @@ extern "C" {
 #endif
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_ui_game.h"
+#include "../../port/src/localization.h"
 #include "../../port/src/port_game.h"
 #include "../../port/src/port_main_menu.h"
 #include "../../port/src/port_debug.h"
@@ -55,6 +56,32 @@ void detCustm(s32 no)
 {
     detZoidCstm = no;
     menuDetailMode = 1;
+}
+
+static const char *detail_zoid_name(int type)
+{
+    const char *name = Tea_zoiddat[type].name;
+#ifdef ZOIDS_PORT64
+    if (PORT_IS_VS3) {
+        const char *translated = port_name_translation("zoid", type, name, nullptr);
+        if (translated) return translated;
+    }
+#endif
+    return name;
+}
+
+static const char *detail_special_name(int part)
+{
+    if (part <= 0 || part >= 450) return "Full Burst";
+    const auto &data = Tea_partsdat[part];
+#ifdef ZOIDS_PORT64
+    if (PORT_IS_VS3) {
+        const char *translated = port_name_translation("part", part, data.name,
+                                                       data.short_name[0] ? data.short_name : nullptr);
+        if (translated) return translated;
+    }
+#endif
+    return data.name;
 }
 
 void detZoid(s32 no)
@@ -157,7 +184,7 @@ void menu_sDispDetailSetting(f32 a, f32 b)
             putAscJobj(GetChild(((MenuArchive *)menu_detail1p)->joints[0], 0, 6, -1, -1, -1), font, "EX");
             j1 = GetChild(((MenuArchive *)menu_detail1p)->joints[0], 0, 1, 0, -1, -1);
             j2 = GetChild(((MenuArchive *)menu_detail1p)->joints[0], 0, 1, 0, 0, -1);
-            sPutFontRect((char *)&Tea_zoiddat[idx], j1, j2, (GXColor){255, 255, 255, 255}, (GXColor){0, 0, 0, 0}, 0, 2);
+            sPutFontRect((char *)detail_zoid_name(idx), j1, j2, (GXColor){255, 255, 255, 255}, (GXColor){0, 0, 0, 0}, 0, 2);
             j1 = GetChild(((MenuArchive *)menu_detail1p)->joints[0], 0, 1, 2, -1, -1);
             j2 = GetChild(((MenuArchive *)menu_detail1p)->joints[0], 0, 1, 2, 0, -1);
             menu_sDispDetailComment((char *)&Tea_zoiddat[idx] + 0x1f, j1, j2, (GXColor){255, 255, 255, 255}, (GXColor){0, 0, 0, 0}, 0, 2, idx);
@@ -177,14 +204,9 @@ void menu_sDispDetailSetting(f32 a, f32 b)
                 PutParts(-1, IveSave[detSaveNo].zoid_field_11DA[detZoidCstm][i], GetChild(root, 0, 5, i, -1, -1));
             }
             partno = *(s16 *)((u8 *)&Tea_zoiddat[idx] + 0x9e);
-            if (partno <= 0) {
-                sprintf(text, "Full Burst");
-            } else {
-                sprintf(text, (char *)&Tea_partsdat[partno]);
-            }
             j1 = GetChild(root, 0, 6, 0, -1, -1);
             j2 = GetChild(root, 0, 6, 0, 0, -1);
-            sPutFontRect(text, j1, j2, white, black, 0, 2);
+            sPutFontRect((char *)detail_special_name(partno), j1, j2, white, black, 0, 2);
             sprintf(text, "%4d", Tea_zoiddat[*(s32 *)((u8 *)zoid + ZS_0020)].field_66);
             putAscJobj(GetChild(root, 0, 2, 0, 0, -1), 4, text);
             sprintf(text, "%4d", *(s32 *)((u8 *)zoid + ZS_1DE8));
@@ -271,7 +293,7 @@ void menu_sDispDetailZoidn(f32 a, f32 b)
                 putAscJobj(GetChild(((MenuArchive *)menu_detail1p)->joints[0], 0, 6, -1, -1, -1), font, lit_10509);
                 j1 = GetChild(((MenuArchive *)menu_detail1p)->joints[0], 0, 1, 0, -1, -1);
                 j2 = GetChild(((MenuArchive *)menu_detail1p)->joints[0], 0, 1, 0, 0, -1);
-                sPutFontRect((char *)&Tea_zoiddat[zoidn], j1, j2, (GXColor){255, 255, 255, 255}, (GXColor){0, 0, 0, 0}, 0, 2);
+                sPutFontRect((char *)detail_zoid_name(zoidn), j1, j2, (GXColor){255, 255, 255, 255}, (GXColor){0, 0, 0, 0}, 0, 2);
                 j1 = GetChild(((MenuArchive *)menu_detail1p)->joints[0], 0, 1, 2, -1, -1);
                 j2 = GetChild(((MenuArchive *)menu_detail1p)->joints[0], 0, 1, 2, 0, -1);
                 menu_sDispDetailComment((char *)&Tea_zoiddat[zoidn] + 0x1f, j1, j2, (GXColor){255, 255, 255, 255}, (GXColor){0, 0, 0, 0}, 0, 2, zoidn);
@@ -302,14 +324,9 @@ void menu_sDispDetailZoidn(f32 a, f32 b)
                 for (i = 0; i < 3; i++) {
                 }
                 partno = *(s16 *)((u8 *)zd + 0x9e);
-                if (partno <= 0) {
-                    sprintf(text, "Full Burst");
-                } else {
-                    sprintf(text, (char *)&Tea_partsdat[partno]);
-                }
                 j1 = GetChild(root, 0, 6, 0, -1, -1);
                 j2 = GetChild(root, 0, 6, 0, 0, -1);
-                sPutFontRect(text, j1, j2, white, black, 0, 2);
+                sPutFontRect((char *)detail_special_name(partno), j1, j2, white, black, 0, 2);
                 // The preview reads the same fields zdCalcZoid writes, not
                 // the original 32-bit offsets in the widened ZoidState.
                 sprintf(text, lit_10511, Tea_zoiddat[ZF(zoid, s32, ZS_0020)].field_66);

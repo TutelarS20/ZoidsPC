@@ -148,6 +148,10 @@ const char *port_name_translation(const char *kind, int id, const char *source, 
         char key[32];
         SDL_snprintf(key, sizeof key, "vs3.%s.%d", kind, id);
         const char *label = lookup(key);
+        // The bundled Latin-script Zoid catalog uses the same model names in EN and ES.
+        // A patched disc already supplied its own Latin name and bypasses this branch.
+        if (!label && language() == EN && !strcmp(kind, "zoid"))
+            label = find_entry(&catalogs[ES], key);
         return label ? label : fallback;
     }
     return NULL;

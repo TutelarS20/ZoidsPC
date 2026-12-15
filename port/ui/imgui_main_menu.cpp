@@ -21,7 +21,7 @@ int port_input_listening(void);
 }
 using namespace imk;
 namespace {
-enum Page { Main, Mission, NewLoad, Versus, SaveList, NewOptions, Config, BattleChoice, Online, OnlineSlots, OnlineIP };
+enum Page { Main, Mission, NewLoad, Versus, SaveList, NewOptions, Config, BattleChoice, HostChoice, Online, OnlineSlots, OnlineIP };
 struct View { Page page = Main; int cursor = 0, mode = 0, campaign = 0; };
 struct Menu {
     View view, old;
@@ -36,7 +36,7 @@ struct Menu {
     Uint32 tab_changed = 0;
     std::string config_before;
     std::string audio_before;
-    bool open_battle = false, classic_battle = false, online_load = false;
+    bool open_battle = false, classic_battle = false, online_load = false, hosting = false;
     JoinAddress address;
     bool keypad = false;
     PortOnlineLobbySnapshot online{};
@@ -77,8 +77,8 @@ int graphics_page(int tab, int row) {
     return PORT_CONFIG_MAIN_COUNT + row - port_menu_setting_count(tab);
 }
 const char *const load_rows[] = {"NEW GAME", "LOAD GAME"};
-const char *const battle_rows[] = {"LOAD", "NEW", "LOAD", "NEW"};
-const char *const online_rows[] = {"HOST", "JOIN"};
+const char *const battle_rows[] = {"LOAD", "NEW", "JOIN", "HOST"};
+const char *const host_rows[] = {"LOAD GAME", "NEW GAME"};
 const char *const online_ip_rows[] = {"CONNECT", "PASTE", "CLEAR", "KEYPAD"};
 const char *const keypad_rows[] = {"CONNECT", "DELETE", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "."};
 const char *const vs_rows[] = {"CPU BATTLE", "2P BATTLE"};
@@ -86,11 +86,10 @@ const char *const *rows(const View &v) {
     return v.page == Main ? main_rows : v.page == Mission ? mission_rows :
            v.page == NewLoad ? load_rows : v.page == Versus ? vs_rows :
            v.page == BattleChoice ? battle_rows : v.page == OnlineIP ? (menu.keypad ? keypad_rows : online_ip_rows) :
-           v.page == Online ? online_rows : nullptr;
+           v.page == HostChoice ? host_rows : nullptr;
 }
 int count(const View &v) {
-    if (v.page == Online) return menu.online.state == PORT_ONLINE_LOBBY_ROLE_SELECT ||
-        !menu.online.state ? IM_ARRAYSIZE(online_rows) : 1;
+    if (v.page == Online) return 1;
     if (v.page == OnlineIP) return menu.keypad ? IM_ARRAYSIZE(keypad_rows) : IM_ARRAYSIZE(online_ip_rows);
     if (v.page == BattleChoice || v.page == OnlineSlots) return 4;
     if (v.page == Config) return config_rows(menu.tab);
@@ -102,7 +101,7 @@ int count(const View &v) {
 struct MenuLayout {
     float cx, width, top, step;
     float left() const { return cx-width*.5f; }
-    float cell_x(int index) const { return cx+35+(index%2)*108; }
+    float cell_x(int index) const { return cx+24+(index%2)*150; }
     float cell_y(int index) const { return top+(index/2)*step; }
 };
 
@@ -110,7 +109,7 @@ MenuLayout menu_layout(const View &v, const LayoutTransform &lt) {
     const bool slots = v.page == SaveList || v.page == OnlineSlots;
     const bool join = v.page == OnlineIP;
     const bool grid = v.page == BattleChoice;
-    const float width = join ? 408.f : grid ? 520.f : 468.f;
+    const float width = join ? 408.f : grid ? 560.f : 468.f;
     const float screen = 1440+2*lt.edge_shift;
     const float cx = std::min(screen*.84f,screen-width*.5f-36)-lt.edge_shift;
     const float step = slots ? 86.f : grid ? 58.f : join ? 36.f : 46.f;
@@ -130,7 +129,7 @@ const char *new_option_description(const View &v) {
                                       : "The standard challenge and intended balance.";
 }
 const char *row_label(const View &v, int i) {
-    if (v.page == Online && count(v) == 1) {
+    if (v.page == Online) {
         if (menu.online.state == PORT_ONLINE_LOBBY_ERROR) return "BACK";
         if (menu.online.can_launch) return "START CO-OP";
         if (menu.online.state == PORT_ONLINE_LOBBY_CONNECTING) return "WAITING FOR TEAM";
@@ -147,8 +146,10 @@ const char *breadcrumb(const View &v) {
     if (v.page == Main) return "MAIN MENU";
     if (v.page == Mission) return "MISSION MODE";
     if (v.page == Versus) return main_rows[v.mode];
-    if (v.page == Online || v.page == OnlineIP || v.page == OnlineSlots)
-        return menu.online_load ? "ZOIDS BATTLE > ONLINE > LOAD" : "ZOIDS BATTLE > ONLINE > NEW";
+    if (v.page == HostChoice) return "ZOIDS BATTLE > HOST";
+    if (v.page == Online) return "ZOIDS BATTLE > ONLINE";
+    if (v.page == OnlineSlots)
+        return menu.online_load ? "ZOIDS BATTLE > HOST > LOAD" : "ZOIDS BATTLE > HOST > NEW";
     if (v.page == SaveList) return v.campaign ? "MISSION MODE > BATTLE LEGENDS > LOAD GAME" :
         v.mode == 0 ? "ZOIDS BATTLE > LOAD GAME" : "MISSION MODE > VS. III STORY > LOAD GAME";
     if (v.page == NewOptions) return v.campaign ? "MISSION MODE > BATTLE LEGENDS > NEW GAME" :
@@ -301,13 +302,14 @@ extern "C" void port_main_menu_reset(void) {
     std::lock_guard<std::mutex> guard(lock);
     const auto online = menu.online;
     const bool in_lobby = online.state >= PORT_ONLINE_LOBBY_CONNECTING;
-    const bool load = menu.online_load;
+    const bool load = menu.online_load, hosting = menu.hosting;
     const bool battle = menu.open_battle;
     const bool classic = menu.classic_battle;
     menu = {};
     if (in_lobby) {
         menu.online = online;
         menu.online_load = load;
+        menu.hosting = hosting;
         menu.classic_battle = classic;
         menu.view.page = Online;
     } else if (battle) {
@@ -327,9 +329,7 @@ extern "C" void port_main_menu_publish_online(const PortOnlineLobbySnapshot *sna
     const bool connected = menu.online.state < PORT_ONLINE_LOBBY_CONNECTING &&
                            snapshot->state >= PORT_ONLINE_LOBBY_CONNECTING;
     menu.online = *snapshot;
-    if (connected || (menu.view.page == Online && menu.view.cursor >= count(menu.view))) {
-        change({Online});
-    }
+    if (connected) change({Online});
 }
 
 extern "C" int port_main_menu_take_online_action(PortOnlineLobbyActions *action) {
@@ -360,17 +360,27 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
     confirm |= menu.mouse == 1;
     back |= menu.mouse == 2;
     menu.mouse = 0;
+    if (v.page == HostChoice) {
+        if (back) { change({BattleChoice, 3}); return 3; }
+        if (step) v.cursor ^= 1;
+        menu.view = v;
+        if (!confirm) return step || sound ? 1 : 0;
+        menu.online_load = v.cursor == 0;
+        menu.online_action.action = PORT_ONLINE_SQUAD_SLOTS;
+        change({OnlineSlots});
+        return 2;
+    }
     if (v.page == Online || v.page == OnlineSlots || v.page == OnlineIP) {
         if (back || (confirm && v.page == Online && menu.online.state == PORT_ONLINE_LOBBY_ERROR)) {
             if (v.page == OnlineIP && menu.keypad) {
                 menu.keypad = false;
                 menu.view.cursor = 0;
                 menu.bar = {};
-            } else if (v.page == OnlineIP) change({Online, 1});
-            else if (v.page == OnlineSlots) change({Online});
+            } else if (v.page == OnlineIP) change({BattleChoice, 2});
+            else if (v.page == OnlineSlots) change({HostChoice, !menu.online_load});
             else {
                 menu.online_action.action = PORT_ONLINE_LOBBY_CANCEL;
-                change({BattleChoice, menu.online_load ? 2 : 3});
+                change({BattleChoice, menu.hosting ? 3 : 2});
             }
             return 3;
         }
@@ -384,15 +394,9 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
             menu.online_action.slot = v.cursor;
         } else if (v.page == OnlineIP) {
             return join_action(v.cursor);
-        } else if (count(v) == 1) {
+        } else {
             if (!menu.online.can_launch) return 0;
             menu.online_action.action = PORT_ONLINE_SQUAD_LAUNCH;
-        } else {
-            if (v.cursor == 1) open_join();
-            else {
-                menu.online_action.action = PORT_ONLINE_SQUAD_SLOTS;
-                change({OnlineSlots});
-            }
         }
         return 2;
     }
@@ -411,8 +415,10 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
         menu.view = v;
         if (!confirm) return sound;
         if (v.cursor >= 2) {
-            menu.online_load = v.cursor == 2;
-            change({Online});
+            menu.hosting = v.cursor == 3;
+            menu.online_load = false;
+            if (menu.hosting) change({HostChoice});
+            else open_join();
         } else if (v.cursor == 0) {
             change({SaveList});
             menu.message = !(menu.saves & 15u);
@@ -818,11 +824,11 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
             for (int i=0;i<4;++i) {
                 const float x=box.cell_x(i), y=box.cell_y(i);
                 if (!(i%2))
-                    centered(i ? "ONLINE" : "SINGLE PLAYER",box.cx-120,y+4,22,
+                    centered(i ? "ONLINE" : "SINGLE PLAYER",box.cx-146,y+4,22,
                              scale_alpha(i/2==v.cursor/2 ? AS_TEXT : menu_style::muted,a),font_main);
-                if (i==v.cursor) menu_style::focus(dl,lt,x+entrance-49,y-5,98,44,a);
-                else rect(dl,lt,x+entrance-49,y-5,98,44,scale_alpha(menu_style::inset,a));
-                centered(battle_rows[i],x,y+3,24,scale_alpha(i==v.cursor ? AS_TEXT : menu_style::muted,a),font_main);
+                if (i==v.cursor) menu_style::focus(dl,lt,x+entrance-70,y-5,140,44,a);
+                else rect(dl,lt,x+entrance-70,y-5,140,44,scale_alpha(menu_style::inset,a));
+                centered(battle_rows[i],x,y+4,21,scale_alpha(i==v.cursor ? AS_TEXT : menu_style::muted,a),font_main);
             }
             return;
         }
@@ -855,11 +861,11 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
             char slot_label[32];
             const char *label=row_label(v,i);
             if (slots) {
-                std::snprintf(slot_label,sizeof(slot_label),"SLOT %d",i+1);
+                std::snprintf(slot_label,sizeof(slot_label),"%s %d",port_tr("SLOT"),i+1);
                 label=slot_label;
             }
             float size=v.page == SaveList ? 24.f : 26.f;
-            bool occupied = v.page != SaveList ||
+            bool occupied = v.page == OnlineSlots ? menu.online.slots[i].status == int(menu.online_load) : v.page != SaveList ||
                 ((menu.saves >> (v.mode == 0 ? 0 : v.campaign ? 8 : 4)) & (1u << i));
             centered(label,box.cx,row,size,i==v.cursor ? c(255,255,255,255) :
                      !occupied ? c(170,185,190,180) : c(225,235,240,225),font_main);
@@ -867,9 +873,9 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
                 char summary[64];
                 const auto &slot = menu.online.slots[i];
                 if (slot.status > 0 && slot.stage == 10)
-                    std::snprintf(summary, sizeof summary, "CO-OP   CLEAR - REPLAY WITH GEAR   %u BP", slot.bp);
+                    std::snprintf(summary, sizeof summary, "%s   %u BP", port_tr("CLEAR - REPLAY WITH GEAR"), slot.bp);
                 else if (slot.status > 0)
-                    std::snprintf(summary, sizeof summary, "CO-OP   %u / 10 CLEARED   %u BP",slot.stage,slot.bp);
+                    std::snprintf(summary, sizeof summary, "%s   %u / 10    %u BP",port_tr("STAGE"),slot.stage,slot.bp);
                 else std::snprintf(summary, sizeof summary, "%s", slot.status ? "UNREADABLE" : "EMPTY SLOT");
                 centered(summary, box.cx, row+32.f, 17, scale_alpha(menu_style::muted,a), font_stats);
             }
@@ -913,7 +919,7 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
         if (menu.view.page == BattleChoice) {
             for (int i = 0; i < 4; ++i) {
                 const float x=layout.cell_x(i), y=layout.cell_y(i);
-                const auto lo=lt.to_px(x-49,y-5), hi=lt.to_px(x+49,y+39);
+                const auto lo=lt.to_px(x-70,y-5), hi=lt.to_px(x+70,y+39);
                 if (io.MousePos.x >= lo.x && io.MousePos.x < hi.x &&
                     io.MousePos.y >= lo.y && io.MousePos.y < hi.y &&
                     (io.MouseDelta.x || io.MouseDelta.y || ImGui::IsMouseClicked(0))) {

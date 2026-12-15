@@ -71,6 +71,7 @@ def exercise_shop(host, guest, save):
     paid = progress(save)[1]
     assert 0 <= paid < bp
     time.sleep(1.5)
+    submenu(guest, "B B B B")
     submenu(guest, "UP A")
     press(guest, "LEFT DOWN DOWN A")
     guest.shot(guest.work / "equip.bmp")
@@ -98,14 +99,17 @@ def exercise_fleet(host, guest, other, save):
     model = int(re.findall(r"SQUAD: buy row=\d+ model=(\d+)", wait_log(host, "SQUAD: buy row="))[-1])
 
     def trade(number, buying, status=0):
-        submenu(guest, "DOWN A" if number == 1 else "A")
+        if number == 1:
+            submenu(guest, "DOWN A")
+        else:
+            press(guest, "B B " + ("UP" if buying else "DOWN"))
         if buying:
             press(guest, "A A")
             press(guest, "UP")
             guest.shot(guest.work / "fleet.bmp")
             guest.press("A", 4, 4)
         else:
-            press(guest, "DOWN A A DOWN DOWN DOWN DOWN A")
+            press(guest, "A A DOWN DOWN DOWN DOWN A")
         press(guest, "A")
         wait_log(guest, f"ack={seq+number} status={status}", 10)
         time.sleep(1.6)
@@ -122,6 +126,7 @@ def exercise_fleet(host, guest, other, save):
     assert trade(4, False, 7) == balance
     wait_log(host, "refused=ZOID IN USE", 8)
     guest.shot(guest.work / "protected.bmp")
+    submenu(guest, "B B B")
     press(guest, "UP")
     return balance, model
 
@@ -276,8 +281,11 @@ def verify_battle_sync(logs, attempt):
 def exercise_simultaneous(host, each, save):
     # Hold all four at confirmation before racing the same 4800 BP option.
     for batch, copies in enumerate((4, 6), 1):
-        each(lambda g: submenu(g, "DOWN A" if batch == 1 else "A"))
-        each(lambda g: press(g, "A DOWN DOWN A DOWN A A"))
+        if batch == 1:
+            each(lambda g: submenu(g, "DOWN A"))
+            each(lambda g: press(g, "A DOWN DOWN A DOWN A A"))
+        else:
+            each(lambda g: press(g, "A"))
         each(lambda g: press(g, "A"))
         balance = 30000 - copies * 4800
         logs = each(lambda g: wait_log(g, f"FARM stage=0 bp={balance} ", 12))
@@ -295,6 +303,7 @@ def exercise_simultaneous(host, each, save):
             assert f"ack={batch} status={wait_status}" in guest
         print("Concurrent purchases", copies, "balance", balance, flush=True)
         time.sleep(2)
+    each(lambda g: submenu(g, "B B B B"))
     each(lambda g: press(g, "UP"))
     return balance, stock
 
@@ -340,9 +349,9 @@ def run(games, args):
         def each(fn):
             return list(pool.map(fn, games))
 
-        each(lambda g: press(g, "A DOWN A" if load and g is host else "A RIGHT DOWN A"))
-        press(host, "A A")
-        list(pool.map(lambda g: press(g, "DOWN A A"), games[1:]))
+        each(lambda g: press(g, "A RIGHT DOWN A" if g is host else "A DOWN A"))
+        press(host, "A A" if load else "DOWN A A")
+        list(pool.map(lambda g: press(g, "A"), games[1:]))
         if players < 4:
             time.sleep(1)
             host.shot(host.work / "lobby.bmp")
@@ -415,6 +424,9 @@ def run(games, args):
             count, total, grade = verify_result(logs, attempt, save, stage, bp, count, total, defeat)
             if simultaneous:
                 print("Matched battle blocks", verify_battle_sync(logs, attempt), flush=True)
+            if not defeat:
+                each(lambda g: press(g, "A B"))
+                each(lambda g: wait_log(g, f"tally complete attempt={attempt} ", timeout=90))
             time.sleep(1)
             each(lambda g: press(g, "A"))
             each(lambda g: wait_log(g, "LobbyReturned", occurrence=attempt))

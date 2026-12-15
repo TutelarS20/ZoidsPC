@@ -75,16 +75,17 @@ void camOnWin00_vs3(void *camera, void *subject);
 
 void zoids_result_camera(int player, int first, int won)
 {
-    if (first && won) zoids_update_dead_camera();
-    auto &camera = sCamera[zoids_view_channel(player)];
     if (!won) {
-        for (auto &z : Zoid) {
-            if (z.joint && z.anim_data && !z.death_started && z.slot != Zoid[ZOIDS_LEADER_SLOT].slot) {
-                camOnWin00_vs3(&camera, &z);
-                return;
-            }
-        }
+        // Spectating changes the view channel, never the local roster identity.
+        const int slot = zoids_roster_slot_for_identity(player);
+        if (slot < 0) return;
+        view_channel[player] = player;
+        if (first) OSReport("ZOIDS BATTLE: defeat orbit player=%d zoid=%d\n", player, slot);
+        camOnWin00_vs3(&sCamera[player], &Zoid[slot]);
+        return;
     }
+    if (first) zoids_update_dead_camera();
+    auto &camera = sCamera[zoids_view_channel(player)];
     camOnWin(&camera);
 }
 }

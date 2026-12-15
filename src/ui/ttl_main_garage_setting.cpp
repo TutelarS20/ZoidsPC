@@ -81,6 +81,7 @@ void menu_sDispBattleSet(void)
     };
     port_setting = port_garage_hud_ready();
     port_setting_slot_on = false;
+    if (PORT_IS_VS3 && menumode != 4 && menumode != 7) csrDispON = 0;
 #endif
 
     if (menu_back1p == 0) {
@@ -1128,7 +1129,13 @@ s32 menufncZoidBattle_BattleMenuSet_impl(bool vs3)
                         SeColorChg();
                     }
                     OSReport("ZoidColor=%d \n", color);
-                    if (request(ZOIDS_GARAGE_COLOR, 8 * 128 + color)) break;
+#ifdef ZOIDS_PORT64
+                    if (online && !zoids_campaign_request(ZOIDS_GARAGE_COLOR, 8 * 128 + color)) {
+                        ZoidColor(&Zoid[0], IveSave[0].zoid_color[IveSave[0].zoid_slot], 0);
+                        SeCancel();
+                        continue;
+                    }
+#endif
                     IveSave[0].zoid_color[IveSave[0].zoid_slot] = (s8)color;
                     GameZoid[0].color = (s8)color;
                 } else {
@@ -1150,7 +1157,13 @@ s32 menufncZoidBattle_BattleMenuSet_impl(bool vs3)
                     } else {
                         SeColorChg();
                     }
-                    if (request(ZOIDS_GARAGE_COLOR, cur * 128 + color)) break;
+#ifdef ZOIDS_PORT64
+                    if (online && !zoids_campaign_request(ZOIDS_GARAGE_COLOR, cur * 128 + color)) {
+                        zdWeaponColor(&Zoid[0], mount, IveSave[0].part_colors[slot2][mount]);
+                        SeCancel();
+                        continue;
+                    }
+#endif
                     IveSave[0].part_colors[slot2][mount] = (s8)color;
                     OSReport("slt=%d mtn=%d color=%d \n", cur, mount, color);
                 }

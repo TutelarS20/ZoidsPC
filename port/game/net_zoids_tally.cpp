@@ -9,7 +9,7 @@ constexpr unsigned PointsPerFrame = 5;
 }
 
 // Only animate the replicated award. Never run the save or rank calculation on Join.
-extern "C" void zoids_tally_step(PortOnlineResult *view, unsigned frame, int skip)
+extern "C" void zoids_tally_step(PortOnlineResult *view, unsigned frame)
 {
     auto &r = view->battle;
     const unsigned rows[] = {r.time_bp, r.host_hp_bp, r.join_hp_bp, r.bonus_bp[0], r.bonus_bp[1]};
@@ -18,10 +18,6 @@ extern "C" void zoids_tally_step(PortOnlineResult *view, unsigned frame, int ski
     for (unsigned row : rows) if (row > largest) largest = row;
     const unsigned finish = BannerFrames + ZOIDS_BP_REVEAL +
                             (largest + PointsPerFrame - 1) / PointsPerFrame + RankDelay;
-    static unsigned skip_at;
-    if (frame == 1) skip_at = 0;
-    if (skip && !skip_at && frame < finish) skip_at = frame;
-    if (skip_at) frame = finish + frame - skip_at;
     if (frame < BannerFrames) return;
     if (frame == finish && r.rank) SeOn(0x57);
     view->show_rank = frame >= finish;

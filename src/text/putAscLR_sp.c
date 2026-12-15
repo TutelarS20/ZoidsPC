@@ -129,7 +129,7 @@ static int collect_model_text(Vec3 *p, s32 font, char *text, f32 spacing,
     r.font=font;
     r.mode=right || (numeric && (font==4 || visible!=text))?2:0;
     char label[96];
-    const char *localized = !numeric && (font == 0 || font == 4)
+    const char *localized = !numeric && (font == 0 || font == 2 || font == 4)
         ? port_model_label(visible, label, sizeof label) : visible;
     return port_text_collect(&r, localized);
 }
