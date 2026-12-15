@@ -31,10 +31,10 @@ en blanco y elige AMD FSR y Frame Generation (471 MB), Intel XeSS (92 MB) o
 NVIDIA DLSS para RTX (276 MB). El instalador verifica las descargas oficiales
 y las DLL con SHA-256. No sustituye DLL diferentes. Elige el escalador en
 CONFIG > Rendering. Las descargas son opcionales.
-Para RVZ o NKit, el lanzador busca DolphinTool.exe y convierte la imagen a
-un ISO temporal. Si no lo encuentra, consigue Dolphin en
-https://dolphin-emu.org/download/ y pon DolphinTool.exe junto al lanzador,
-o convierte la imagen a ISO en Dolphin. Para NKit puede hacer falta un ISO
+Para RVZ, NKit o CISO con parche, el lanzador necesita DolphinTool.exe.
+Si no lo detecta, selecciona DolphinTool.exe o Dolphin.exe de la misma
+instalación para habilitar Siguiente. Puedes descargar Dolphin desde
+https://dolphin-emu.org/download/. Para NKit puede hacer falta un ISO
 recuperado o una copia limpia del disco. La conversión necesita más espacio.
 
 Parche de inglés opcional de Traceytrace para VS III
@@ -69,7 +69,7 @@ Para desinstalar, elimina esta carpeta y los accesos directos del escritorio y
 del menú Inicio. Esto también elimina las partidas guardadas de esta carpeta.
 
 Código fuente de esta versión (AGPL-3.0-only)
-https://github.com/krisis111/ZoidsPC/tree/v0.1.6-alpha
+https://github.com/krisis111/ZoidsPC/tree/v0.1.7-alpha
 
 Elige Español en CONFIG > Display > Language para traducir la interfaz y las
 dos campañas. El catálogo se encuentra en translations/es.ini. Los datos de

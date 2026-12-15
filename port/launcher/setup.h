@@ -13,7 +13,8 @@ struct SetupWizard {
     Pick input = Pick::None;
     std::string base, folder, image[2], patch, dolphin, error, result, last_log;
     bool existing = false;
-    bool selected[3]{}, needs_tool[2]{}, paint = false;
+    DiscImage disc_info[2];
+    bool selected[3]{}, paint = false;
     struct Task { int game; const char *runtime, *title; };
     std::vector<Task> tasks;
     size_t current = 0;
@@ -25,6 +26,7 @@ struct SetupWizard {
     void completed(bool success, const std::string &message, const std::string &log);
     bool active() const { return page != Page::Closed; }
 private:
+    bool requires_converter() const;
     bool plan();
     void discs();
     void graphics();

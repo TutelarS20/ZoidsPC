@@ -4,7 +4,7 @@
 
 ![A blue Zoid drifting through the rain at night, sparks flying across the wet pavement](docs/night-drift.jpg)
 
-[**Download for Windows x64**](https://github.com/krisis111/ZoidsPC/releases/download/v0.1.6-alpha/ZoidsPC-v0.1.6-alpha-win64.zip) · [Release notes](https://github.com/krisis111/ZoidsPC/releases/latest)
+[**Download for Windows x64**](https://github.com/krisis111/ZoidsPC/releases/download/v0.1.7-alpha/ZoidsPC-v0.1.7-alpha-win64.zip) · [Release notes](https://github.com/krisis111/ZoidsPC/releases/latest)
 
 Play **Zoids VS III** on PC. Add **Battle Legends** to unlock its story in Mission Mode. Both stories are single-player.
 
@@ -19,7 +19,7 @@ You'll need Windows 10 or 11 (64-bit), Vulkan or Direct3D 12, and about 2 GB per
 
 **Optional English translation** · [Download Traceytrace’s patch](https://www.romhacking.net/translations/6799/). In Setup or Reinstall, select your clean Japanese disc, then choose the downloaded RAR, ZIP or extracted .xdelta. The original disc image stays unchanged.
 
-ISO, GCM and CISO work directly. RVZ and NKit require [DolphinTool](https://dolphin-emu.org/download/).
+ISO, GCM and unpatched CISO work directly. RVZ, NKit and CISO with an English patch require [DolphinTool](https://dolphin-emu.org/download/). If automatic detection fails, select DolphinTool.exe or Dolphin.exe from the same installation to enable Next.
 
 ## Updates
 

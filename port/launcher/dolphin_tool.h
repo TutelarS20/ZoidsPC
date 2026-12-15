@@ -9,6 +9,7 @@ inline constexpr const char *dolphin_missing =
     "put DolphinTool.exe beside the launcher or add its folder to PATH. You can also convert "
     "the image to ISO in Dolphin and select the ISO here.";
 
+std::string resolve_dolphin_tool(const std::string &path);
 std::string find_dolphin_tool(const std::string &launcher_dir, const std::string &remembered);
 
 #endif

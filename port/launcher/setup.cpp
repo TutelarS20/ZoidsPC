@@ -48,13 +48,8 @@ void SetupWizard::picked(const std::string &path, const std::string &failure)
         folder = path;
         if (folder.back() != '\\' && folder.back() != '/') folder += '\\';
     } else if (kind == Pick::Dolphin) {
-        const auto name = path.substr(path.find_last_of("/\\") + 1);
-        if (SDL_strcasecmp(name.c_str(), "DolphinTool.exe") != 0) {
-            error = port_tr("Select DolphinTool.exe from your Dolphin installation.");
-            return;
-        }
-        dolphin = path;
-        if (dolphin.empty()) error = port_tr(dolphin_missing);
+        dolphin = resolve_dolphin_tool(path);
+        if (dolphin.empty()) error = port_tr("DolphinTool.exe not found. Select it from your Dolphin installation.");
     } else if (kind == Pick::Patch) {
         patch = path;
     } else {
@@ -67,7 +62,7 @@ void SetupWizard::picked(const std::string &path, const std::string &failure)
         }
         if (i) patch.clear();
         image[i] = path;
-        needs_tool[i] = disc.needs_conversion || disc.ciso;
+        disc_info[i] = disc;
     }
 }
 
@@ -75,6 +70,12 @@ void draw_patch_source()
 {
     ImGui::TextLinkOpenURL(port_tr("Get the English patch by Traceytrace"),
                            "https://www.romhacking.net/translations/6799/");
+}
+
+bool SetupWizard::requires_converter() const
+{
+    return (!image[0].empty() && disc_info[0].needs_conversion) ||
+           (!image[1].empty() && (disc_info[1].needs_conversion || (disc_info[1].ciso && !patch.empty())));
 }
 
 void SetupWizard::discs()
@@ -86,6 +87,7 @@ void SetupWizard::discs()
             ImGui::SameLine();
             if (ImGui::SmallButton(port_tr("Clear"))) {
                 path.clear();
+                error.clear();
                 if (id == Pick::VS3) patch.clear();
             }
         }
@@ -93,7 +95,7 @@ void SetupWizard::discs()
         ImGui::TextWrapped("%s", path.empty() ? hint : path.c_str());
         ImGui::PopID();
     };
-    ImGui::TextWrapped("%s", port_tr("Choose your own disc images. ISO, GCM and CISO work directly. RVZ and NKit need DolphinTool."));
+    ImGui::TextWrapped("%s", port_tr("RVZ, NKit and CISO with an English patch require DolphinTool. ISO, GCM and unpatched CISO work directly."));
     ImGui::Spacing();
     row(Pick::Folder, port_tr("Data folder"), folder, "", false);
     if (ImGui::Button(port_tr("Use existing data-vs3"))) input = Pick::Existing;
@@ -112,7 +114,8 @@ void SetupWizard::discs()
         ImGui::Checkbox(port_tr("Prepare Paint Workshop after extraction"), &paint);
     }
     row(Pick::BL, "Battle Legends", image[0], port_tr("Optional US disc or Japanese VS II"), true);
-    row(Pick::Dolphin, "DolphinTool.exe", dolphin, port_tr("Optional disc converter"), false);
+    row(Pick::Dolphin, "DolphinTool.exe", dolphin, requires_converter() ?
+        port_tr("Required to continue. Select Dolphin.exe or DolphinTool.exe.") : port_tr("Optional disc converter"), false);
     if (dolphin.empty()) ImGui::TextLinkOpenURL(port_tr("Get Dolphin"), dolphin_download);
     ImGui::Spacing();
     ImGui::TextWrapped("%s", port_tr("Leave the discs blank to change settings or install graphics components only."));
@@ -144,10 +147,6 @@ bool SetupWizard::plan()
         const auto &game = install_games[i];
         if (install_destination(folder + game.folder) != Destination::Missing) {
             error = std::string(game.folder) + port_tr(" already exists or is inaccessible. Clear its disc or choose another folder.");
-            return false;
-        }
-        if (dolphin.empty() && needs_tool[i] && (inspect_disc(image[i]).needs_conversion || (i && !patch.empty()))) {
-            error = port_tr("Select DolphinTool.exe for this image.");
             return false;
         }
         tasks.push_back({i, nullptr, game.title});
@@ -256,8 +255,14 @@ SetupWizard::Pick SetupWizard::draw(bool pending, InstallJob *job, const std::st
             }
         }
         ImGui::SameLine();
+        const bool required = page != Page::Language && requires_converter();
+        ImGui::BeginDisabled(required && dolphin.empty());
         if (ImGui::Button(page == Page::Review ? (tasks.empty() ? port_tr("Save") : port_tr("Install")) : port_tr("Next"), {128, 0})) {
-            if (page == Page::Language) page = Page::Discs;
+            if (required && resolve_dolphin_tool(dolphin).empty()) {
+                dolphin.clear();
+                page = Page::Discs;
+                error = port_tr("DolphinTool.exe is no longer available. Select it again.");
+            } else if (page == Page::Language) page = Page::Discs;
             else if (page == Page::Discs) { page = Page::Startup; error.clear(); }
             else if (page == Page::Startup) page = Page::Graphics;
             else if (page == Page::Graphics && plan()) page = Page::Review;
@@ -269,6 +274,7 @@ SetupWizard::Pick SetupWizard::draw(bool pending, InstallJob *job, const std::st
                 }
             }
         }
+        ImGui::EndDisabled();
     }
     ImGui::EndDisabled();
     return pending ? Pick::None : input;

@@ -115,11 +115,21 @@ std::string in_dolphin_folders(const fs::path &root)
 }
 } // namespace
 
+std::string resolve_dolphin_tool(const std::string &path)
+{
+    const fs::path file(wide_path(path));
+    if (!_wcsicmp(file.filename().c_str(), tool_name))
+        return executable(file);
+    if (!_wcsicmp(file.filename().c_str(), L"Dolphin.exe") && !executable(file).empty())
+        return in_folder(file.parent_path());
+    return {};
+}
+
 std::string find_dolphin_tool(const std::string &launcher_dir, const std::string &remembered)
 {
     if (auto tool = in_folder(wide_path(launcher_dir)); !tool.empty())
         return tool;
-    if (auto tool = executable(wide_path(remembered)); !tool.empty())
+    if (auto tool = resolve_dolphin_tool(remembered); !tool.empty())
         return tool;
     const auto path = environment(L"PATH");
     for (size_t start = 0, finish; start < path.size(); start = finish + 1) {

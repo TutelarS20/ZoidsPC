@@ -406,7 +406,7 @@ struct Launcher {
                                      picker->start_folder.c_str(), false);
             break;
         case Input::Dolphin: {
-            static const SDL_DialogFileFilter filter{"DolphinTool.exe", "exe"};
+            static const SDL_DialogFileFilter filter{"Dolphin.exe / DolphinTool.exe", "exe"};
             picker = std::make_shared<Picker>();
             SDL_ShowOpenFileDialog(Picker::selected, new std::shared_ptr<Picker>(picker), window,
                                    &filter, 1, nullptr, false);
