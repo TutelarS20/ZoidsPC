@@ -4,9 +4,13 @@
 
 ![A blue Zoid drifting through the rain at night, sparks flying across the wet pavement](docs/night-drift.jpg)
 
-[**Download for Windows x64**](https://github.com/krisis111/ZoidsPC/releases/download/v0.1.12-alpha/ZoidsPC-v0.1.12-alpha-win64.zip) · [Release notes](https://github.com/krisis111/ZoidsPC/releases/latest)
+[**Download for Windows x64**](https://github.com/krisis111/ZoidsPC/releases/download/v0.1.13-alpha/ZoidsPC-v0.1.13-alpha-win64.zip) · [Release notes](https://github.com/krisis111/ZoidsPC/releases/latest)
 
 Play **Zoids VS III** on PC. Add **Battle Legends** to unlock its story in Mission Mode. Both stories are single-player.
+
+## Import a GameCube save
+
+With VS III installed, choose **Import save (.gci)** next to **Play**. Select your Japanese VS III Dolphin file, review the occupied slots and destination, then choose **Replace save**. This replaces system settings and all eight VS III slots, including empty ones. Battle Legends and the original GCI stay unchanged.
 
 ## Quick start
 

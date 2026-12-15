@@ -289,7 +289,7 @@ if(WIN32)
     add_executable(zoids_launcher WIN32 launcher/main.cpp launcher/setup.cpp launcher/install.cpp launcher/system_check.cpp
         src/localization.c
         launcher/dolphin_tool.cpp launcher/settings.cpp launcher/game_run.cpp launcher/bug_report.cpp
-        launcher/report_zip.cpp launcher/updater.cpp deps/vcdiff/vcdiff.c
+        launcher/report_zip.cpp launcher/updater.cpp launcher/vs3_import.cpp deps/vcdiff/vcdiff.c
         src/config_file.c ${IMGUI_CORE_SRC} "${ZOIDS_VOLK_SRC}/volk.c"
         "${ZOIDS_IMGUI_SRC}/backends/imgui_impl_sdl3.cpp"
         "${ZOIDS_IMGUI_SRC}/backends/imgui_impl_sdlrenderer3.cpp"
@@ -298,7 +298,7 @@ if(WIN32)
         "${ZOIDS_IMGUI_SRC}" "${ZOIDS_IMGUI_SRC}/backends")
     target_include_directories(zoids_launcher SYSTEM PRIVATE "${ZOIDS_VULKAN_HEADERS}" "${ZOIDS_VOLK_SRC}")
     target_compile_definitions(zoids_launcher PRIVATE IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS VK_NO_PROTOTYPES)
-    target_compile_definitions(zoids_launcher PRIVATE ZOIDS_LAUNCHER_VERSION="0.1.12-alpha")
+    target_compile_definitions(zoids_launcher PRIVATE ZOIDS_LAUNCHER_VERSION="0.1.13-alpha")
     if(ENABLE_DEBUG_MENU)
         target_compile_definitions(zoids_launcher PRIVATE ZOIDS_LAUNCHER_DEBUG_MENU=1)
     endif()

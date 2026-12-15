@@ -43,6 +43,13 @@ En el asistente o al reinstalar, selecciona el disco japonés original y el
 archivo RAR, ZIP o .xdelta. Si falla la extracción, selecciona el .xdelta
 descomprimido. El parche se descarga por separado.
 
+Importar una partida de Dolphin
+Junto a Jugar, pulsa «Importar partida (.gci)» y elige el archivo japonés
+de VS III. Revisa las ranuras y la carpeta de destino antes de pulsar
+«Sobrescribir». Se reemplazan los ajustes y las ocho ranuras de VS III.
+Un archivo que solo tenga ajustes dejará todas las ranuras vacías.
+Se conservan el .gci original y la campaña de Battle Legends.
+
 En Battle Legends, «Japanese voices (Vs. II)» permite instalar las voces de
 tu propia imagen japonesa de Zoids VS. II. Puedes cambiar entre inglés y
 japonés en el lanzador. Las voces sin equivalente japonés quedan en inglés.
@@ -69,7 +76,7 @@ Para desinstalar, elimina esta carpeta y los accesos directos del escritorio y
 del menú Inicio. Esto también elimina las partidas guardadas de esta carpeta.
 
 Código fuente de esta versión (AGPL-3.0-only)
-https://github.com/krisis111/ZoidsPC/tree/v0.1.12-alpha
+https://github.com/krisis111/ZoidsPC/tree/v0.1.13-alpha
 
 Elige Español en CONFIG > Display > Language para traducir la interfaz y las
 dos campañas. El catálogo se encuentra en translations/es.ini. Los datos de

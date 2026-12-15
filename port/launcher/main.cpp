@@ -17,6 +17,7 @@
 #include "settings.h"
 #include "setup.h"
 #include "system_check.h"
+#include "vs3_import.h"
 
 #include <shellapi.h>
 
@@ -110,7 +111,10 @@ struct Launcher {
     std::atomic<bool> vulkan_ready{false};
 
     std::shared_ptr<Picker> picker;
-    enum class Pick { Disc, Patch, Folder } pick = Pick::Disc;
+    enum class Pick { Disc, Patch, Folder, Save } pick = Pick::Disc;
+    Vs3Import imported;
+    std::string import_file, import_root, import_error;
+    bool show_import = false, import_done = false;
     Setting folder_key = DataDir;
     const InstallGame *selected_game = nullptr;
     Settings settings, draft;
@@ -289,7 +293,75 @@ struct Launcher {
                                filters, SDL_arraysize(filters), nullptr, false);
     }
 
+    std::string save_root() const {
+        std::string root = settings[SaveDir], data = games[1].data_root;
+        const auto options = split_arguments(settings.launch_options);
+        for (size_t i = 0; i + 1 < options.size(); ++i) {
+            if (options[i] == "--save") root = options[++i];
+            else if (options[i] == "--disc") data = options[++i];
+        }
+        if (root.empty()) root = sibling(data, "save-vs3");
+        if (!port_config_is_absolute(root.c_str())) root = base + root;
+        return std::filesystem::u8path(root).lexically_normal().u8string();
+    }
+
+    void select_save() {
+        pick = Pick::Save;
+        picker = std::make_shared<Picker>();
+        static SDL_DialogFileFilter filters[1];
+        filters[0] = {port_tr("GameCube save"), "gci"};
+        if (const char *appdata = SDL_getenv("APPDATA")) {
+            auto path = std::string(appdata) + "/Dolphin Emulator/GC/JAP/Card A";
+            if (port_config_is_dir(path.c_str())) picker->start_folder = path;
+        }
+        SDL_ShowOpenFileDialog(Picker::selected, new std::shared_ptr<Picker>(picker), window,
+            filters, SDL_arraysize(filters), picker->start_folder.empty() ? nullptr : picker->start_folder.c_str(), false);
+    }
+
+    void import_dialog(const ImGuiViewport *viewport) {
+        if (show_import) {
+            ImGui::OpenPopup(port_tr("Import VS III save"));
+            show_import = false;
+        }
+        ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, {.5f, .5f});
+        ImGui::SetNextWindowSize({540.f, 0.f}, ImGuiCond_Always);
+        if (!ImGui::BeginPopupModal(port_tr("Import VS III save"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+        if (!import_error.empty()) {
+            ImGui::TextWrapped("%s", port_tr(import_error.c_str()));
+        } else if (import_done) {
+            ImGui::TextUnformatted(port_tr("VS III save imported to card A."));
+            ImGui::TextWrapped("%s", import_root.c_str());
+        } else {
+            ImGui::TextWrapped("%s", import_file.c_str());
+            ImGui::Separator();
+            ImGui::Text("%s  %s", port_tr("Mission slots"), imported.mission.empty() ? port_tr("Empty") : imported.mission.c_str());
+            ImGui::Text("%s  %s", port_tr("Battle slots"), imported.battle.empty() ? port_tr("Empty") : imported.battle.c_str());
+            if (imported.mission.empty() && imported.battle.empty())
+                ImGui::TextColored({1.f, .65f, .28f, 1.f}, "%s", port_tr("System data only. This will erase all VS III slots."));
+            ImGui::TextWrapped("%s", port_tr("Replace system settings and all eight VS III slots?"));
+            ImGui::TextWrapped("%s", import_root.c_str());
+            if (ImGui::Button(port_tr("Replace save"))) {
+                import_error = imported.install(import_root);
+                import_done = import_error.empty();
+            }
+            ImGui::SameLine();
+        }
+        if (ImGui::Button(import_done || !import_error.empty() ? port_tr("Close") : port_tr("Cancel")) ||
+            ImGui::IsKeyPressed(ImGuiKey_Escape))
+            ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+
     void check_selection(std::string path, std::string error) {
+        if (pick == Pick::Save) {
+            if (path.empty() && error.empty()) return;
+            import_file = std::filesystem::u8path(path).filename().u8string();
+            import_root = save_root();
+            import_error = error.empty() ? imported.read(path) : error;
+            import_done = false;
+            show_import = true;
+            return;
+        }
         if (pick == Pick::Folder) {
             if (!path.empty())
                 draft[folder_key] = std::move(path);
@@ -578,6 +650,11 @@ struct Launcher {
             ImGui::EndDisabled();
             if (game.installed) {
                 ImGui::SameLine();
+                ImGui::BeginDisabled(picker || job);
+                if (ImGui::Button(port_tr("Import save (.gci)"), {196.f, 36.f}))
+                    select_save();
+                ImGui::EndDisabled();
+                ImGui::SameLine();
                 // A reinstall publishes next to the launcher, not to custom data_dir.
                 const bool uses_custom_dir = !settings[DataDir].empty() && !game.use_local_data &&
                     custom_location(game);
@@ -734,6 +811,7 @@ struct Launcher {
         ImGui::PopStyleColor(3);
         ImGui::EndDisabled();
         install_dialog(viewport);
+        import_dialog(viewport);
 
         if (show_notice) {
             ImGui::OpenPopup(port_tr("Game status"));
