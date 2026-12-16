@@ -23,6 +23,7 @@ extern "C" {
 #define TTL_JOBJ_TRANS_Y(j) ((j)->translation.y)
 #include "../../port/src/port_ui_game.h"
 #include "../../port/src/port_game.h"
+#include "../../port/src/mod/mod_api.h"
 #include "../../port/src/port_main_menu.h"
 #include "../../port/src/port_debug.h"
 #include "../../port/src/net_zoids_rewards.h"
@@ -212,6 +213,25 @@ void menuZoidVS_NonSaveData_InitData_vs3(s16 side)
         addZoidsCustm(side, 0xC2);
     if (IveSaveFlag.system_flags[48] > 2)
         addZoidsCustm(side, 0xC4);
+    // VS presets can use different IDs and stats from their catalog originals.
+    // Offer each missing base once, reserving space for every variant first.
+    int variants = 0;
+    while (port_vs_variant_id(variants) >= 0) ++variants;
+    for (i = 0; i < variants; ++i) {
+        const int base = port_vs_base_id(port_vs_variant_id(i));
+        for (j = 0; j < 30 && IveSave[side].owned_zoids[j] != -1; ++j)
+            if (IveSave[side].owned_zoids[j] == base) break;
+        if (j < 30 - variants && IveSave[side].owned_zoids[j] == -1)
+            addZoidsCustm(side, base);
+    }
+    for (i = 0; i < variants; ++i) {
+        const int id = port_vs_variant_id(i);
+        if (IveSave[side].owned_zoids[29] != -1) {
+            OSReport("mods: VS roster full, skipped %d\n", id);
+            continue;
+        }
+        addZoidsCustm(side, id);
+    }
     for (i = 0; i < 30; i++) {
         IveSave[side].zoid_color[i] = 0;
         for (j = 0; j < 28; j++)

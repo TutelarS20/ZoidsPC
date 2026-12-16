@@ -3,6 +3,9 @@ extern "C" {
 #pragma dont_inline on
 #pragma bool off
 #include "zoid_internal.h"
+#ifdef ZOIDS_PORT64
+#include "../../port/src/mod/mod_api.h"
+#endif
 #undef lit_485
 #define lit_485 "jobj.h"
 #undef lit_486
@@ -184,7 +187,13 @@ void searchJointCoObj(ZoidState *zoid, void *coobj, const char *part, HSD_JObj *
     object->joint = joint;
     if (joint != (void *)0) {
         object->maximum_health = 100;
-        object->health = 100;
+#ifdef ZOIDS_PORT64
+        if (PORT_IS_VS3) {
+            const PortVsVariant *v = port_vs_variant(zoid->type);
+            if (v && v->part_health) object->maximum_health = v->part_health;
+        }
+#endif
+        object->health = object->maximum_health;
         x = sjGetScaleX(joint);
         y = sjGetScaleY(joint);
         z = sjGetScaleZ(joint);
@@ -952,6 +961,10 @@ s32 ZoidInitC(ZoidState *zoid, s32 type, s32 color)
     ZoidSetAnim(zoid, 103);
     jobjAnim(zoid->joint);
     OSReport("zd color =%d \n", color);
+#ifdef ZOIDS_PORT64
+    if (PORT_IS_VS3 && !color)
+        if (const PortVsVariant *v = port_vs_variant(type)) color = v->default_color;
+#endif
     return ZoidColor(zoid, color, 0);
 }
 #undef lit_954

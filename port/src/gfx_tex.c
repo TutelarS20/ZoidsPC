@@ -113,6 +113,7 @@ static GfxDevice *gpu;
 static GfxTexture *white;
 static GfxSampler *white_sampler;
 static GfxTexture *paint_textures[PAINT_MAX_PACKS][11][PAINT_LAYERS]; /* model, original mip count, layer */
+static GfxTexture *palette_textures[PAINT_MAX_PACKS][2]; /* integer map and curves, level zero only */
 static struct {
     GfxTexture *texture;
     bool loaded;
@@ -886,6 +887,11 @@ static unsigned new_entry(const PortGfxTexDesc *d, uint64_t hash)
                 *t = upload_paint_layer(pixels, d->levels);
             }
         }
+        for (int l=0; l<2; ++l) {
+            GfxTexture **tex = &palette_textures[e->paint_pack][l];
+            const uint8_t *data = port_paint_palette_layer(e->paint_pack, l);
+            if (data && !*tex) *tex = upload_paint_layer(data, 1);
+        }
         int variant = e->paint_variant;
         if (variant >= 0 && !paint_decals[e->paint_pack][d->levels][variant].loaded) {
             uint8_t *pixels = port_paint_variant_decal(e->paint_pack, variant);
@@ -1061,7 +1067,7 @@ int gfx_tex_is_copy(unsigned id)
 }
 
 /* the copy a texture at data samples, or 0 */
-int gfx_tex_paint(unsigned id, int pack, GfxTextureSamplerBinding layers[PAINT_LAYERS],
+int gfx_tex_paint(unsigned id, int pack, int palette, GfxTextureSamplerBinding layers[PAINT_LAYERS],
                   GfxTextureSamplerBinding *source)
 {
     if (pack < 0 || pack >= PAINT_MAX_PACKS || !id || id > nbindings || gfx_tex_is_copy(id))
@@ -1073,6 +1079,11 @@ int gfx_tex_paint(unsigned id, int pack, GfxTextureSamplerBinding layers[PAINT_L
     for (int l = 0; l < PAINT_LAYERS; l++) {
         layers[l].texture = paint_textures[pack][e->paint_levels][l];
         layers[l].sampler = samplers[b->paint_sampler].s;
+    }
+    if (palette) {
+        if (!palette_textures[pack][0] || !palette_textures[pack][1]) return 0;
+        layers[1].texture = palette_textures[pack][0];
+        layers[2].texture = palette_textures[pack][1];
     }
     if (e->paint_variant >= 0) {
         GfxTexture *decal = paint_decals[pack][e->paint_levels][e->paint_variant].texture;

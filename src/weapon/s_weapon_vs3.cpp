@@ -273,6 +273,137 @@ static s32 lsr_vs3_lifetime[11];
 // VS3: unsure: the separately owned counter helper must use this table
 // rather than the BL-layout link_joint; it currently reads link_joint.
 HSD_JObj *sWeaponCounterJoints_vs3[100];
+#ifdef PORT_GAME_API
+#include "../../port/src/mod/variant_mesh.h"
+#include "aobj.h"
+
+struct VsPod {
+    HSD_JObj *bone;
+    float min[3], max[3], sockets[8][3];
+};
+struct VsSalvo {
+    VsPod pods[2];
+    int has_pitch;
+    float spec[9], angle;
+    int count, shots, fired, vulcan, cursor;
+    float last_frame;
+};
+// Same lifetime as the corresponding sWeapon slot. No pointers into the mod snapshot.
+static VsSalvo vs_salvos[100];
+
+// Use the same local-Z rotation for every render pass and for the game animation.
+// Only the attachment moves. Never change the shared skeleton or the mod snapshot.
+static void vs_pitch_pose(const VsSalvo &s, HSD_JObj *bone, float out[3][4])
+{
+    const float c = __builtin_cosf(s.angle), sn = __builtin_sinf(s.angle);
+    for (int r = 0; r < 3; ++r) {
+        const float *m = bone->matrix[r];
+        out[r][0] = c*m[0] + sn*m[1];
+        out[r][1] = c*m[1] - sn*m[0];
+        out[r][2] = m[2];
+        out[r][3] = m[3] + (m[0]-out[r][0])*s.spec[0] + (m[1]-out[r][1])*s.spec[1];
+    }
+}
+
+void port_vs_pitch_matrix(HSD_JObj *bone, float out[3][4])
+{
+    for (int i = 0; i < 100; ++i) {
+        const VsSalvo &s = vs_salvos[i];
+        if (s.has_pitch && s.pods[0].bone == bone && sWeapon[i].active) {
+            vs_pitch_pose(s, bone, out);
+            return;
+        }
+    }
+    PSMTXCopy(bone->matrix, out);
+}
+
+static void vs_update_pitch(VsSalvo &s, HSD_JObj *target)
+{
+    if (!s.has_pitch) return;
+    float goal = 0.f;
+    if (target) {
+        float local[3] = {};
+        for (int r = 0; r < 3; ++r) {
+            const float *m = s.pods[0].bone->matrix[r];
+            float d = target->matrix[r][3] - m[3];
+            for (int j = 0; j < 3; ++j) d -= m[j]*s.spec[j];
+            for (int j = 0; j < 3; ++j) local[j] += d*m[j];
+        }
+        const float h = __builtin_sqrtf(local[0]*local[0]+local[2]*local[2]);
+        if (h > .001f) goal = __builtin_atan2f(-local[1], h) - s.spec[8];
+    }
+    goal = goal < -.095f ? -.095f : goal > .58f ? .58f : goal;
+    float delta = goal - s.angle;
+    s.angle += delta < -.018f ? -.018f : delta > .018f ? .018f : delta;
+}
+
+static void mount_variant_group(void *owner, bool vulcan)
+{
+    ZoidState *z = (ZoidState *)owner;
+    VsSalvo setup = {};
+    int part = 0;
+    for (const VsMesh *p = port_vs_mesh(z->type); p; p = p->next) {
+        if (vulcan ? !p->vulcan_pod : !p->salvo_part) continue;
+        if (setup.count >= 2) return;
+        part = vulcan ? 64 : p->salvo_part; // VS III VULCAN POD
+        setup.vulcan = vulcan;
+        setup.shots = vulcan ? 1 : p->salvo_count;
+        setup.has_pitch = p->has_pitch;
+        for (int k = 0; k < 9; ++k) setup.spec[k] = p->pitch[k];
+        VsPod &pod = setup.pods[setup.count++];
+        if (vulcan)
+            for (int i = 0; i < 8; ++i)
+                for (int k = 0; k < 3; ++k) pod.sockets[i][k] = p->sockets[i][k];
+        pod.bone = z->joint;
+        for (unsigned i = 0; pod.bone && i < p->depth; ++i) {
+            pod.bone = pod.bone->child;
+            for (unsigned n = 0; pod.bone && n < p->path[i]; ++n) pod.bone = pod.bone->next;
+        }
+        if (!pod.bone) return;
+        for (unsigned i = 0; i < p->count; ++i)
+            for (int k = 0; k < 3; ++k) {
+                float v = p->xyz[i][k];
+                if (!i || v < pod.min[k]) pod.min[k] = v;
+                if (!i || v > pod.max[k]) pod.max[k] = v;
+            }
+    }
+    if (!part || (vulcan && setup.count != 2)) return;
+    int slot = 26, group = 4;
+    while (slot >= 0 && (z->weapon_slots[slot].joint || z->weapon_slots[slot].weapon != -1)) --slot;
+    while (group < 10 && (z->weapon_mounts[group].active || z->mount_has_weapon[group])) ++group;
+    char model[12], path[32];
+    if (slot < 0 || group == 10 || !part_rt_copy_model(part, model, sizeof model)) return;
+    const PartData3 &data = Tea_partsdat[part];
+    int bullet = data.bullets[0];
+    if (bullet <= 0 || bullet >= 130 || Tea_bulletdat[bullet].trace != (vulcan ? 0 : 1) || data.ammo <= 0) return;
+    sprintf(path, "weapon/%s.dat", model);
+    ModelArchive *archive = LoadArc2(path);
+    if (!archive) return;
+    // Use only the primary animation, even on multi-model donor parts.
+    z->weapon_slots[slot].joint = setup.pods[0].bone;
+    int wp = archive->model_count > 0 && archive->models[0] ?
+        sWeaponSetN(archive, part, 0, z, slot, data.ammo) : -1;
+    if (wp < 0) {
+        z->weapon_slots[slot].joint = 0;
+        PurgeArc2(archive);
+        return;
+    }
+    vs_salvos[wp] = setup;
+    sWeapon[wp].flags |= 1; // Hide donor geometry in normal and shadow passes.
+    WeaponMount &mount = z->weapon_mounts[group];
+    mount.entries[0] = {1, slot, 0};
+    z->mount_has_weapon[group] = mount.active = 1;
+    OSReport("mods: variant %d salvo part=%d group=%d slot=%d pods=%d shots=%d ammo=%d\n",
+             z->type, part, group, slot, setup.count, setup.shots, data.ammo);
+}
+
+void port_vs_mount_salvo(void *owner)
+{
+    mount_variant_group(owner, false);
+    mount_variant_group(owner, true);
+}
+#endif
+
 s32 sWeaponSetN_vs3(ModelArchive *archive, s32 type, s32 model, ZoidState *zoid, s32 slot, s32 ammo)
 {
     char name[256];
@@ -308,6 +439,9 @@ s32 sWeaponSetN_vs3(ModelArchive *archive, s32 type, s32 model, ZoidState *zoid,
     index = i;
     if (weapon->active != 0)
         return -1;
+#ifdef PORT_GAME_API
+    vs_salvos[index] = {};
+#endif
     weapon->archive = archive;
     weapon->model = model;
     weapon->owner = zoid;
@@ -423,20 +557,79 @@ void sWeaponFire_vs3(WeaponState3 *weapon)
         return;
     }
     s32 damage = Tea_partsdat[weapon->type].power + weapon->owner->bullet_power_bonus;
-    for (s32 i = 0; i < 12; ++i) {
-        HSD_JObj *joint = weapon->barrels[i];
-        if (!joint || HSD_JObjGetScaleX(joint) < 1.0 || !weapon->ammo)
-            continue;
+    int iterations = 12;
+#ifdef PORT_GAME_API
+    extern s32 misALL;
+    int spawned[2] = {};
+    VsSalvo &salvo = vs_salvos[weapon - sWeapon];
+    if (salvo.count) {
+        HSD_AObj *anim = (HSD_AObj *)getAnimAobj(weapon->archive->models[weapon->model]);
+        if (!anim) return;
+        if (anim->current_frame < salvo.last_frame || weapon->animation != 2) salvo.fired = 0;
+        salvo.last_frame = anim->current_frame;
+        if (weapon->animation != 2 || (!salvo.vulcan && salvo.fired) || !weapon->ammo) return;
+        bool event = false;
+        for (int i = 0; i < 12; ++i)
+            if (weapon->barrels[i] && HSD_JObjGetScaleX(weapon->barrels[i]) >= 1.0f) event = true;
+        if (!event) return;
+        // A continuous native firing animation can emit several events before looping.
+        salvo.fired = 1;
+        iterations = salvo.shots * salvo.count;
+    }
+#endif
+    for (s32 i = 0; i < iterations && weapon->ammo; ++i) {
+        HSD_JObj *joint = 0;
+        f32 (*matrix)[4];
+#ifdef PORT_GAME_API
+        f32 origin[3][4];
+        if (salvo.count) {
+            // Interleave both meshes so the last partial volley stays balanced.
+            const VsPod &pod = salvo.pods[i % salvo.count];
+            int n = i / salvo.count;
+            float offset[3] = {pod.max[0],
+                pod.min[1] + (pod.max[1]-pod.min[1])*((n/2)+.5f)/((salvo.shots+1)/2),
+                pod.min[2] + (pod.max[2]-pod.min[2])*(salvo.shots == 1 ? .5f : (n%2 ? .7f : .3f))};
+            if (salvo.vulcan)
+                for (int k = 0; k < 3; ++k) offset[k] = pod.sockets[salvo.cursor][k];
+            if (salvo.has_pitch) {
+                vs_pitch_pose(salvo, pod.bone, origin);
+                const float *v = salvo.spec;
+                float c = __builtin_cosf(v[8]), sn = __builtin_sinf(v[8]);
+                float row = n < 2 ? v[6] : -v[6];
+                offset[0] = v[3] + sn*row;
+                offset[1] = v[4] - c*row;
+                offset[2] = v[5] + ((n & 1) ? v[7] : -v[7]);
+            } else PSMTXCopy(pod.bone->matrix, origin);
+            for (int r = 0; r < 3; ++r)
+                for (int k = 0; k < 3; ++k) origin[r][3] += origin[r][k]*offset[k];
+            if (salvo.has_pitch) {
+                float c = __builtin_cosf(salvo.spec[8]), sn = __builtin_sinf(salvo.spec[8]);
+                for (int r = 0; r < 3; ++r) {
+                    float x = origin[r][0], y = origin[r][1];
+                    origin[r][0] = -c*x - sn*y;
+                    origin[r][1] = sn*x - c*y;
+                }
+                if (!i) OSReport("mods: vertical animation pitch=%.4f rad\n", salvo.angle);
+            }
+            matrix = origin;
+        } else
+#endif
+        {
+            joint = weapon->barrels[i];
+            if (!joint || HSD_JObjGetScaleX(joint) < 1.0) continue;
+            matrix = joint->matrix;
+        }
         --weapon->ammo;
 #ifdef PORT_GAME_API
         log_mod_weapon_fire(weapon);
+        const int before = misALL;
 #endif
-        s32 bullet = bullets[i & 1];
-        if (Tea_bulletdat[bullet].fire_effect > 0)
+        s32 bullet = joint ? bullets[i & 1] : bullets[0];
+        if (joint && Tea_bulletdat[bullet].fire_effect > 0)
             sEffectSet(Tea_bulletdat[bullet].fire_effect, 1, 0, joint, 0);
         if (weapon->bullet_kind == 6) {
             sMissileFire(weapon->owner, weapon->markers[0].target, 0, -1,
-                         joint->matrix, bullet, damage);
+                         matrix, bullet, damage);
         } else if (weapon->bullet_kind == 1) {
             s32 k;
             WeaponMarker3 *marker = 0;
@@ -448,17 +641,32 @@ void sWeaponFire_vs3(WeaponState3 *weapon)
                     break;
             }
             if (k == 20)
-                sMissileFire(weapon->owner, 0, 0, -1, joint->matrix, bullet, damage);
+                sMissileFire(weapon->owner, 0, 0, -1, matrix, bullet, damage);
             else
                 sMissileFire(weapon->owner, marker->target, marker->source,
-                             marker->object_index, joint->matrix, bullet, damage);
+                             marker->object_index, matrix, bullet, damage);
         } else {
             ZoidState *owner = weapon->owner;
             s32 object = zoid_vs3(owner)->b_1e87 ? zoid_vs3(owner)->object_index_1e89 : -1;
             sMissileFire(owner, owner->target_pending ? &Zoid[owner->target_slot] : 0,
-                         0, object, joint->matrix, bullet, damage);
+                         0, object, matrix, bullet, damage);
         }
+#ifdef PORT_GAME_API
+        if (salvo.count) {
+            if (misALL > before) ++spawned[i % salvo.count];
+            else ++weapon->ammo; // The shared projectile pool was full.
+        }
+#endif
     }
+#ifdef PORT_GAME_API
+    if (salvo.vulcan && (spawned[0] || spawned[1])) {
+        OSReport("mods: vulcan socket=%d pair=%d+%d ammo=%d\n",
+                 salvo.cursor+1, spawned[0], spawned[1], weapon->ammo);
+        salvo.cursor = (salvo.cursor+1) % 8;
+    } else if (salvo.count && !salvo.vulcan)
+        OSReport("mods: salvo owner=%d spawned=%d+%d ammo=%d\n",
+                 weapon->owner->index, spawned[0], spawned[1], weapon->ammo);
+#endif
 }
 #endif
 
@@ -690,6 +898,9 @@ void sWeaponMove_vs3(WeaponState3 *weapon)
             target_joint = target->camera_joint ? (HSD_JObj *)target->camera_joint : target->joint;
     }
     weapon_follow_mount(weapon, joint);
+#ifdef PORT_GAME_API
+    vs_update_pitch(vs_salvos[weapon - sWeapon], target_joint);
+#endif
     if (Tea_partsdat[weapon->type].flags & 0x100)
         sWeaponTargetColli(weapon);
     else
@@ -709,6 +920,9 @@ void sWeaponMove_vs3(WeaponState3 *weapon)
 #ifdef ZOIDS_PORT64
 void sWeaponDisp_vs3(WeaponState3 *weapon)
 {
+#ifdef PORT_GAME_API
+    if (weapon && vs_salvos[weapon - sWeapon].count) return;
+#endif
     if (weapon && !(weapon->flags & 1)) {
         HSD_JObj *joint = weapon->archive->models[weapon->model];
         if (joint) {

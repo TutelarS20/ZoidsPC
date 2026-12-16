@@ -629,6 +629,14 @@ void port_gfx_copy_disp(int clear)
             memset(&f->binds[i * PORT_GFX_TEX_MAPS], 0, PORT_GFX_TEX_MAPS * sizeof *f->binds);
             continue;
         }
+        if (paint_fs && pb->paint_pack == PAINT_PACK_EQUIPMENT &&
+            pb->env_face < 0 && pb->shadow_cascade < 0) {
+            /* Bit 8 selects the paint shader without sampling body masks on
+               any of the eight native texture units. Keep native TEV alpha. */
+            pb->paint.control[2] = 256.f;
+            for (int k = 0; k < PAINT_LAYERS; ++k)
+                pb->paint_layers[k] = sdl_tex_binding(0);
+        }
         for (unsigned m = 0; m < PORT_GFX_TEX_MAPS; m++) {
             unsigned tex = batches[i].tex[m];
             f->binds[i * PORT_GFX_TEX_MAPS + m] =
@@ -654,7 +662,7 @@ void port_gfx_copy_disp(int clear)
                     pb->paint_pack = ap;
                 }
             }
-            if (paint_fs && f->visor_emission > 0.f && pb->kind == PORT_GFX_KIND_ZOID &&
+            if (paint_fs && pb->paint_pack != PAINT_PACK_EQUIPMENT && f->visor_emission > 0.f && pb->kind == PORT_GFX_KIND_ZOID &&
                 pb->layer == PORT_GFX_LAYER_WORLD && pb->env_face < 0 && pb->shadow_cascade < 0 &&
                 pb->paint.visor[3] == 0.f) {
                 int pack, variant;
@@ -669,7 +677,7 @@ void port_gfx_copy_disp(int clear)
             /* Garage portraits are offscreen 3D draws recorded during the menu layer. */
             if (paint_fs && (pb->layer == PORT_GFX_LAYER_WORLD || pb->portrait) &&
                 pb->env_face < 0 && pb->shadow_cascade < 0 &&
-                gfx_tex_paint(tex, pb->paint_pack, pb->paint_layers,
+                gfx_tex_paint(tex, pb->paint_pack, pb->paint.palette_mode > 0, pb->paint_layers,
                               &f->binds[i * PORT_GFX_TEX_MAPS + m]))
                 pb->paint.control[2] += (float)(1u << m);
         }

@@ -47,7 +47,7 @@ Menu menu;
 std::optional<Menu> suspended_title;
 std::mutex lock;
 const char *const main_rows[] = {"ZOIDS BATTLE", "MISSION MODE", "VS MODE", "ZOIDS FIST",
-                                "4P BATTLE", "ZOIDS MUSEUM", "CONFIG", "QUIT GAME"};
+                                "ZOIDS MUSEUM", "4P BATTLE", "CONFIG", "QUIT GAME"};
 constexpr int quit_row = IM_ARRAYSIZE(main_rows) - 1;
 const char *const quit_rows[] = {"NO", "YES"};
 const char *const mission_rows[] = {"ZOIDS VS. III STORY", "BATTLE LEGENDS CAMPAIGN"};
@@ -533,7 +533,7 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
         else if (v.cursor == 6) {
             open_config();
         }
-        else { *choice = {v.cursor, 0, -1, -1, 0}; menu.final = true; }
+        else { *choice = {port_main_menu_mode(v.cursor), 0, -1, -1, 0}; menu.final = true; }
     } else if (v.page == Quit) {
         if (!v.cursor) { change({Main, quit_row}); return 3; }
         // Use the same shutdown path as closing the window.

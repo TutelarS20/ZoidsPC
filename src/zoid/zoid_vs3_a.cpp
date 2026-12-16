@@ -8,6 +8,7 @@ extern "C" {
 #include "../ai/ai_trace.h"
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_game.h"
+#include "../../port/src/mod/mod_api.h"
 #include "../../port/src/net_zoids.h"
 #include "../../port/include/port_host.h"
 void port_paint_set_instance_ex(int id, const char *model, int owner, float hp_ratio);
@@ -497,6 +498,10 @@ void ZoidInit1_vs3(ZoidState *zoid, s32 index, s32 slot)
     zoid->slot = slot;
     zoid->person = GameZoid[index].person;
     s32 color = GameZoid[index].color;
+#ifdef ZOIDS_PORT64
+    if (PORT_IS_VS3 && !color)
+        if (const PortVsVariant *v = port_vs_variant(type)) color = v->default_color;
+#endif
     if (zoids_lobby_state() != ZOIDS_STATE_PREPARING &&
         !net_zoids_arena_active() && sCamNN > 1 && index < 4 && zoid->index < 9) {
         u8 *pad = sPad[zoid->index];
@@ -530,6 +535,22 @@ void ZoidInit1_vs3(ZoidState *zoid, s32 index, s32 slot)
     zdLoadSuperAtackWp(zoid);
     // VS3: unsure: GameZoid is converted to the port's BL-sized representation.
     zdLoadOption(zoid, GameZoid[index].option);
+    if (const PortVsVariant *v = port_vs_variant(type)) {
+        // EP maps only to a real equipped option. Never invent a gauge or change ammo.
+        if (zoid->option_type && zoid->option_energy_max > 0) {
+            if (v->option_energy_permille) {
+                int cap = (zoid->option_energy_max * v->option_energy_permille + 500) / 1000;
+                zoid->option_energy_max = (s16)(cap > 30000 ? 30000 : cap < 1 ? 1 : cap);
+                if (zoid->option_energy > zoid->option_energy_max) zoid->option_energy = zoid->option_energy_max;
+            }
+            if (v->option_start_percent)
+                zoid->option_energy = (s16)((zoid->option_energy_max * v->option_start_percent + 50) / 100);
+        }
+    }
+#ifdef PORT_GAME_API
+    extern void port_vs_mount_salvo(void *);
+    port_vs_mount_salvo(zoid);
+#endif
     for (s32 i = 0; i < 3; ++i) zoid->additional_parts[i] = GameZoid[index].additional_parts[i];
 }
 

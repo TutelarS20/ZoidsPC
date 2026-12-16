@@ -183,9 +183,15 @@ void GXInvalidateTexAll(void)
 
 /* ---- for the TEV (gx_tev.c) ------------------------------------------------------------- */
 /* the binding of what texture map m holds, 0 when nothing usable is loaded there */
+const void *port_vs_picture_tiles;
 unsigned port_gx_tex_map(u32 m)
 {
     if (m >= 8 || !maps[m].valid)
         return 0;
+    if (!m && port_vs_picture_tiles) {
+        PortGfxTexDesc d = { .data = port_vs_picture_tiles, .width = 512, .height = 512,
+            .fmt = GX_TF_RGBA8, .levels = 1, .min_filter = GX_LINEAR, .mag_filter = GX_LINEAR };
+        return port_gfx_texture(&d);
+    }
     return port_gfx_texture(&maps[m].desc);
 }

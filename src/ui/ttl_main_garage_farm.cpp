@@ -48,6 +48,7 @@ typedef struct HSD_JObj HSD_JObj;
 #ifdef ZOIDS_PORT64
 #include "../../port/src/net_zoids_campaign.h"
 #include "../../port/src/net_squad_garage.h"
+#include "../../port/src/mod/mod_api.h"
 #define IveSave (zoids_campaign_native_records())
 #endif
 
@@ -535,6 +536,19 @@ void port_menu_header(int title)
         header.title = title;
         header.title_on = menutitleanm[0].mode != 0;
         for (int i = 0; i < 6; ++i) header.guide[i] = menutitleguide[i + 1];
+        if (title == PORT_TITLE_ENTRY && GameMode.game_type == 4 && menumode == 7) {
+            const int slot = menufarmcl[7];
+            if (slot >= 0 && slot < IveSave[0].owned_zoid_count && slot < 30) {
+                const int id = IveSave[0].owned_zoids[slot];
+                if (port_campaign_cycle(id) != id) {
+                    for (int i = 0; i < 6; ++i) {
+                        if (header.guide[i] >= 0) continue;
+                        header.guide[i] = PORT_GUIDE_VARIANT;
+                        break;
+                    }
+                }
+            }
+        }
         port_ui_farm(&header);
     }
     port_title_ui = previous;

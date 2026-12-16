@@ -8,12 +8,12 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from paint_master import COLORS, compile_pack, load_image, png, read_layer, read_layers
+from paint_master import COLORS, compile_pack, fill_ids, load_image, png, read_layer, read_layers
 
 
 def verify(project, tmp):
     source = project / "Fuente"
-    for edited in ("Editar.ora", "PNG"):
+    for edited in ("Original.ora", "PNG"):
         out = tmp / (edited + "-out")
         compile_pack(project, project / edited, out)
         assert all((out / f.name).read_bytes() == f.read_bytes() for f in source.iterdir())
@@ -38,6 +38,15 @@ def verify(project, tmp):
     def weights(folder):
         return np.dstack([load_image(folder / f"mask{i}.png", "RGBA") for i in range(2)])
     before, after = weights(source), weights(out)
+    sample = np.array([[1, 1, 1], [1, 2, 1], [1, 1, -1]], np.int8)
+    filled = fill_ids(sample, 1)
+    assert filled[1, 1] == 1 and filled[2, 2] == -1
+    solid = tmp / "solid"
+    compile_pack(project, edited, solid, radius=14)
+    result = weights(solid)
+    assert result[30, 30, channel] == 255
+    active = (before.sum(2) > 0) & (load_image(source / "fixed.png", "RGBA")[..., 3] < 255)
+    assert (result[active].max(1) == 255).all() and (result[active].sum(1) == 255).all()
     assert np.argwhere((before != after).any(2)).tolist() == [[30, 30]]
     assert after[30, 30, channel] == 255 and after[30, 30].sum() == 255
     diff = load_image(source / "base.png", "L") != load_image(out / "base.png", "L")

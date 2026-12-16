@@ -148,6 +148,29 @@ static void test_rules(const char *output)
     assert(port_paint_preview_owned("b02", 1, NULL, rgb, PAINT_OWNER_COPY));
     assert(rgb[0][0] == 0.f && rgb[0][1] == 1.f);
     expect_rules(path, "owner = copy2", NULL);
+    unsigned gear[30] = {0}, loaded[30] = {0};
+    gear[0] = 0x1000000;
+    gear[9] = 0x100ff44;
+    gear[29] = 0x1ff0000;
+    port_paint_preview_gear(gear, 1);
+    assert(port_paint_preview_save(""));
+    assert(port_paint_load());
+    port_paint_update();
+    assert(port_paint_preview_owned("b02", 1, NULL, rgb, PAINT_OWNER_COPY));
+    port_paint_preview_gear(loaded, 0);
+    assert(!memcmp(gear, loaded, sizeof gear));
+    port_paint_clear_instance();
+    port_paint_equipment_begin(0, "b02", PAINT_OWNER_COPY, 9);
+    PortPaintParams painted;
+    int painted_pack;
+    port_paint_snapshot(&painted, &painted_pack);
+    assert(painted_pack == PAINT_PACK_EQUIPMENT && painted.color[0][0] == 0.f &&
+           painted.color[0][1] == 1.f && painted.color[0][2] == 68.f/255.f);
+    port_paint_equipment_end();
+    assert(port_paint_preview_owned("b02", 1, NULL, rgb, 0));
+    port_paint_preview_gear(loaded, 0);
+    assert(!loaded[0] && !loaded[9] && !loaded[29]);
+    assert(port_paint_personal_hash(123, "b02") == after_save);
     write_text(path, "broken file\n");
     assert(port_paint_load() && port_paint_save());
     port_paint_update();
@@ -323,6 +346,14 @@ int main(int argc, char **argv)
     port_paint_preview_scope(1);
     port_paint_snapshot(&p2, &pack2);
     assert(pack2 == pack1 && p2.visor[3] == 1.f && p2.visor_mask_valid == p1.visor_mask_valid);
+    port_paint_equipment_begin(15, "b02", 2, 0);
+    port_paint_snapshot(&p2, &pack2);
+    assert(pack2 == PAINT_PACK_EQUIPMENT);
+    assert(!memcmp(p2.color[0], preview_rgb[0], sizeof preview_rgb[0]));
+    assert(!memcmp(p2.color[1], preview_rgb[1], sizeof preview_rgb[1]));
+    port_paint_equipment_end();
+    port_paint_snapshot(&p2, &pack2);
+    assert(pack2 == pack1);
     port_paint_preview_scope(0);
 
     /* ZOIDS_PAINT_LENS parsing and global ZOIDS_PAINT preview inheritance */

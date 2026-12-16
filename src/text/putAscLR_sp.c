@@ -68,6 +68,17 @@ int port_text_model_digit(HSD_JObj *glyph, HSD_JObj *reference, int digit)
     char text[]={(char)('0'+digit),0};
     return port_text_collect(&r,text);
 }
+/* The native VS name slots have a fixed width, even for custom names. */
+static f32 vs_label_scale = 1.0f;
+void port_vs_label(HSD_JObj *joint, char *text, int columns)
+{
+    int length = 0;
+    while (text[length]) ++length;
+    vs_label_scale = length > columns ? (f32)columns / length : 1.0f;
+    putAscJobj(joint, 0, text);
+    vs_label_scale = 1.0f;
+}
+
 static int collect_model_text(Vec3 *p, s32 font, char *text, f32 spacing,
                               HSD_JObj *root, s32 right, f32 *total, f32 *advance)
 {
@@ -125,7 +136,7 @@ static int collect_model_text(Vec3 *p, s32 font, char *text, f32 spacing,
     HSD_JObjSetMtxDirty(sample);
     measure_glyph(sample,&r);
     r.x0=x0;
-    r.x1=x1;
+    r.x1=x0+(x1-x0)*vs_label_scale;
     r.font=font;
     r.mode=right || (numeric && (font==4 || visible!=text))?2:0;
     char label[96];
@@ -181,7 +192,17 @@ f32 putAscLR_sp(Vec3 *position, s32 font, char *text, s32 right_align, f32 spaci
                     child->matrix[i][3] = *(f32 *)((u8 *)position + 4 * i);
                 sGlobal2Local(child);
                 HSD_JObjSetMtxDirty(child);
-                jobjDisp(child);
+#ifdef ZOIDS_PORT64
+                if (vs_label_scale != 1.0f) {
+                    f32 old_scale = child->scale.x;
+                    child->scale.x *= vs_label_scale;
+                    jobjDisp(child);
+                    child->scale.x = old_scale;
+                    HSD_JObjSetMtxDirty(child);
+                    width *= vs_label_scale;
+                } else
+#endif
+                    jobjDisp(child);
                 total += width;
                 position->x += width;
             }

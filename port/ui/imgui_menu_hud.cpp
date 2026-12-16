@@ -18,7 +18,7 @@ int icon_count, published_count;
 std::mutex icons_mutex;
 static constexpr struct { const char *label; int action; } guides[] = {
     {"SELECT",0},{"EXIT",1},{"DETAIL",4},{"COLORING",2},{"REMOVE",5},{"PARTS LIST",6},
-    {"MENU OFF",3},{nullptr,0},{nullptr,0},{"REMOVE",5}
+    {"MENU OFF",3},{nullptr,0},{nullptr,0},{"REMOVE",5},{"VARIANT",2}
 };
 
 // Bake the same procedural artwork (including the user's actual key name) once
@@ -98,7 +98,7 @@ void icon(ImDrawList *dl,const LayoutTransform &lt,float x,float y,const char *i
     }
 }
 void input_icon(ImDrawList *dl,const LayoutTransform &lt,float cx,float cy,int kind,const char *id) {
-    bool known = kind >= 0 && kind < 10 && guides[kind].label;
+    bool known = kind >= 0 && kind < (int)(sizeof guides / sizeof guides[0]) && guides[kind].label;
     char buf[64]{};
     std::string style, name;
     if (port_input_glyph(known ? guides[kind].action : 0,buf,sizeof buf)) {
@@ -155,7 +155,7 @@ void plate(ImDrawList *dl, const LayoutTransform &lt, float x, float y, float w,
 }
 
 const char *guide_caption(int kind) {
-    return kind >= 0 && kind < 10 ? guides[kind].label : nullptr;
+    return kind >= 0 && kind < (int)(sizeof guides / sizeof guides[0]) ? guides[kind].label : nullptr;
 }
 
 

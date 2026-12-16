@@ -37,6 +37,8 @@ typedef struct HSD_JObj HSD_JObj;
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_ui_game.h"
 #include "../../port/src/port_game.h"
+#include "../../port/src/mod/mod_api.h"
+#include "../../port/src/mod/variant_mesh.h"
 #include "../../port/src/port_main_menu.h"
 #include "../../port/src/port_debug.h"
 #include "../../src/zoid/zoid_vs3.h"
@@ -91,6 +93,213 @@ static void vs3_repair_zoid_names(void)
         while (i < sizeof fix.label && name[i] == ' ') ++i;
         if (i < sizeof fix.label && !name[i])
             memcpy(name, fix.label, sizeof fix.label);
+    }
+}
+
+// Snapshot for one local session. Catalog row numbers never go onto the card.
+extern int squad_campaign_active(void);
+extern int zoids_campaign_native_active(void);
+static bool campaign_variants;
+static struct VsClone {
+    int id, base;
+    const VsMesh *mesh;
+    unsigned long long visual;
+    PortVsVariant stats;
+    ZoidDataEntry original;
+} vs_clones[PORT_VS_VARIANT_MAX];
+static int vs_clone_count;
+
+const VsMesh *port_vs_mesh(int id)
+{
+    for (int i = 0; i < vs_clone_count; ++i)
+        if (vs_clones[i].id == id) return vs_clones[i].mesh;
+    return nullptr;
+}
+
+const PortVsVariant *port_vs_variant(int id)
+{
+    for (int i = 0; i < vs_clone_count; ++i)
+        if (vs_clones[i].id == id) return &vs_clones[i].stats;
+    return nullptr;
+}
+
+int port_vs_base_id(int id)
+{
+    for (int i = 0; i < vs_clone_count; ++i)
+        if (vs_clones[i].id == id) return vs_clones[i].base;
+    return id;
+}
+
+int port_vs_variant_id(int index)
+{
+    return index >= 0 && index < vs_clone_count ? vs_clones[index].id : -1;
+}
+
+void port_vs_variants_end(void)
+{
+    campaign_variants = false;
+    while (vs_clone_count) {
+        const VsClone &clone = vs_clones[--vs_clone_count];
+        Tea_zoiddat[clone.id] = clone.original;
+    }
+    port_mod_clear_vs_meshes();
+}
+
+void port_vs_variants_begin(void)
+{
+    port_vs_variants_end();
+    PortVsVariant variants[PORT_VS_VARIANT_MAX];
+    int count = port_mod_vs_variants(variants);
+    bool reserved[300] = {};
+    reserved[143] = reserved[197] = reserved[198] = true;
+    for (int i = 0; i < count; ++i) {
+        reserved[variants[i].base] = true;
+        if (variants[i].id) reserved[variants[i].id] = true;
+    }
+    for (int i = 0; i < count; ++i) {
+        PortVsVariant &v = variants[i];
+        // Reserve explicit IDs first, even for manifests later in load order.
+        if (!v.id) {
+            for (int candidate = 299; candidate > 0; --candidate) {
+                if (reserved[candidate] || Tea_zoiddat[candidate].file[0]) continue;
+                v.id = candidate;
+                break;
+            }
+            if (!v.id) {
+                OSReport("mods: no free catalog row for %s\n", v.name);
+                continue;
+            }
+        }
+        ZoidDataEntry &row = Tea_zoiddat[v.id];
+        const ZoidDataEntry &base = Tea_zoiddat[v.base];
+        char path[64];
+        sprintf(path, "zoid/%s.dat", base.file);
+        if (row.file[0] || !base.file[0] || port_vs_variant(v.base) || !fexist(path)) {
+            OSReport("mods: cannot register VS variant %d from %d\n", v.id, v.base);
+            continue;
+        }
+        VsClone &clone = vs_clones[vs_clone_count++];
+        clone.id = v.id;
+        clone.base = v.base;
+        clone.mesh = port_mod_mesh_slot(i);
+        clone.stats = v;
+        clone.visual = clone.mesh ? port_vs_appearance(v.id) : 0;
+        clone.original = row;
+        row = base;
+        // The first 31 bytes contain the display name, followed by the subtitle.
+        for (char &ch : row.name) ch = 0;
+        strcpy(row.name, v.name);
+        if (v.health) row.field_66 = (s16)v.health;
+        if (v.armor) row.armor = (s16)v.armor;
+        static_assert(sizeof(row) == 0x7fc && __builtin_offsetof(ZoidDataEntry, speed) == 0x6a &&
+                      __builtin_offsetof(ZoidDataEntry, turn) == 0x79e &&
+                      __builtin_offsetof(ZoidDataEntry, radar_range) == 0x7a4, "VS III catalog layout");
+        if (v.speed) row.speed = (s16)v.speed;
+        if (v.turn) row.turn = (s16)v.turn;
+        if (v.radar_range) row.radar_range = (s16)v.radar_range;
+        if (v.search_range) row.search_range = (s16)v.search_range;
+        OSReport("mods: VS variant %d %s base=%d model=%s hp=%d armor=%d\n",
+                 v.id, row.name, v.base, row.file, row.field_66, row.armor);
+    }
+}
+
+unsigned long long port_variant_visual_key(int id)
+{
+    for (int i = 0; i < vs_clone_count; ++i)
+        if (vs_clones[i].id == id) return vs_clones[i].visual;
+    return 0;
+}
+
+static bool local_campaign()
+{
+    return PORT_IS_VS3 && !PORT_IS_BL_CAMPAIGN &&
+           (GameMode.game_type == 1 || GameMode.game_type == 4) &&
+           !squad_campaign_active() && !zoids_campaign_native_active();
+}
+
+void port_campaign_variants_begin()
+{
+    if (campaign_variants || !local_campaign()) return;
+    port_vs_variants_begin();
+    campaign_variants = true;
+}
+
+int port_campaign_cycle(int id)
+{
+    if (!campaign_variants || !local_campaign()) return id;
+    const int base = port_vs_base_id(id);
+    bool next = id == base;
+    for (int i = 0; i < vs_clone_count; ++i) {
+        if (vs_clones[i].base != base) continue;
+        if (next) return vs_clones[i].id;
+        next = vs_clones[i].id == id;
+    }
+    return base;
+}
+
+// Save the native model and equipment. The tail fits in the same 8 KiB sector,
+// beyond the original checksummed record. Bind it to this exact record and slot.
+struct CampaignTail {
+    u32 magic, version;
+    unsigned long long keys[30];
+    unsigned long long check;
+};
+static_assert(SAVE_REC_SIZE + sizeof(CampaignTail) <= 0x2000, "variant tail");
+static unsigned long long tail_check(const void *sector, int number)
+{
+    auto bytes = (const u8 *)sector;
+    unsigned long long h = 14695981039346656037ULL ^ number;
+    for (unsigned i = 0; i < SAVE_REC_SIZE + __builtin_offsetof(CampaignTail,check); ++i)
+        h = (h ^ bytes[i]) * 1099511628211ULL;
+    return h;
+}
+
+void port_campaign_variant_pack(void *sector, int number)
+{
+    if (number < 2 || number > 9 || !local_campaign()) return;
+    auto &r = *(GameSaveRecord *)sector;
+    auto &tail = *(CampaignTail *)((u8 *)sector + SAVE_REC_SIZE);
+    tail = {};
+    if (!campaign_variants || r.owned_zoid_count > 30) return;
+    int n = 0;
+    for (int i = 0; i < 30; ++i) {
+        auto *v = port_vs_variant(r.owned_zoids[i]);
+        if (!v) continue;
+        if (i < r.owned_zoid_count) { tail.keys[i] = v->folder_key; ++n; }
+        r.owned_zoids[i] = (s16)v->base;
+    }
+    r.field_15F4 = (s16)port_vs_base_id(r.field_15F4);
+    r.field_15FA = (s16)port_vs_base_id(r.field_15FA);
+    u8 sum = 0;
+    for (int i = 0; i < SAVE_REC_SIZE-10; ++i) sum += ((u8 *)sector)[i];
+    r.checksum = sum;
+    if (n) {
+        tail.magic = 0x31564d5a; // ZMV1
+        tail.version = 1;
+        tail.check = tail_check(sector, number);
+        OSReport("mods: saved %d campaign variants in sector %d\n", n, number);
+    }
+}
+
+void port_campaign_variant_restore(GameSaveRecord *save, const void *sector, int number)
+{
+    if (number < 2 || number > 9 || !local_campaign() || save->owned_zoid_count > 30) return;
+    const auto &tail = *(const CampaignTail *)((const u8 *)sector + SAVE_REC_SIZE);
+    if (tail.magic != 0x31564d5a || tail.version != 1 || tail.check != tail_check(sector,number)) return;
+    CampaignTail copy = tail;
+    port_campaign_variants_begin();
+    for (int i = 0; i < save->owned_zoid_count; ++i) {
+        if (!copy.keys[i]) continue;
+        const int base = save->owned_zoids[i];
+        for (int j = 0; j < vs_clone_count; ++j) {
+            const auto &v = vs_clones[j].stats;
+            if (v.folder_key != copy.keys[i] || v.base != base) continue;
+            save->owned_zoids[i] = (s16)v.id;
+            if (save->zoid_slot == i && save->field_15F4 == base) save->field_15F4 = (s16)v.id;
+            if (save->partner_slot == i && save->field_15FA == base) save->field_15FA = (s16)v.id;
+            break;
+        }
+        OSReport("mods: restored campaign slot %d base=%d type=%d\n",i,base,save->owned_zoids[i]);
     }
 }
 

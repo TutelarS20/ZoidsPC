@@ -40,6 +40,7 @@ extern "C" {
 #include "ttl_main_internal.h"
 #include "../../port/src/net_zoids_campaign.h"
 #include "../../port/src/net_squad_garage.h"
+#include "../../port/src/mod/mod_api.h"
 #ifdef ZOIDS_PORT64
 #define IveSave (zoids_campaign_native_records())
 #endif
@@ -131,6 +132,30 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
     menumodeShop = 0;
     TEA_SetTimerInit();
     memcpy(&IveSave[4], &IveSave[0], sizeof(GameSaveRecord));
+    // The shop sorts this list in place. Restore stock separately from purchases.
+    auto &stock = IveSave[0];
+    s16 original_list[300];
+    s8 original_got[300];
+    const auto original_count = stock.zoid_list_count;
+    const auto original_total = stock.field_1A0F;
+    const bool custom = vs3 && !online && GameMode.game_type == 1 && port_vs_variant_id(0) >= 0;
+    if (custom) {
+        memcpy(original_list,stock.zoid_list,sizeof original_list);
+        memcpy(original_got,stock.zoid_got,sizeof original_got);
+        for (int v = 0; port_vs_variant_id(v) >= 0; ++v) {
+            const int id = port_vs_variant_id(v);
+            const int n = (u8)stock.zoid_list_count;
+            if (n >= 255 || Tea_zoiddat[id].field_50 <= 0) continue;
+            int row = 0;
+            while (row < n && stock.zoid_list[row] != id) ++row;
+            if (row != n) continue;
+            stock.zoid_list[n] = (s16)id;
+            stock.zoid_got[n] = 1;
+            stock.zoid_list_count = (s8)(n+1);
+            stock.field_1A0F = (u8)(n+1);
+            OSReport("mods: shop variant %d price=%d\n",id,Tea_zoiddat[id].field_50);
+        }
+    }
     if (vs3)
         ttl_SortZoidKind(0, 5);
     else
@@ -1498,6 +1523,12 @@ shop_done:
     menubackcampos[0] = menubackcambak[0];
     menubackintpos[0] = menubackintbak[0];
     menu_sDispBattleShop();
+    if (custom) {
+        memcpy(stock.zoid_list,original_list,sizeof original_list);
+        memcpy(stock.zoid_got,original_got,sizeof original_got);
+        stock.zoid_list_count = original_count;
+        stock.field_1A0F = original_total;
+    }
     return 205;
 }
 #undef lit_6735

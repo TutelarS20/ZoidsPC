@@ -32,9 +32,13 @@ extern "C" {
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_ui_game.h"
 #include "../../port/src/port_game.h"
+#include "../../port/src/mod/mod_api.h"
 #include "../../port/src/port_main_menu.h"
 #include "../../port/src/port_debug.h"
 #include "../zoid/zoid_vs3.h"
+#else
+#define port_vs_base_id(id) (id)
+#define port_vs_picture(id) ((void)0)
 #endif
 
 #include "ttl_main_internal.h"
@@ -42,6 +46,18 @@ extern "C" {
 #define ZF(z, T, off) (*(T *)((u8 *)(z) + (off)))
 #define lit_3586 "%04d"
 #define lit_3646 " %s"
+
+static void vs_zoid_label(HSD_JObj *joint, int id, char *text, int columns)
+{
+#ifdef ZOIDS_PORT64
+    extern void port_vs_label(HSD_JObj *, char *, int);
+    if (port_vs_variant(id)) {
+        port_vs_label(joint, text, columns);
+        return;
+    }
+#endif
+    putAscJobj(joint, 0, text);
+}
 
 s32 menufncZoidVs01(void)
 {
@@ -312,14 +328,18 @@ void menu_sDispVsEntryPersonPartnerZoidPic(void)
 #endif
     jobjDispAll(p);
     q = GetChild(((MenuArchive *)menu1p)->joints[6], 0, 0, 2, -1, -1);
-    p = GetChild(((MenuArchive *)menu_zoidp[IveSave[0].field_15F4])->joints[0], 0, 0, -1, -1, -1);
+    p = GetChild(((MenuArchive *)menu_zoidp[port_vs_base_id(IveSave[0].field_15F4)])->joints[0], 0, 0, -1, -1, -1);
     if (p != NULL) {
         jobjCopyPos(q, p);
 #ifdef ZOIDS_PORT64
         if (port_vs_ui) port_publish_subtree(p,"vs_menu.zoid.0",-1,PIC_UNDERLAY,true);
         else
 #endif
-        jobjDispAll(p);
+        {
+            port_vs_picture(IveSave[0].field_15F4);
+            jobjDispAll(p);
+            port_vs_picture(-1);
+        }
     }
     q = GetChild(((MenuArchive *)menu1p)->joints[6], 0, 1, 1, -1, -1);
     p = 0;
@@ -333,14 +353,18 @@ void menu_sDispVsEntryPersonPartnerZoidPic(void)
 #endif
     jobjDispAll(p);
     q = GetChild(((MenuArchive *)menu1p)->joints[6], 0, 1, 2, -1, -1);
-    p = GetChild(((MenuArchive *)menu_zoidp[IveSave[1].field_15F4])->joints[0], 0, 0, -1, -1, -1);
+    p = GetChild(((MenuArchive *)menu_zoidp[port_vs_base_id(IveSave[1].field_15F4)])->joints[0], 0, 0, -1, -1, -1);
     if (p != NULL) {
         jobjCopyPos(q, p);
 #ifdef ZOIDS_PORT64
         if (port_vs_ui) port_publish_subtree(p,"vs_menu.zoid.1",1,PIC_UNDERLAY,true);
         else
 #endif
-        jobjDispAll(p);
+        {
+            port_vs_picture(IveSave[1].field_15F4);
+            jobjDispAll(p);
+            port_vs_picture(-1);
+        }
     }
 }
 
@@ -370,12 +394,13 @@ void menu_sDispVsEntryPersonZoidStatus(void)
         jobjDispAll(GetChild(((MenuArchive *)menu1p)->joints[idx], 0, p, -1, -1, -1));
         jobjDispAll(GetChild(((MenuArchive *)menu1p)->joints[idx], 0, p, 7, -1, -1));
         putAscJobj(GetChild(((MenuArchive *)menu1p)->joints[idx], 0, p, 0, 0, -1), 0, Tea_persondat[IveSave[0].field_1600].name);
-        putAscJobj(GetChild(((MenuArchive *)menu1p)->joints[idx], 0, p, 0, 1, -1), 0, Tea_zoiddat[IveSave[0].field_15F4].name);
+        vs_zoid_label(GetChild(((MenuArchive *)menu1p)->joints[idx], 0, p, 0, 1, -1), IveSave[0].field_15F4, Tea_zoiddat[IveSave[0].field_15F4].name, 16);
     }
     zdCalcFarm((ZoidState *)&((ZoidStateV2 *)Zoid)[0], 0, IveSave[0].zoid_slot, -1);
     menu_sDispVsEntryZoidStatusKind(0, 0, Tea_zoiddat[IveSave[0].field_15F4].field_66);
-    menu_sDispVsEntryZoidStatusKind(0, 1, ZF(&((ZoidStateV2 *)Zoid)[0], s32, 0x1DE4));
-    menu_sDispVsEntryZoidStatusKind(0, 2, ZF(&((ZoidStateV2 *)Zoid)[0], s32, 0x1DE8));
+    // VS III places the defense joint (1) to the right of speed (2).
+    menu_sDispVsEntryZoidStatusKind(0, 1, ZF(&((ZoidStateV2 *)Zoid)[0], s32, ZS_1DE4));
+    menu_sDispVsEntryZoidStatusKind(0, 2, ZF(&((ZoidStateV2 *)Zoid)[0], s32, ZS_1DE8));
     zdCalcFarm((ZoidState *)&((ZoidStateV2 *)Zoid)[p], 0, IveSave[p].zoid_slot, IveSave[p].field_1600);
     z = (ZoidState *)&((ZoidStateV2 *)Zoid)[p];
 #ifdef ZOIDS_PORT64
@@ -399,12 +424,12 @@ void menu_sDispVsEntryPersonZoidStatus(void)
         jobjDispAll(GetChild(((MenuArchive *)menu1p)->joints[idx], 0, p, 0, -1, -1));
         jobjDispAll(GetChild(((MenuArchive *)menu1p)->joints[idx], 0, p, 6, -1, -1));
         putAscJobj(GetChild(((MenuArchive *)menu1p)->joints[idx], 0, p, 0, 0, -1), 0, Tea_persondat[IveSave[1].field_1600].name);
-        putAscJobj(GetChild(((MenuArchive *)menu1p)->joints[idx], 0, p, 0, 1, -1), 0, Tea_zoiddat[IveSave[1].field_15F4].name);
+        vs_zoid_label(GetChild(((MenuArchive *)menu1p)->joints[idx], 0, p, 0, 1, -1), IveSave[1].field_15F4, Tea_zoiddat[IveSave[1].field_15F4].name, 16);
     }
     zdCalcFarm((ZoidState *)&((ZoidStateV2 *)Zoid)[1], 1, IveSave[p].zoid_slot, -1);
     menu_sDispVsEntryZoidStatusKind(1, 0, Tea_zoiddat[IveSave[1].field_15F4].field_66);
-    menu_sDispVsEntryZoidStatusKind(1, 1, ZF(&((ZoidStateV2 *)Zoid)[1], s32, 0x1DE4));
-    menu_sDispVsEntryZoidStatusKind(1, 2, ZF(&((ZoidStateV2 *)Zoid)[1], s32, 0x1DE8));
+    menu_sDispVsEntryZoidStatusKind(1, 1, ZF(&((ZoidStateV2 *)Zoid)[1], s32, ZS_1DE4));
+    menu_sDispVsEntryZoidStatusKind(1, 2, ZF(&((ZoidStateV2 *)Zoid)[1], s32, ZS_1DE8));
     zdCalcFarm((ZoidState *)&((ZoidStateV2 *)Zoid)[p], 1, IveSave[p].zoid_slot, IveSave[p].field_1600);
     z = (ZoidState *)&((ZoidStateV2 *)Zoid)[p];
 #ifdef ZOIDS_PORT64
@@ -524,11 +549,13 @@ void menu_sDispVsEntryZoidListDisp(s16 idx, s16 row)
         jobjCopyPos(src, dst);
         HSD_JObjDispAll(dst, 0, 7, 0);
         src = GetChild(((MenuArchive *)menu1p)->joints[8], 0, 0, -1, -1, -1);
-        dst = GetChild(((MenuArchive *)menu_zoidp[idx])->joints[0], 0, 1, -1, -1, -1);
+        dst = GetChild(((MenuArchive *)menu_zoidp[port_vs_base_id(idx)])->joints[0], 0, 1, -1, -1, -1);
         jobjCopyPos(src, dst);
+        port_vs_picture(idx);
         HSD_JObjDispAll(dst, 0, 7, 0);
+        port_vs_picture(-1);
         sprintf(text, lit_3646, Tea_zoiddat[idx].name);
-        putAscJobj(src, 0, text);
+        vs_zoid_label(src, idx, text, 13);
     }
 }
 

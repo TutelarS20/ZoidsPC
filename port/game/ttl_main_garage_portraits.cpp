@@ -37,6 +37,9 @@ typedef struct HSD_JObj HSD_JObj;
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_ui_game.h"
 #include "../../port/src/port_game.h"
+#include "../src/mod/mod_api.h"
+#include "../src/mod/variant_mesh.h"
+int port_vs_capture_id = -1;
 #include "../../port/src/port_main_menu.h"
 #include "../../port/src/port_debug.h"
 #include "../../src/zoid/zoid_vs3.h"
@@ -54,6 +57,7 @@ extern void zdLoadOption(ZoidState *zoid, s32 part);
 #include "../include/portrait_frame.h"
 
 const char *zoid_rt_name(s32 index);
+s32 zoid_rt_type(s32 index);
 
 int port_paint_battle_owner(int pilot)
 {
@@ -88,10 +92,12 @@ void port_garage_portrait_finish(void *camera, void *lights, void *root,
     if (hash && port_portrait_cache_exists(hash))
         return;
     port_paint_set_instance_ex(0, zoid_rt_name(0), owner, 1.f);
+    port_vs_capture_id = zoid_rt_type(0);
     if (face)
         port_garage_face_draw(camera, lights, root, &Zoid[0], 0);
     else
         port_garage_portrait_draw(camera, lights, root, &Zoid[0]);
+    port_vs_capture_id = -1;
     port_paint_clear_instance();
 }
 #endif
@@ -130,6 +136,7 @@ unsigned long long port_portrait_hash_default(int zi)
 
 unsigned long long port_catalog_portrait_hash(int type)
 {
+    if (auto visual = port_variant_visual_key(type)) return visual;
     const unsigned long long hash = port_portrait_hash_default(type);
     // Version the catalog render without replacing existing portraits.
     return hash ? (hash ^ 0x9750b37b6f1ace28ULL) * 1099511628211ULL : 0;
@@ -191,10 +198,13 @@ void garage_capture_portrait(MenuArchive *back, int slot, int owner, bool face, 
     port_gx_portrait_precache_end();
     port_garage_portrait_bounds_end();
     if (owner >= 0) port_paint_set_instance_ex(slot, zoid_rt_name(slot), owner, 1.f);
+    const int previous_id = port_vs_capture_id;
+    if (previous_id < 0) port_vs_capture_id = zoid_rt_type(slot);
     if (face)
         port_garage_face_draw(back->cobj, back->lobj, temp->joint, temp, hash);
     else
         port_garage_portrait_precache_draw(back->cobj, back->lobj, temp->joint, temp, hash);
+    port_vs_capture_id = previous_id;
     if (owner >= 0) port_paint_clear_instance();
     HSD_SetZSortMode(0, 0);
 }
@@ -272,7 +282,7 @@ void port_refresh_painted_portraits(MenuArchive *back, const GameSaveRecord *sav
 }
 
 static void precache_portraits(const GameSaveRecord *save, bool faces_only,
-                               int boot_offset = 0, int boot_total = 0)
+                               int boot_offset = 0, int boot_total = 0, bool variants = false)
 {
     const char *log = getenv("ZOIDS_GARAGE_FX_LOG");
     const bool verbose = log && log[0] == '1' && !log[1];
@@ -288,11 +298,12 @@ static void precache_portraits(const GameSaveRecord *save, bool faces_only,
         const int zi = save ? save->owned_zoids[slot] : slot;
         if (zi < 0 || zi >= 300 || !Tea_zoiddat[zi].file[0])
             continue;
+        if (variants && !port_vs_mesh(zi)) continue;
         if (boot_total) port_boot_progress(PORT_BOOT_PORTRAITS, boot_offset++, boot_total);
         // Assigned models use the network build and paint captured by squad_capture_faces.
         if (faces_only && squad_model_owner(zi) >= 0) continue;
         const unsigned long long views[] = {
-            save ? port_portrait_hash_slot(save, slot) : port_catalog_portrait_hash(zi),
+            variants ? port_vs_appearance(zi) : save ? port_portrait_hash_slot(save, slot) : port_catalog_portrait_hash(zi),
             save ? port_face_portrait_hash(save, slot) : 0
         };
         const int first_view = faces_only ? 1 : 0;
@@ -313,7 +324,7 @@ static void precache_portraits(const GameSaveRecord *save, bool faces_only,
             }
         }
         // Load outside the render pass: DVD reads can animate the loading screen.
-        ZoidInitC(temp, zi, save ? save->zoid_color[slot] : Tea_zoiddat[zi].default_color);
+        ZoidInitC(temp, variants ? port_vs_base_id(zi) : zi, save ? save->zoid_color[slot] : Tea_zoiddat[zi].default_color);
         if (temp->joint) {
             if (save)
                 mount_owned_portrait(temp, *save, slot);
@@ -327,9 +338,12 @@ static void precache_portraits(const GameSaveRecord *save, bool faces_only,
             portrait_precache_owner = save ? port_paint_hangar_owner(save, slot) : -1;
             portrait_precache_face = view == 1;
             portrait_precache_hash = hash;
+            port_vs_capture_id = port_vs_mesh(zi) ? zi : -1;
             for (int attempt = 0; temp->joint && attempt < 24 && !port_portrait_cache_exists(hash); ++attempt)
                 port_vs3_loading_frame(port_draw_precache_portrait);
+            port_vs_capture_id = -1;
             const bool ok = port_portrait_cache_exists(hash);
+            if (variants) printf("mods: portrait %d %016llx ok=%d\n", zi, hash, ok);
             if (ok) ++written;
             else ++failed;
             if (verbose)
@@ -345,6 +359,11 @@ static void precache_portraits(const GameSaveRecord *save, bool faces_only,
     dspLoadF = previous_loading;
     printf("portrait-precache: %s finished cached=%d written=%d failed=%d\n",
            save ? "load" : "boot", cached, written, failed);
+}
+
+void port_vs_precache(void)
+{
+    if (port_vs_variant_id(0) >= 0) precache_portraits(nullptr, false, 0, 0, true);
 }
 
 void port_precache_portraits(const GameSaveRecord *save)

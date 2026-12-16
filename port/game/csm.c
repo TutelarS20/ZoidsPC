@@ -1,6 +1,8 @@
 /* Game-side caster submission. Receiver shading is handled separately. */
 #if defined(ENABLE_DEBUG_MENU) || defined(ENABLE_ENHANCED_SKY)
 #include "cobj.h"
+#include "../src/mod/variant_mesh.h"
+extern int port_vs_capture_id;
 #include "lobj.h"
 #include "state.h"
 #include "dobj.h"
@@ -709,7 +711,10 @@ static void garage_portrait_draw(void *camera, void *lights, void *root,
         port_gx_portrait_precache_begin();
     else
         port_gx_portrait_begin();
-    HSD_JObjDispAll((HSD_JObj *)root, 0, HSD_TRSP_OPA | HSD_TRSP_TEXEDGE | HSD_TRSP_XLU, 0);
+    if (port_vs_capture_id >= 0)
+        port_vs_display(port_vs_capture_id, root, HSD_CObjGetViewingMtxPtr(portrait_camera));
+    else
+        HSD_JObjDispAll((HSD_JObj *)root, 0, HSD_TRSP_OPA | HSD_TRSP_TEXEDGE | HSD_TRSP_XLU, 0);
     /* Mounted weapons are submitted separately from the Zoid joint tree. */
     extern void sWeaponDispZoid(void *);
     sWeaponDispZoid(zoid_state);

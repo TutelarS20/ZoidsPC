@@ -37,6 +37,7 @@ typedef struct HSD_JObj HSD_JObj;
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_ui_game.h"
 #include "../../port/src/port_game.h"
+#include "../../port/src/mod/variant_mesh.h"
 #include "../../port/src/port_main_menu.h"
 #include "../../port/src/port_debug.h"
 #include "../zoid/zoid_vs3.h"
@@ -69,6 +70,7 @@ HSD_JObj *zoid_rt_gallery_center(void *zoid);
 f32 *zoid_rt_position(void *zoid);
 s32 *zoid_rt_current_animation(void *zoid);
 const char *zoid_rt_name(s32 index);
+s32 zoid_rt_type(s32 index);
 #endif
 #define ZOIDS_TTL_MAIN_GARAGE_MODELS_IMPLEMENTATION
 #include "ttl_main_garage_models_internal.h"
@@ -352,7 +354,7 @@ void menu_sDispBattleFarmZoid_vs3(bool personal)
             port_paint_hangar_owner(&IveSave[0], IveSave[0].zoid_slot);
         port_paint_set_instance_ex(0, zoid_rt_name(0), owner, 1.0f);
     }
-    jobjDispAll(joint);
+    port_vs_display(zoid_rt_type(0), joint, nullptr);
     if (personal) port_paint_clear_instance();
     port_farm_cursor();
 }
@@ -416,7 +418,12 @@ void menu_sDispBattleFarmWeapon_vs3(void)
     fogG = 0;
     sWeaponAnimAll();
     sWeaponMoveAll();
+    const int owner = port_shop_lift == ShopLift::Stock ? -1 :
+        squad_campaign_active() ? PAINT_OWNER_REMOTE + zoids_lobby_player() :
+        port_paint_hangar_owner(&IveSave[0], IveSave[0].zoid_slot);
+    port_paint_set_instance_ex(0, zoid_rt_name(0), owner, 1.f);
     sWeaponDispAllExcept(zoid_rt_at(15));
+    port_paint_clear_instance();
 }
 #endif
 

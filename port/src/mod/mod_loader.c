@@ -1,6 +1,7 @@
 /* Data mods: discover at startup and reload on battle start or Mods-tab changes.
  * Resolve against the selected game's catalog once ready, then submit only the
  * winning loadout and stat fields at each battle setup. */
+#include <stddef.h>
 #include <errno.h>
 #include <limits.h>
 #include <stdarg.h>
@@ -14,6 +15,7 @@
 #include "../port_game.h"
 #include "mod_api.h"
 #include "mod_loader.h"
+#include "mod_requirements.h"
 
 #define MOD_MAX_ERRORS 32
 #define MOD_ERROR_LEN 192
@@ -31,10 +33,27 @@ typedef struct StatField {
     int value;
 } StatField;
 
+typedef struct {
+    char name[64];
+    unsigned char path[32], depth, replace, target[32], target_depth, object;
+} Attachment;
+
 typedef struct Mod {
     char *folder, *name, *version, *game, *author, *tex_rel, *tex_dir, *script_path, *error;
     int order, bad_order, oom;
+    int min_engine, dependency_count, ready;
+    struct { char name[64]; int version; } dependencies[16];
     int enabled, valid, compatible;
+    PortVsVariant variant;
+    int has_variant, bad_variant, part_count, bad_parts;
+    Attachment parts[32];
+    int salvo_part, salvo_count;
+    int has_pitch;
+    float pitch[9];
+    char pods[2][64];
+    char vulcan_pod[2][64];
+    float sockets[2][8][3];
+    unsigned socket_mask;
     LoadoutField *first, *last;
     StatField *stat_first, *stat_last;
 } Mod;
@@ -229,6 +248,54 @@ static int valid_rel_subdir(const char *rel)
     return 1;
 }
 
+/* Keys are plain file stems. Values are the ordered child indices from the
+   live root, also embedded in ZVM1 to detect mismatched export generations. */
+static int add_attachment(Mod *m, const char *key, const char *value)
+{
+    if (m->part_count >= 32 || !*key || strlen(key) >= sizeof m->parts[0].name) return 0;
+    for (const char *c = key; *c; ++c)
+        if (!SDL_isalnum((unsigned char)*c) && *c != '_' && *c != '-') return 0;
+    for (int i = 0; i < m->part_count; ++i)
+        if (eq(m->parts[i].name, key)) return 0;
+    Attachment *p = &m->parts[m->part_count++];
+    SDL_strlcpy(p->name, key, sizeof p->name);
+    if (!SDL_strncasecmp(value, "replace:", 8)) {
+        value += 8;
+        p->replace = 1;
+        if (strchr(value, '@')) {
+            if (!SDL_strncmp(value, "root@", 5)) value += 4;
+            else for (;;) {
+                if (!SDL_isdigit(*value) || p->target_depth == 32) return 0;
+                char *end;
+                unsigned long index = strtoul(value, &end, 10);
+                if (index > 255) return 0;
+                p->target[p->target_depth++] = (unsigned char)index;
+                if (*end == '@') { value = end; break; }
+                if (*end != '/') return 0;
+                value = end+1;
+            }
+            char *end;
+            if (!SDL_isdigit(value[1])) return 0;
+            unsigned long index = strtoul(value+1, &end, 10);
+            if (index > 255 || *end != ':') return 0;
+            p->replace = 2;
+            p->object = (unsigned char)index;
+            value = end+1;
+        }
+    }
+    if (eq(value, "root")) return 1;
+    for (;;) {
+        if (!SDL_isdigit(*value) || p->depth == sizeof p->path) return 0;
+        char *end;
+        unsigned long index = strtoul(value, &end, 10);
+        if (index > 255) return 0;
+        p->path[p->depth++] = (unsigned char)index;
+        if (!*end) return 1;
+        if (*end != '/') return 0;
+        value = end + 1;
+    }
+}
+
 static void read_mod_key(const char *section, const char *key, const char *value, void *user)
 {
     Mod *mod = user;
@@ -242,9 +309,84 @@ static void read_mod_key(const char *section, const char *key, const char *value
             *dest = SDL_strdup(value);
             if (!*dest)
                 mod->oom = 1;
+        } else if (eq(key, "min_engine")) {
+            mod->min_engine = mod_version_number(value);
         } else if (eq(key, "load_order")) {
             mod->bad_order = !parse_int(value, &mod->order);
         }
+    } else if (eq(section, "vulcan")) {
+        if (eq(key, "pod1") || eq(key, "pod2")) {
+            if (!*value || SDL_strlcpy(mod->vulcan_pod[key[3]-'1'], value, 64) >= 64)
+                mod->bad_parts = 1;
+        } else {
+            int side, index;
+            char tail;
+            if (sscanf(key, "socket%d_%d%c", &side, &index, &tail) != 2 ||
+                side < 1 || side > 2 || index < 1 || index > 8) {
+                mod->bad_parts = 1;
+                return;
+            }
+            float *p = mod->sockets[side-1][index-1];
+            if (sscanf(value, "%f %f %f %c", p, p+1, p+2, &tail) != 3)
+                mod->bad_parts = 1;
+            for (int k = 0; k < 3; ++k)
+                if (!(p[k] >= -1000 && p[k] <= 1000)) mod->bad_parts = 1;
+            mod->socket_mask |= 1u << ((side-1)*8 + index-1);
+        }
+    } else if (eq(section, "salvo")) {
+        if (eq(key, "part")) {
+            if (!parse_int(value, &mod->salvo_part) || mod->salvo_part <= 0 || mod->salvo_part >= 450)
+                mod->bad_parts = 1;
+        } else if (eq(key, "per_pod")) {
+            if (!parse_int(value, &mod->salvo_count) || mod->salvo_count < 1 || mod->salvo_count > 8)
+                mod->bad_parts = 1;
+        } else if (eq(key, "pitch")) {
+            float *v = mod->pitch;
+            char tail;
+            if (sscanf(value, "%f %f %f %f %f %f %f %f %f %c", v, v+1, v+2, v+3, v+4,
+                       v+5, v+6, v+7, v+8, &tail) != 9) mod->bad_parts = 1;
+            for (int i = 0; i < 9; ++i)
+                if (!(v[i] >= -1000 && v[i] <= 1000)) mod->bad_parts = 1;
+            if (v[6] <= 0 || v[7] <= 0 || SDL_fabsf(v[8]) > 3.142f) mod->bad_parts = 1;
+            mod->has_pitch = 1;
+        } else if (eq(key, "pod1") || eq(key, "pod2")) {
+            if (!*value || SDL_strlcpy(mod->pods[key[3]-'1'], value, 64) >= 64) mod->bad_parts = 1;
+        } else mod->bad_parts = 1;
+    } else if (eq(section, "dependencies")) {
+        int n = mod->dependency_count;
+        int version = mod_version_number(value);
+        if (n >= 16 || !mod_dependency_name(key) || version < 0) {
+            mod->min_engine = -1;
+        } else {
+            SDL_strlcpy(mod->dependencies[n].name, key, 64);
+            mod->dependencies[n].version = version;
+            ++mod->dependency_count;
+        }
+    } else if (eq(section, "attachments")) {
+        if (!add_attachment(mod, key, value)) mod->bad_parts = 1;
+    } else if (eq(section, "variant")) {
+        PortVsVariant *v = &mod->variant;
+        mod->has_variant = 1;
+        int number;
+        if (eq(key, "name")) {
+            if (!*value || SDL_strlcpy(v->name, value, sizeof v->name) >= sizeof v->name)
+                mod->bad_variant = 1;
+        } else if (eq(key, "id") && eq(value, "auto")) v->id = 0;
+        else if (!parse_int(value, &number)) {
+            mod->bad_variant = 1;
+        } else if (eq(key, "id")) v->id = number;
+        else if (eq(key, "based_on")) v->base = number;
+        else if (eq(key, "health") && number > 0 && number <= 32767) v->health = number;
+        else if (eq(key, "armor") && number > 0 && number <= 9999) v->armor = number;
+        else if (eq(key, "speed") && number > 0 && number <= 2000) v->speed = number;
+        else if (eq(key, "turn") && number > 0 && number <= 360) v->turn = number;
+        else if (eq(key, "radar_range") && number > 0 && number <= 20000) v->radar_range = number;
+        else if (eq(key, "search_range") && number > 0 && number <= 20000) v->search_range = number;
+        else if (eq(key, "part_health") && number > 0 && number <= 32767) v->part_health = number;
+        else if (eq(key, "option_energy_permille") && number > 0 && number <= 4000) v->option_energy_permille = number;
+        else if (eq(key, "default_color") && number >= 0 && number < 26) v->default_color = number;
+        else if (eq(key, "option_start_percent") && number > 0 && number <= 100) v->option_start_percent = number;
+        else mod->bad_variant = 1;
     } else if (!SDL_strncasecmp(section, "loadout.", 8)) {
         int index = 0;
         while (index <= PORT_GAME_LOADOUT_COLOR && !eq(key, field_name(index)))
@@ -336,7 +478,7 @@ static SDL_EnumerationResult scan_folder(void *user, const char *dir, const char
         goto done;
     }
 
-    Mod mod = {.folder = SDL_strdup(folder)};
+    Mod mod = {.folder = SDL_strdup(folder), .variant.base = -1};
     if (!mod.folder)
         goto oom;
 
@@ -356,6 +498,21 @@ static SDL_EnumerationResult scan_folder(void *user, const char *dir, const char
                    !(eq(mod.game, "bl") || eq(mod.game, "vs3") || eq(mod.game, "both")) || mod.bad_order) {
             record_error(&mod, "rejected %s (require [mod] name, version, game = bl|vs3|both, optional integer load_order)",
                          folder);
+            mod.valid = 0;
+        } else if (mod.min_engine < 0 || mod.min_engine > mod_version_number(PORT_MOD_ENGINE)) {
+            record_error(&mod, "%s: invalid requirements or newer mod engine required (installed " PORT_MOD_ENGINE ")", folder);
+            mod.valid = 0;
+        } else if ((mod.socket_mask || mod.vulcan_pod[0][0] || mod.vulcan_pod[1][0]) &&
+                   (mod.socket_mask != 65535 || !mod.has_variant || !mod.vulcan_pod[0][0] ||
+                    !mod.vulcan_pod[1][0] || eq(mod.vulcan_pod[0], mod.vulcan_pod[1]))) {
+            record_error(&mod, "%s: expected two [vulcan] pods with eight sockets each", folder);
+        } else if (mod.bad_parts || (mod.part_count && !mod.has_variant)) {
+            record_error(&mod, "%s: invalid [attachments] or missing [variant]", folder);
+            mod.valid = 0;
+        } else if (mod.has_variant && (mod.bad_variant || !eq(mod.game, "vs3") ||
+                   !mod.variant.name[0] || mod.variant.base < 0 || mod.variant.base >= 160 ||
+                   !mod_id_valid(mod.variant.id))) {
+            record_error(&mod, "%s: invalid [variant] (vs3, id auto or free catalog row, based_on 0..159, name up to 30 bytes, check optional stat ranges)", folder);
             mod.valid = 0;
         } else {
             mod.valid = 1;
@@ -544,6 +701,35 @@ static void reload_locked(int initial)
 
     if (mod_count > 1)
         qsort(mods, mod_count, sizeof *mods, compare_mods);
+    /* Resolve leaves first. A cycle never becomes ready. Preserve load order for overrides. */
+    int changed;
+    do {
+        changed = 0;
+        for (size_t i = 0; i < mod_count; ++i) {
+            Mod *m = &mods[i];
+            if (m->ready || !m->enabled || !m->valid || !m->compatible) continue;
+            int d = 0;
+            for (; d < m->dependency_count; ++d) {
+                size_t j = 0;
+                while (j < mod_count && !eq(mods[j].folder, m->dependencies[d].name)) ++j;
+                if (j == mod_count || !mods[j].ready ||
+                    mod_version_number(mods[j].version) < m->dependencies[d].version) break;
+            }
+            if (d == m->dependency_count) m->ready = changed = 1;
+        }
+    } while (changed);
+    has_loadouts = has_stats = 0;
+    for (size_t i = 0; i < mod_count; ++i) {
+        Mod *m = &mods[i];
+        if (m->enabled && m->valid && m->compatible && !m->ready) {
+            record_error(m, "%s: missing, disabled, outdated or cyclic dependency", m->folder);
+            m->valid = 0;
+        }
+        if (m->ready) {
+            has_loadouts |= m->first != NULL;
+            has_stats |= m->stat_first != NULL;
+        }
+    }
     for (size_t i = 0; i < mod_count; ++i) {
         const Mod *m = &mods[i];
         if (m->enabled && m->valid && m->compatible) {
@@ -601,6 +787,348 @@ void port_mod_reload(void)
         reload_locked(0);
     if (m)
         SDL_UnlockMutex(m);
+}
+
+#include "variant_mesh.h"
+
+#include "port_host.h"
+
+static VsTexture textures[PORT_VS_VARIANT_MAX][VS_MATERIAL_MAX + 26];
+static unsigned texture_pixels[PORT_VS_VARIANT_MAX];
+
+/* PNG rows are top-down. GX RGBA8 stores each 4x4 tile in two 32-byte
+   planes (AR and GB). Keep this data live across per-frame binding resets. */
+static int load_texture(int slot, const Mod *m, unsigned id)
+{
+    VsTexture *tex = &textures[slot][id-1];
+    if (tex->tiles) return 1;
+    char *path = NULL;
+    if (SDL_asprintf(&path, "%s/%s/textures/base_%02u.png", g_mods_dir, m->folder, id) < 0) return 0;
+    SDL_IOStream *file = SDL_IOFromFile(path, "rb");
+    SDL_free(path);
+    if (!file) return 0;
+    Uint8 header[24];
+    Uint32 w = 0, h = 0;
+    if (SDL_ReadIO(file, header, sizeof header) == sizeof header &&
+        !memcmp(header, "\x89PNG\r\n\x1a\n\0\0\0\rIHDR", 16)) {
+        memcpy(&w, header+16, 4);
+        memcpy(&h, header+20, 4);
+        w = SDL_Swap32BE(w);
+        h = SDL_Swap32BE(h);
+    }
+    if (!w || !h || w > 2048 || h > 2048 || texture_pixels[slot]+w*h > 16777216 ||
+        SDL_SeekIO(file, 0, SDL_IO_SEEK_SET) != 0) {
+        SDL_CloseIO(file);
+        return 0;
+    }
+    SDL_Surface *src = SDL_LoadPNG_IO(file, true);
+    if (!src) return 0;
+    SDL_Surface *rgba = src->w == (int)w && src->h == (int)h ?
+                        SDL_ConvertSurface(src, SDL_PIXELFORMAT_RGBA32) : NULL;
+    SDL_DestroySurface(src);
+    if (!rgba) return 0;
+    unsigned stride = (w+3)/4;
+    Uint8 *tiles = SDL_calloc(stride*((h+3)/4), 64);
+    if (tiles) {
+        for (unsigned y = 0; y < h; ++y) {
+            const Uint8 *p = (const Uint8 *)rgba->pixels + y*rgba->pitch;
+            for (unsigned x = 0; x < w; ++x, p += 4) {
+                Uint8 *t = tiles + (y/4*stride+x/4)*64 + ((y%4)*4+x%4)*2;
+                t[0] = 255; t[1] = p[0]; t[32] = p[1]; t[33] = p[2];
+            }
+        }
+        tex->tiles = tiles;
+        tex->width = w;
+        tex->height = h;
+        texture_pixels[slot] += w*h;
+        port_log("mods: variant %d texture %u (%ux%u)\n", m->variant.id, id, w, h);
+    }
+    SDL_DestroySurface(rgba);
+    return tiles != NULL;
+}
+
+/* ZVM2 image IDs 129..154 select A..Z on the installed base model.
+   Resolve through the catalog, never through a path supplied by a mod. */
+static VsTexture *load_base_atlas(int slot, const Mod *m, unsigned id)
+{
+    unsigned letter = id - 129;
+    VsTexture *tex = &textures[slot][VS_MATERIAL_MAX + letter];
+    if (tex->tiles) return tex;
+    PortDbgCatalog *cat = SDL_malloc(sizeof *cat);
+    if (!cat) return NULL;
+    int base = m->variant.base;
+    char path[96] = {0};
+    if (port_game_catalog_read(cat) && base >= 0 && base < cat->zoid_count && cat->zoids[base].valid)
+        SDL_snprintf(path, sizeof path, "zoid/all_tex/%s_%c.tpl", cat->zoids[base].model, 'A'+letter);
+    SDL_free(cat);
+    if (!*path) return NULL;
+    int entry = port_dvd_entry(path);
+    Uint8 hdr[32];
+    const unsigned size = 512*512/2;
+    if (entry < 0 || port_dvd_read(entry, hdr, 0, sizeof hdr) != sizeof hdr ||
+        memcmp(hdr, "\x00\x20\xaf\x30\0\0\0\1\0\0\0\x0c\0\0\0\x14", 16) ||
+        memcmp(hdr+20, "\x02\0\x02\0\0\0\0\x0e\0\0\0\x40", 12) ||
+        port_dvd_entry_size(entry) < 64+size || texture_pixels[slot]+512*512 > 16777216)
+        return NULL;
+    Uint8 *tiles = SDL_malloc(size);
+    if (!tiles || port_dvd_read(entry, tiles, 64, size) != size) {
+        SDL_free(tiles);
+        return NULL;
+    }
+    tex->tiles = tiles;
+    tex->width = tex->height = 512;
+    tex->cmpr = 1;
+    texture_pixels[slot] += 512*512;
+    port_log("mods: variant %d using installed atlas %s\n", m->variant.id, path);
+    return tex;
+}
+
+static int read_materials(SDL_IOStream *file, int slot, const Mod *m, VsMesh *mesh)
+{
+    const size_t bytes = mesh->count * sizeof mesh->uv[0];
+    if (SDL_ReadIO(file, mesh->uv, bytes) != bytes || !SDL_ReadU32LE(file, &mesh->groups) ||
+        !mesh->groups || mesh->groups > VS_MATERIAL_MAX) return 0;
+    for (unsigned i = 0; i < mesh->count; ++i)
+        for (int k = 0; k < 2; ++k)
+            if (!(SDL_fabsf(mesh->uv[i][k]) <= 65536.f)) return 0;
+    unsigned begin = 0;
+    for (unsigned i = 0; i < mesh->groups; ++i) {
+        VsMaterial *mat = &mesh->materials[i];
+        Uint8 params[6];
+        if (!SDL_ReadU32LE(file, &mat->end) || mat->end <= begin ||
+            mat->end > mesh->count || mat->end % 3 ||
+            SDL_ReadIO(file, params, sizeof params) != sizeof params ||
+            (params[5] > VS_MATERIAL_MAX && (params[5] < 129 || params[5] > 154))) return 0;
+        memcpy(mat->rgb, params, 3);
+        mat->metallic = params[3];
+        mat->roughness = params[4];
+        if (params[5] >= 129) {
+            mat->texture = load_base_atlas(slot, m, params[5]);
+            if (!mat->texture) return 0;
+        } else if (params[5]) {
+            if (!load_texture(slot, m, params[5])) {
+                port_log("mods: %s missing or invalid textures/base_%02u.png\n", m->folder, params[5]);
+                return 0;
+            }
+            mat->texture = &textures[slot][params[5]-1];
+        }
+        begin = mat->end;
+    }
+    return begin == mesh->count;
+}
+
+static VsMesh *meshes[PORT_VS_VARIANT_MAX];
+
+const VsMesh *port_mod_mesh_slot(int index)
+{
+    return index >= 0 && index < PORT_VS_VARIANT_MAX ? meshes[index] : NULL;
+}
+
+extern const void *port_vs_picture_tiles;
+extern void port_gx_flush(void);
+static unsigned char *pictures[PORT_VS_VARIANT_MAX];
+static bool picture_attempted[PORT_VS_VARIANT_MAX];
+
+static Uint64 hash_visual(Uint64 hash, const void *data, size_t n)
+{
+    const Uint8 *bytes = data;
+    for (size_t i = 0; i < n; ++i) hash = (hash ^ bytes[i]) * 1099511628211ULL;
+    return hash;
+}
+
+unsigned long long port_vs_appearance(int id)
+{
+    Uint64 h = 0x87e312531b8420a1ULL;
+    for (const VsMesh *m = port_vs_mesh(id); m; m = m->next) {
+        h = hash_visual(h, m, offsetof(VsMesh, xyz));
+        h = hash_visual(h, m->xyz, m->count * sizeof m->xyz[0]);
+        h = hash_visual(h, m->uv, m->count * sizeof m->uv[0]);
+        h = hash_visual(h, &m->replace, sizeof m->replace);
+        h = hash_visual(h, m->target, m->target_depth);
+        h = hash_visual(h, &m->object, 1);
+        for (unsigned i = 0; i < m->groups; ++i) {
+            const VsMaterial *mat = &m->materials[i];
+            h = hash_visual(h, mat, offsetof(VsMaterial, texture));
+            const VsTexture *t = mat->texture;
+            if (t) {
+                h = hash_visual(h, t, offsetof(VsTexture, tiles));
+                h = hash_visual(h, t->tiles, t->cmpr ? t->width*t->height/2 :
+                                ((t->width+3)/4)*((t->height+3)/4)*64);
+            }
+        }
+    }
+    return h;
+}
+
+void port_vs_picture(int id)
+{
+    if (port_vs_picture_tiles) {
+        port_gx_flush();
+        port_vs_picture_tiles = NULL;
+    }
+    if (id < 0 || !port_vs_mesh(id)) return;
+    int slot = 0;
+    while (slot < PORT_VS_VARIANT_MAX && port_vs_variant_id(slot) != id) ++slot;
+    if (slot == PORT_VS_VARIANT_MAX) return;
+    if (!picture_attempted[slot]) {
+        picture_attempted[slot] = true;
+        char path[1200];
+        SDL_snprintf(path, sizeof path, "%sportraits/%016llx.png", port_config_base_dir(), port_vs_appearance(id));
+        SDL_Surface *src = SDL_LoadPNG(path);
+        if (!src) {
+            port_log("mods: using base portrait for %d, cannot read %s\n", id, path);
+            return;
+        }
+        SDL_Surface *rgba = SDL_CreateSurface(512, 512, SDL_PIXELFORMAT_RGBA32);
+        SDL_SetSurfaceBlendMode(src, SDL_BLENDMODE_NONE);
+        bool ok = rgba && SDL_BlitSurfaceScaled(src, NULL, rgba, NULL, SDL_SCALEMODE_LINEAR);
+        SDL_DestroySurface(src);
+        Uint8 *tiles = ok ? SDL_malloc(512*512*4) : NULL;
+        if (tiles) {
+            for (int y = 0; y < 512; ++y) for (int x = 0; x < 512; ++x) {
+                const Uint8 *p = (Uint8 *)rgba->pixels + y*rgba->pitch + x*4;
+                Uint8 *t = tiles + (y/4*128+x/4)*64 + (y%4*4+x%4)*2;
+                t[0] = p[3]; t[1] = p[0]; t[32] = p[1]; t[33] = p[2];
+            }
+            pictures[slot] = tiles;
+            port_log("mods: ENTRY portrait %d %s\n", id, path);
+        }
+        SDL_DestroySurface(rgba);
+    }
+    port_gx_flush();
+    port_vs_picture_tiles = pictures[slot];
+}
+
+static void clear_meshes(int slot)
+{
+    picture_attempted[slot] = false;
+    if (pictures[slot]) {
+        port_gfx_textures_invalidate();
+        SDL_free(pictures[slot]);
+        pictures[slot] = NULL;
+    }
+    if (texture_pixels[slot]) {
+        port_gfx_textures_invalidate();
+        for (int i = 0; i < VS_MATERIAL_MAX + 26; i++) SDL_free(textures[slot][i].tiles);
+        memset(textures[slot], 0, sizeof textures[slot]);
+        texture_pixels[slot] = 0;
+    }
+    while (meshes[slot]) {
+        VsMesh *next = meshes[slot]->next;
+        SDL_free(meshes[slot]);
+        meshes[slot] = next;
+    }
+}
+
+void port_mod_clear_vs_meshes(void)
+{
+    for (int slot = 0; slot < PORT_VS_VARIANT_MAX; ++slot) clear_meshes(slot);
+}
+
+/* The scene owns these independently of the mod list, which reloads at battle start. */
+static void load_mesh(int slot, const Mod *m, const Attachment *part)
+{
+    const char *name = part ? part->name : "parts";
+    char *path = NULL;
+    if (SDL_asprintf(&path, "%s/%s/models/%s.zmesh", g_mods_dir, m->folder, name) < 0) return;
+    SDL_IOStream *file = SDL_IOFromFile(path, "rb");
+    SDL_free(path);
+    if (!file) {
+        if (part) port_log("mods: %s missing mesh %s\n", m->folder, name);
+        return;
+    }
+    VsMesh *mesh = SDL_calloc(1, sizeof *mesh);
+    const size_t header = offsetof(VsMesh, xyz);
+    bool valid = mesh && SDL_ReadIO(file, mesh, header) == header &&
+        (mesh->magic == 0x314d565a || mesh->magic == 0x324d565a) && mesh->base == (unsigned)m->variant.base &&
+        mesh->depth <= sizeof mesh->path && mesh->count && mesh->count <= VS_MESH_MAX &&
+        mesh->count % 3 == 0;
+    if (valid && part)
+        valid = mesh->depth == part->depth && !memcmp(mesh->path, part->path, part->depth);
+    if (valid) {
+        const size_t bytes = mesh->count * sizeof mesh->xyz[0];
+        valid = SDL_ReadIO(file, mesh->xyz, bytes) == bytes;
+        if (valid && mesh->magic == 0x324d565a)
+            valid = read_materials(file, slot, m, mesh);
+        else if (valid) {
+            mesh->groups = 1;
+            mesh->materials[0] = (VsMaterial){mesh->count, {175, 181, 189}, 0, 150, NULL};
+        }
+        valid = valid && SDL_TellIO(file) == SDL_GetIOSize(file);
+        for (unsigned i = 0; valid && i < mesh->count; i++)
+            for (int k = 0; k < 3; k++)
+                if (!(SDL_fabsf(mesh->xyz[i][k]) <= 1000.f)) valid = false;
+    }
+    SDL_CloseIO(file);
+    if (!valid) {
+        SDL_free(mesh);
+        port_log("mods: %s rejected mesh or joint mismatch %s\n", m->folder, name);
+        return;
+    }
+    if (part && m->salvo_count && m->salvo_part && m->pods[0][0] &&
+        (eq(name, m->pods[0]) || eq(name, m->pods[1]))) {
+        mesh->salvo_part = m->salvo_part;
+        mesh->salvo_count = m->salvo_count;
+        if (m->has_pitch && m->salvo_count == 4 && !m->pods[1][0]) {
+            mesh->has_pitch = 1;
+            memcpy(mesh->pitch, m->pitch, sizeof mesh->pitch);
+        }
+    }
+    if (part) {
+        for (int side = 0; side < 2; ++side)
+            if (!mesh->salvo_part && m->socket_mask && eq(name, m->vulcan_pod[side])) {
+                mesh->vulcan_pod = side+1;
+                memcpy(mesh->sockets, m->sockets[side], sizeof mesh->sockets);
+            }
+        mesh->replace = part->replace;
+        mesh->target_depth = part->target_depth;
+        memcpy(mesh->target, part->target, part->target_depth);
+        mesh->object = part->object;
+    }
+    mesh->next = meshes[slot];
+    meshes[slot] = mesh;
+    port_log("mods: variant %d loaded %u triangles from %s/%s\n", m->variant.id,
+             mesh->count / 3, m->folder, name);
+}
+
+/* Snapshot at VS entry. A reload during battle must not change either player's Zoid. */
+int port_mod_vs_variants(PortVsVariant *out)
+{
+    SDL_Mutex *lock = mod_mutex();
+    if (!lock || !PORT_IS_VS3) return 0;
+    SDL_LockMutex(lock);
+    int count = 0;
+    for (size_t i = 0; i < mod_count; ++i) {
+        const Mod *m = &mods[i];
+        if (!m->enabled || !m->valid || !m->compatible || !m->has_variant) continue;
+        int j = 0;
+        while (j < count && (!m->variant.id || out[j].id != m->variant.id)) ++j;
+        if (j < count)
+            port_log("mods: VS variant ID %d overridden by %s\n", m->variant.id, m->folder);
+        else if (count == PORT_VS_VARIANT_MAX) {
+            port_log("mods: no VS slot for %s\n", m->folder);
+            continue;
+        }
+        else ++count;
+        out[j] = m->variant;
+        Uint64 key = 14695981039346656037ULL;
+        for (const unsigned char *p = (const unsigned char *)m->folder; *p; ++p)
+            key = (key ^ SDL_tolower(*p)) * 1099511628211ULL;
+        out[j].folder_key = key;
+        clear_meshes(j);
+        if (!m->part_count) load_mesh(j, m, NULL);
+        for (int k = 0; k < m->part_count; ++k) load_mesh(j, m, &m->parts[k]);
+        if (m->salvo_part || m->salvo_count || m->pods[0][0] || m->pods[1][0]) {
+            int pods = 0;
+            for (VsMesh *p = meshes[j]; p; p = p->next) pods += p->salvo_part != 0;
+            if (pods != 1 + !!m->pods[1][0]) {
+                for (VsMesh *p = meshes[j]; p; p = p->next) p->salvo_part = 0;
+                port_log("mods: %s incomplete [salvo], disabled\n", m->folder);
+            }
+        }
+    }
+    SDL_UnlockMutex(lock);
+    return count;
 }
 
 int port_mod_has_loadout_mods(void)

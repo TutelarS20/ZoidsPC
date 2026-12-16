@@ -36,12 +36,12 @@ def main():
     if arm is None:
         raise ValueError("no imported Zoids armature (missing zoid_type metadata)")
 
-    rest_path = os.path.join(os.path.dirname(bpy.data.filepath), "saber.json")
+    rest_path = os.path.join(os.path.dirname(bpy.data.filepath), arm.get("zoid_source", "saber.json"))
     with open(rest_path, encoding="utf-8") as stream:
         skeleton = json.load(stream)
     rest_joints = skeleton["joints"]
     if len(rest_joints) != len(arm.data.bones):
-        raise ValueError("saber.json and Blender armature joint counts differ")
+        raise ValueError("Source JSON and Blender armature joint counts differ")
 
     # C is the importer's fixed game->Blender axis conversion and centering.
     C = matrix_from_rows(arm["zoid_import_matrix"])

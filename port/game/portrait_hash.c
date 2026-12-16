@@ -1,4 +1,5 @@
 #include "game_save.h"
+#include "../src/mod/mod_api.h"
 #include "../src/paint_style.h"
 
 // Inventory order is independent of the player/partner assignment. Preserve
@@ -58,7 +59,7 @@ unsigned long long port_portrait_hash_values(int zoid_id, int color,
    the model-relative angle is generated under a different cache key. */
 unsigned long long port_portrait_hash_owned(unsigned long long appearance)
 {
-    static const unsigned char version[] = "owned-thumbnail-unlit-visor-v3";
+    static const unsigned char version[] = "owned-thumbnail-equipment-v4";
     if (!appearance)
         return 0;
     for (unsigned i = 0; i + 1 < sizeof(version); ++i)
@@ -74,6 +75,8 @@ unsigned long long port_portrait_hash_slot(const GameSaveRecord *save, int slot)
         port_portrait_hash_values(save->owned_zoids[slot], save->zoid_color[slot],
                                   save->zoid_parts[slot], save->part_colors[slot],
                                   save->zoid_field_119E[slot], save->zoid_field_11DA[slot]));
+    unsigned long long visual = port_variant_visual_key(save->owned_zoids[slot]);
+    if (visual) hash = (hash ^ visual) * 1099511628211ULL;
     return port_paint_owner_hash(hash, port_paint_model_for_type(save->owned_zoids[slot]),
                                  port_paint_hangar_owner(save, slot));
 }

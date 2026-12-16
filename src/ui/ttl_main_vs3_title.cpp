@@ -157,7 +157,7 @@ void menuSetTitleButton_vs3(s16 button)
 #endif
 
 #ifdef ZOIDS_PORT64
-static const char *const main_menu_vs3[] = { "ZOIDS BATTLE", "MISSION MODE", "VS MODE", "ZOIDS FIST", "4P BATTLE", "ZOIDS MUSEUM", "CONFIG" };
+static const char *const main_menu_vs3[] = { "ZOIDS BATTLE", "MISSION MODE", "VS MODE", "ZOIDS FIST", "ZOIDS MUSEUM", "4P BATTLE", "CONFIG" };
 int scene_request = -1;
 PortMainMenuChoice scene_choice = {-1, 0, -1};
 static int scene_battle_override;
@@ -284,7 +284,7 @@ extern "C" int port_menu_scene_input(void)
         scene_request = choice.mode;
         initialized = 0;
         OSReport("scene select: %s selector=%d campaign=%d\n",
-                 main_menu_vs3[choice.mode], choice.selector, choice.campaign);
+                 main_menu_vs3[port_main_menu_mode(choice.mode)], choice.selector, choice.campaign);
     }
     if (squad_entry_available() || squad_farm_ready())
         return 1;
@@ -702,7 +702,7 @@ static s16 menufncPushStartMain_vs3(void)
             menuSE_FLAG_L = 0;
             menuSE_FLAG_R = 0;
             menufarmcl[menumode] = (u16)TEA_menufnc12p(&menufarmsl[menumode], &menufarmst[menumode], menufarmmn[menumode], menufarmmh[menumode]);
-            strcpy(menudispwinstr, GetMenuMsgAdr(msg[menufarmcl[menumode]]));
+            strcpy(menudispwinstr, GetMenuMsgAdr(msg[port_main_menu_mode(menufarmcl[menumode])]));
             if (sPad1->field_5E == 0 && sPad2->field_5E == 0)
                 break;
             SeCancel();
@@ -712,7 +712,7 @@ static s16 menufncPushStartMain_vs3(void)
         }
         if (sPad1->pressed_a || sPad2->pressed_a || sPad1->field_63 || sPad2->field_63) {
             if ((sPad2->pressed_a == 0 && sPad2->field_63 == 0) || menufarmcl[menumode] == 2 ||
-                menufarmcl[menumode] == 3 || menufarmcl[menumode] == 4) {
+                menufarmcl[menumode] == 3 || port_main_menu_mode(menufarmcl[menumode]) == 4) {
                 if (menufarmcl[menumode] == 0 || menufarmcl[menumode] == 1 || menufarmcl[menumode] == 2 ||
                     menufarmcl[menumode] == 3 || menufarmcl[menumode] == 4 || menufarmcl[menumode] == 5 ||
                     menufarmcl[menumode] == 6) {
@@ -726,7 +726,7 @@ static s16 menufncPushStartMain_vs3(void)
                     menuanmend = 0;
                     while (menutitleanm[menumode].mode != 3)
                         menu_sDispStart();
-                    ret = menufarmcl[menumode];
+                    ret = port_main_menu_mode(menufarmcl[menumode]);
                     OSReport("menumain end\n");
                     return ret;
                 }
@@ -902,7 +902,7 @@ main_choices:
                 if (r == 1) {
                     OSReport("scene story campaign=%s card=%s\n", PORT_IS_BL_CAMPAIGN ? "bl" : "vs3", MC_FILENAME_MSG);
                 }
-                OSReport("scene title dispatch: %s\n", main_menu_vs3[r]);
+                OSReport("scene title dispatch: %s\n", main_menu_vs3[port_main_menu_mode(r)]);
                 scene_row = -1;
             } else {
                 r = menufncPushStartMain_vs3();

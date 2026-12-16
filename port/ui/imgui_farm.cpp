@@ -188,6 +188,8 @@ void draw_paint_shop(bool setting,
     static char name[32];
     static float rgb[8][3];
     static float visor[4];
+    static unsigned gear[30];
+    static int mount, last_zoid;
     PortPaintShopView view;
     {
         std::lock_guard<std::mutex> lock(paint_shop_lock);
@@ -198,6 +200,7 @@ void draw_paint_shop(bool setting,
     if (view.active && !was_active) {
         opened = now;
         revision = 0;
+        last_zoid = -1;
         name[0] = 0;
         if (window) {
             had_cursor = SDL_CursorVisible();
@@ -218,6 +221,12 @@ void draw_paint_shop(bool setting,
                                    ImGuiWindowFlags_NoTitleBar;
     if (revision != view.revision) {
         revision = view.revision;
+        std::memcpy(gear, view.gear, sizeof gear);
+        if (view.selected != last_zoid) {
+            last_zoid = view.selected;
+            mount = 0;
+            while (mount < 30 && !view.mounts[mount][0]) ++mount;
+        }
         std::memcpy(rgb, view.rgb, sizeof rgb);
         std::memcpy(visor, view.visor, sizeof visor);
     }
@@ -290,9 +299,53 @@ void draw_paint_shop(bool setting,
             }
             ImGui::EndCombo();
         }
-        ImGui::BeginDisabled(!view.ready);
+        // ImGui color widgets use DisabledAlphaBackup even in BeginDisabled(false).
+        if (!view.ready) ImGui::BeginDisabled();
         ImGui::Spacing();
         section("PALETTE", 30.f, HudColorRole::Action);
+        if (view.palette_count) {
+            const bool es = SDL_strcasecmp(port_locale_code(), "es") == 0;
+            const char *modes[] = {es ? "Clásico" : "Classic", es ? "Con detalles" : "Full detail",
+                                   es ? "Solo curvas" : "Curves only", es ? "8 tintes" : "8 tints"};
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::BeginCombo("##palette", view.palette_index >= 0 ?
+                                  view.palettes[view.palette_index] : modes[0], ImGuiComboFlags_HeightLargest)) {
+                for (int i=0; i<view.palette_count; ++i) {
+                    if (ImGui::Selectable(view.palettes[i], i == view.palette_index)) {
+                        command.action = PAINT_SHOP_PALETTE;
+                        command.selected = i;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            if (ImGui::ArrowButton("##prev_palette", ImGuiDir_Left)) {
+                command.action = PAINT_SHOP_PALETTE;
+                command.selected = (view.palette_index <= 0 ? view.palette_count : view.palette_index) - 1;
+            }
+            ImGui::SameLine();
+            if (view.palette_index >= 0)
+                ImGui::Text("%d / %d", view.palette_index + 1, view.palette_count);
+            else
+                ImGui::Text(es ? "%d paletas" : "%d palettes", view.palette_count);
+            ImGui::SameLine();
+            if (ImGui::Button(es ? "Siguiente [X / R]" : "Next [X / R]") ||
+                (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_R, false))) {
+                command.action = PAINT_SHOP_PALETTE;
+                command.selected = (view.palette_index + 1) % view.palette_count;
+            }
+            if (view.palette_mode) {
+                ImGui::SetNextItemWidth(-1);
+                if (ImGui::BeginCombo("##detail", modes[view.palette_mode])) {
+                    for (int i=1; i<=3; ++i) {
+                        if (ImGui::Selectable(modes[i], i == view.palette_mode)) {
+                            command.action = PAINT_SHOP_MODE;
+                            command.selected = i;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+            }
+        }
         for (int i = 0; i < 8; ++i) {
             if (i % 4 != 0)
                 ImGui::SameLine();
@@ -321,13 +374,49 @@ void draw_paint_shop(bool setting,
                 visor[3] = tint ? 1.f : 0.f;
                 command.action = PAINT_SHOP_COLORS;
             }
-            ImGui::BeginDisabled(!tint);
+            if (!tint) ImGui::BeginDisabled();
             ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * .72f);
             if (ImGui::ColorEdit3("Visor", visor, ImGuiColorEditFlags_DisplayHex))
                 command.action = PAINT_SHOP_COLORS;
-            ImGui::EndDisabled();
+            if (!tint) ImGui::EndDisabled();
         }
         ImGui::Spacing();
+        if (mount < 30 && view.mounts[mount][0]) {
+            const bool es = SDL_strcasecmp(port_locale_code(), "es") == 0;
+            section(es ? "ARMAS" : "WEAPONS", 30.f, HudColorRole::Action);
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::BeginCombo("##mount", view.mounts[mount])) {
+                for (int i = 0; i < 30; ++i)
+                    if (view.mounts[i][0] && ImGui::Selectable(view.mounts[i], mount == i))
+                        mount = i;
+                ImGui::EndCombo();
+            }
+            unsigned &value = gear[mount];
+            float color[3];
+            for (int i=0; i<3; ++i)
+                color[i] = value ? ((value >> (16-8*i)) & 255) / 255.f : rgb[0][i];
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::ColorEdit3("##weapon_color", color, ImGuiColorEditFlags_DisplayHex |
+                                   ImGuiColorEditFlags_NoOptions)) {
+                value = 0x1000000;
+                for (int i=0; i<3; ++i)
+                    value |= unsigned(std::clamp(color[i],0.f,1.f)*255.f+.5f) << (16-8*i);
+                command.action = PAINT_SHOP_COLORS;
+            }
+            if (ImGui::Button(es ? "Usar paleta" : "Follow palette")) {
+                value = 0;
+                command.action = PAINT_SHOP_COLORS;
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(es ? "Copiar a todas" : "Copy to all")) {
+                for (int i=0; i<30; ++i)
+                    if (view.mounts[i][0]) gear[i] = value;
+                command.action = PAINT_SHOP_COLORS;
+            }
+            ImGui::TextDisabled("%s", value ? (es ? "Personalizado" : "Custom color") :
+                                               (es ? "Paleta del Zoid" : "Zoid palette"));
+            ImGui::Spacing();
+        }
         section("PRESETS", 30.f, HudColorRole::Action);
         ImGui::SetNextItemWidth(-1);
         if (ImGui::BeginCombo("##preset", port_tr("Load saved preset"))) {
@@ -348,13 +437,12 @@ void draw_paint_shop(bool setting,
         bool existing = false;
         for (int i = 0; i < view.preset_count; ++i)
             existing |= std::strcmp(name, view.presets[i]) == 0;
-        ImGui::BeginDisabled(!name[0]);
-        if (ImGui::Button(port_tr(existing ? "Replace and apply" : "Save and apply"))) {
+        const char *apply = SDL_strcasecmp(port_locale_code(), "es") == 0 ? "Aplicar" : "Apply";
+        if (ImGui::Button(name[0] ? port_tr(existing ? "Replace and apply" : "Save and apply") : apply)) {
             command.action = PAINT_SHOP_SAVE;
             SDL_strlcpy(command.name, name, sizeof command.name);
         }
-        ImGui::EndDisabled();
-        ImGui::EndDisabled();
+        if (!view.ready) ImGui::EndDisabled();
         ImGui::SameLine();
         if (ImGui::Button(port_tr("Back [B / Esc]"))) command.action = PAINT_SHOP_CLOSE;
         if (existing) ImGui::TextWrapped("%s", port_tr("Only this Zoid will change."));
@@ -365,6 +453,7 @@ void draw_paint_shop(bool setting,
     ImGui::PopStyleColor(14);
     ImGui::PopStyleVar(5);
     if (command.action) {
+        std::memcpy(command.gear, gear, sizeof gear);
         std::memcpy(command.rgb, rgb, sizeof rgb);
         std::memcpy(command.visor, visor, sizeof visor);
         send_shop(command);

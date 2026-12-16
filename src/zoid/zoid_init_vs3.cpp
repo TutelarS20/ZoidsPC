@@ -7,6 +7,7 @@ extern "C" {
 #include "../ai/ai_trace.h"
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_game.h"
+#include "../../port/src/mod/mod_api.h"
 #include "../../port/include/port_host.h"
 #include "../../port/src/net_internal.h"
 #include "../../port/src/net_zoids.h"
@@ -720,7 +721,7 @@ s32 ZoidInit__vs3(ZoidState *zoid, s32 type, s32 usb)
     ZoidInitParam(zoid);
 
     s32 length;
-    sprintf(path, "zoid/idp/zoid_%03d.prm", type);
+    sprintf(path, "zoid/idp/zoid_%03d.prm", port_vs_base_id(type));
 #ifdef ZOIDS_PORT64
     s32 control_size = PORT_IS_VS3 ? 0x750 : 0x710;
     buf2 = (u8 *)malloc2(control_size);
@@ -742,6 +743,9 @@ s32 ZoidInit__vs3(ZoidState *zoid, s32 type, s32 usb)
             buf2 = sReadFileLenU(path, usb, &length);
         }
         if (buf2 != 0) {
+            if (port_vs_base_id(type) != type)
+                OSReport("mods: battle variant %d model=%s control=%s joint=%d hp=%d\n",
+                         type, Tea_zoiddat[type].model_name, path, zoid->joint != 0, zoid->max_health);
             MemCpy(buf2, (u8 *)control, length);
             free(buf2);
         }
@@ -766,6 +770,11 @@ s32 ZoidInit__vs3(ZoidState *zoid, s32 type, s32 usb)
 #ifdef ZOIDS_PORT64
         if (PORT_IS_VS3)
             ZoidInitControlDefaults_vs3(control);
+        // Movement reads the per-instance IDP again every frame, after the catalog preview.
+        if (const PortVsVariant *v = port_vs_variant(type)) {
+            if (v->speed) CS32(control, 0xBC) = v->speed;
+            if (v->turn) CS32(control, 0xC4) = v->turn;
+        }
 #endif
         for (i = 4; i < 10; i++) {
             control->field_0140[i] = 0;
@@ -1050,7 +1059,10 @@ void ZoidInitAll_vs3(void)
                 if (i == keep) {
                     unit->enabled = 1;
                     unit->field_111 = 1;
-                    unit->info = 34;
+                    // Keep the title scene unchanged outside explicit mesh captures.
+                    const char *dump = getenv("ZOIDS_DUMP_ZOID");
+                    unit->info = dump && *dump && zoid0 >= 0 && zoid0 < 300 &&
+                                 Tea_zoiddat[zoid0].model_name[0] ? zoid0 : 34;
                 } else {
                     unit->enabled = 0;
                 }

@@ -131,7 +131,23 @@ def blocks(array):
     return array.reshape(512, 4, 512, 4)
 
 
-def assign_ids(out, old, new):
+def fill_ids(labels, radius):
+    """Vote over nearby atlas texels, ignoring unassigned areas. Keep ties."""
+    best = np.zeros(labels.shape, np.int32)
+    result = labels.copy()
+    width = 2 * radius + 1
+    for i in range(8):
+        padded = np.pad(labels == i, (radius + 1, radius))
+        s = padded.cumsum(0, dtype=np.int32).cumsum(1, dtype=np.int32)
+        votes = s[width:, width:] - s[:-width, width:] - s[width:, :-width] + s[:-width, :-width]
+        use = (votes > best) | ((votes == best) & (labels == i))
+        result[use] = i
+        best[use] = votes[use]
+    result[labels < 0] = -1
+    return result
+
+
+def assign_ids(out, old, new, solid=False, radius=0):
     changed = np.any(old != new, axis=2)
     indexes = np.full(SIZE, -1, np.int8)
     for i, color in enumerate(COLORS):
@@ -139,6 +155,24 @@ def assign_ids(out, old, new):
     if np.any(changed & ((indexes < 0) | (new[..., 3] != 255))):
         raise ValueError("Use opaque swatches from Canales.gpl on ID, without antialiasing")
     masks = np.dstack([load_image(out / f"mask{i}.png", "RGBA") for i in range(2)])
+    if solid or radius:
+        # Resolve the full ID layer, including unchanged swatches.
+        votes = np.stack([blocks(indexes == i).sum((1, 3)) for i in range(8)], axis=2)
+        labels = votes.argmax(2).astype(np.int8)
+        labels[votes.max(2) <= 16 - votes.sum(2)] = -1
+        if radius:
+            filled = fill_ids(labels, radius)
+            manual = blocks(changed).any((1, 3))
+            labels[~manual] = filled[~manual]
+        active = labels >= 0
+        masks[active] = np.eye(8, dtype=np.uint8)[labels[active]] * 255
+    else:
+        blend_ids(masks, changed, indexes)
+    for i, group in enumerate(np.split(masks, 2, axis=2)):
+        Image.fromarray(group).save(out / f"mask{i}.png")
+
+
+def blend_ids(masks, changed, indexes):
     # Preserve the original soft weights at every untouched subpixel.
     count = blocks(changed).sum((1, 3)).astype(np.int32)
     votes = np.stack([blocks(changed & (indexes == i)).sum((1, 3)) for i in range(8)], axis=2)
@@ -147,11 +181,9 @@ def assign_ids(out, old, new):
     rows = np.rint(rows * (255 / rows.sum(1, keepdims=True))).astype(np.int32)
     rows[np.arange(len(rows)), rows.argmax(1)] += 255 - rows.sum(1)
     masks[count > 0] = rows
-    for i, group in enumerate(np.split(masks, 2, axis=2)):
-        Image.fromarray(group).save(out / f"mask{i}.png")
 
 
-def compile_pack(project, edited, out):
+def compile_pack(project, edited, out, solid=False, radius=0):
     shutil.copytree(project / "Fuente", out, dirs_exist_ok=True)
     names = {"Base": "base", "Fijos": "fixed", "Visor": "visor"}
     with read_layers(project / "Original.ora") as original, read_layers(edited) as current:
@@ -164,10 +196,10 @@ def compile_pack(project, edited, out):
             old, new = np.asarray(before), np.asarray(after)
             visible = (old[..., 3] > 0) | (new[..., 3] > 0)
             changed = visible & np.any(old != new, axis=2)
-            if not changed.any():
+            if name == "ID" and (solid or radius or changed.any()):
+                assign_ids(out, old, new, solid, radius)
                 continue
-            if name == "ID":
-                assign_ids(out, old, new)
+            if not changed.any():
                 continue
             path = out / (names.get(name, name) + ".png")
             if name in ("Base", "Visor"):
@@ -195,6 +227,9 @@ def main():
     build = sub.add_parser("build")
     build.add_argument("--project", type=Path, required=True)
     build.add_argument("--png", action="store_true")
+    build.add_argument("--solid", action="store_true", help="One channel per assigned atlas texel")
+    build.add_argument("--fill-radius", type=int, default=0, metavar="N",
+                       help="Also fill unedited IDs by local majority (1-64 atlas texels)")
     for command in (export, build):
         command.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
@@ -210,7 +245,10 @@ def main():
         if args.command == "export":
             export_master(args.pack, args.uv, args.detail, staged)
         else:
-            compile_pack(args.project, args.project / ("PNG" if args.png else "Editar.ora"), staged)
+            if not 0 <= args.fill_radius <= 64:
+                parser.error("Choose a fill radius between 0 and 64")
+            compile_pack(args.project, args.project / ("PNG" if args.png else "Editar.ora"),
+                         staged, args.solid, args.fill_radius)
         staged.rename(out)
     print(out)
 

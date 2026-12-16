@@ -795,6 +795,179 @@ static void shade_vertex(const Decoded *d, PortGfxVertex *v, const f32 view[3])
     }
 }
 
+static void fill_clip(float clip[4][4])
+{
+    /* clip represents to_clip's projection followed by GX viewport/depth mapping. */
+    for (u32 j = 0; j < 4; j++) {
+        f32 cx = proj[0][j], cy = proj[1][j], cz = proj[2][j], cw = proj[3][j];
+        clip[0][j] = capture_view() ? (env_face >= 0 ? -cx : cx) : cx * (viewport[2] / EFB_W) +
+                        cw * ((2 * viewport[0] + viewport[2]) / EFB_W - 1);
+        clip[1][j] = capture_view() ? cy : cy * (viewport[3] / EFB_H) -
+                        cw * ((2 * viewport[1] + viewport[3]) / EFB_H - 1);
+        clip[2][j] = (cz + cw) * (viewport[5] - viewport[4]) + viewport[4] * cw;
+        clip[3][j] = cw;
+    }
+}
+
+#include "../src/mod/variant_mesh.h"
+#include "dobj.h"
+#include "joint.h"
+
+extern void HSD_JObjDispAll(HSD_JObj *, float (*)[4], u32, u32);
+
+static HSD_JObj *mesh_joint(HSD_JObj *joint, const unsigned char *path, unsigned depth)
+{
+    for (unsigned i = 0; joint && i < depth; i++) {
+        joint = joint->child;
+        for (unsigned n = 0; joint && n < path[i]; n++) joint = joint->next;
+    }
+    return joint;
+}
+
+void port_vs_display(int id, HSD_JObj *root, float view[3][4])
+{
+    enum { JOBJ_HIDDEN = 1 << 4 };
+    if (!view && HSD_CObjGetCurrent()) view = HSD_CObjGetViewingMtxPtr(HSD_CObjGetCurrent());
+    HSD_JObj *hidden[32];
+    HSD_DObj *objects[32];
+    int count = 0, parts = 0;
+    for (const VsMesh *m = port_vs_mesh(id); m; m = m->next) {
+        if (!m->replace) continue;
+        HSD_JObj *j = mesh_joint(root, m->path, m->depth);
+        if (!j) continue;
+        if (m->replace == 2) {
+            HSD_JObj *target = mesh_joint(root, m->target, m->target_depth);
+            if (!target || (target->flags & (0x20 | 0x4000))) continue; /* particle or spline */
+            HSD_DObj *obj = target->display_object;
+            for (unsigned k = 0; obj && k < m->object; ++k) obj = obj->next;
+            if (obj && !(obj->flags & 1) && parts < 32) {
+                objects[parts++] = obj;
+                obj->flags |= 1;
+            }
+            continue;
+        }
+        if (j && !(j->flags & JOBJ_HIDDEN) && count < 32) {
+            hidden[count++] = j;
+            j->flags |= JOBJ_HIDDEN;
+        }
+    }
+    HSD_JObjDispAll(root, 0, 7, 0);
+    while (parts) objects[--parts]->flags &= ~1u;
+    while (count) hidden[--count]->flags &= ~JOBJ_HIDDEN;
+    if (view) port_vs_draw_mesh(id, root, view);
+}
+
+static void draw_attachment(const VsMesh *mesh, HSD_JObj *root, float view[3][4],
+                            const VsMaterial *mat, unsigned begin)
+{
+    HSD_JObj *joint = mesh_joint(root, mesh->path, mesh->depth);
+    if (!joint) return;
+    port_gx_flush();
+    /* Single opaque vertex-color stage, independent of the previous model's TEV. */
+    static const PortGfxTev solid = {
+        .stage = {{0xfff | GX_CC_RASC << 12 | 0x1ffu << 16 | GX_CA_RASA << 25,
+                   1 << 5 | 1 << 13, 0xff}},
+        .swap = {{0, 1, 2, 3}}, .misc = {1, 7 | 7 << 3}, .fog = {0, 1}
+    };
+    const float widen = (portrait_capture || capture_view()) ? 1.f : port_gfx_widen();
+    PortGfxState state = {
+        .portrait = portrait_capture,
+        .z_compare = 1, .z_func = 3, .z_update = 1, .color_update = 1, .alpha_update = 1,
+        .kind = PORT_GFX_KIND_ZOID, .wide = widen > 1.f, .tev = &solid,
+        .owner_root = root, .perspective = 1, .shadow_cascade = shadow_cascade + 1,
+        .env_face = env_face + 1, .particle_bank = 0xffff
+    };
+    static const PortGfxTev textured = {
+        .stage = {{GX_CC_ZERO | GX_CC_TEXC << 4 | GX_CC_RASC << 8 | GX_CC_ZERO << 12 |
+                   0x1ffu << 16 | GX_CA_RASA << 25, 1 << 5 | 1 << 13, 0}},
+        .swap = {{0, 1, 2, 3}}, .misc = {1, 7 | 7 << 3}, .fog = {0, 1}
+    };
+    if (mat->texture && shadow_cascade < 0) {
+        const VsTexture *t = mat->texture;
+        PortGfxTexDesc desc = {
+            .data = t->tiles, .fmt = t->cmpr ? GX_TF_CMPR : GX_TF_RGBA8, .width = t->width, .height = t->height,
+            .levels = 1, .wrap_s = GX_REPEAT, .wrap_t = GX_REPEAT,
+            .min_filter = GX_LINEAR, .mag_filter = GX_LINEAR
+        };
+        state.tex[0] = port_gfx_texture(&desc);
+        if (state.tex[0]) state.tev = &textured;
+    }
+    memcpy(state.scissor, pstate.scissor, sizeof state.scissor);
+    float clip[4][4], model[3][4], animated[3][4];
+    float (*pose)[4] = joint->matrix;
+    if (mesh->has_pitch && mesh->salvo_part) {
+        port_vs_pitch_matrix(joint, animated);
+        pose = animated;
+    }
+    fill_clip(clip);
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 4; c++)
+            model[r][c] = view[r][0]*pose[0][c] + view[r][1]*pose[1][c] +
+                          view[r][2]*pose[2][c] + (c == 3 ? view[r][3] : 0);
+    PortGfxVertex batch[192] = {0};
+    unsigned used = 0;
+    for (unsigned i = begin; i < mat->end; i += 3) {
+        float eye[3][3];
+        for (int n = 0; n < 3; n++) {
+            const float *p = mesh->xyz[i+n];
+            for (int r = 0; r < 3; r++)
+                eye[n][r] = model[r][0]*p[0]+model[r][1]*p[1]+model[r][2]*p[2]+model[r][3];
+        }
+        float a[3], b[3], normal[3], sq = 0;
+        for (int k = 0; k < 3; k++) {
+            a[k] = eye[1][k]-eye[0][k];
+            b[k] = eye[2][k]-eye[0][k];
+        }
+        for (int k = 0; k < 3; k++) {
+            int x = (k+1)%3, y = (k+2)%3;
+            normal[k] = a[x]*b[y]-a[y]*b[x];
+            sq += normal[k]*normal[k];
+        }
+        if (!(sq > 1e-16f)) continue;
+        float len = __builtin_sqrtf(sq);
+        for (int k = 0; k < 3; k++) normal[k] /= len;
+        /* Approximate the scalar finish with a broad or narrow view-space highlight. */
+        const float metal = mat->metallic / 255.f, rough = mat->roughness / 255.f;
+        float spec = .9165f*normal[2] + .36f*normal[1] - .174f*normal[0];
+        spec = spec > 0 ? spec : 0;
+        float broad = spec*spec;
+        broad *= broad;
+        float sharp = broad*broad;
+        sharp *= sharp;
+        sharp *= sharp;
+        const float light = .67f + .29f*normal[1] + .16f*normal[2] - .10f*normal[0]
+            - .12f*metal + (.12f + .5f*metal)*(sharp*(1-rough) + .35f*broad*rough);
+        for (int n = 0; n < 3; n++) {
+            PortGfxVertex *v = &batch[used++];
+            for (int r = 0; r < 4; r++)
+                v->pos[r] = clip[r][0]*eye[n][0]+clip[r][1]*eye[n][1]+clip[r][2]*eye[n][2]+clip[r][3];
+            v->pos[0] /= widen;
+            v->eye_z = -eye[n][2];
+            memcpy(v->nrm, normal, sizeof normal);
+            v->tc[0][0] = mesh->uv[i+n][0];
+            v->tc[0][1] = mesh->uv[i+n][1];
+            v->tc[0][2] = 1;
+            for (int k = 0; k < 3; k++) {
+                float c = mat->rgb[k]*light;
+                v->color[0][k] = c > 255 ? 255 : (u8)c;
+            }
+            v->color[0][3] = 255;
+        }
+        if (used == 192) {
+            port_gfx_draw(GX_TRIANGLES, batch, used, &state);
+            used = 0;
+        }
+    }
+    if (used) port_gfx_draw(GX_TRIANGLES, batch, used, &state);
+}
+
+void port_vs_draw_mesh(int id, HSD_JObj *root, float view[3][4])
+{
+    for (const VsMesh *mesh = port_vs_mesh(id); mesh; mesh = mesh->next)
+        for (unsigned i = 0; i < mesh->groups; ++i)
+            draw_attachment(mesh, root, view, &mesh->materials[i], i ? mesh->materials[i-1].end : 0);
+}
+
 static void fill_xform(PortGfxXform *x)
 {
     memset(x, 0, sizeof *x);
@@ -846,16 +1019,7 @@ static void fill_xform(PortGfxXform *x)
     x->used_coords[0] = used_coords;
     x->used_coords[1] = num_texgens;
 
-    /* clip represents to_clip's projection followed by GX viewport/depth mapping. */
-    for (u32 j = 0; j < 4; j++) {
-        f32 cx = proj[0][j], cy = proj[1][j], cz = proj[2][j], cw = proj[3][j];
-        x->clip[0][j] = capture_view() ? (env_face >= 0 ? -cx : cx) : cx * (viewport[2] / EFB_W) +
-                        cw * ((2 * viewport[0] + viewport[2]) / EFB_W - 1);
-        x->clip[1][j] = capture_view() ? cy : cy * (viewport[3] / EFB_H) -
-                        cw * ((2 * viewport[1] + viewport[3]) / EFB_H - 1);
-        x->clip[2][j] = (cz + cw) * (viewport[5] - viewport[4]) + viewport[4] * cw;
-        x->clip[3][j] = cw;
-    }
+    fill_clip(x->clip);
 }
 
 static PortGfxXform cur_xform;

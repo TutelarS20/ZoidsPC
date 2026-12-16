@@ -83,7 +83,7 @@ static int prepare_workshop(void)
     char tool[2048], ready[2048];
     SDL_PathInfo info;
     if (!base || SDL_getenv("ZOIDS_PAINT_DIR") || !g_port.prepare_paint) return 1;
-    if (SDL_snprintf(ready, sizeof ready, "%spaint/.ready-v3", base) >= sizeof ready ||
+    if (SDL_snprintf(ready, sizeof ready, "%spaint/.ready-v6", base) >= sizeof ready ||
         SDL_GetPathInfo(ready, &info)) return 1;
     if (SDL_snprintf(tool, sizeof tool, "%sPrepararPintura.exe", base) >= sizeof tool ||
         !SDL_GetPathInfo(tool, &info)) {

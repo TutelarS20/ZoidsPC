@@ -5,6 +5,7 @@
 #include "paint_style.h"
 
 const PortPaintParams *paint_personal_params(const char *model, int owner);
+unsigned long long port_paint_gear_hash(unsigned long long, const char *, int);
 void paint_encode_style(const PortPaintParams *p, PaintStyle *style);
 void paint_decode_style(const PaintStyle *style, PortPaintParams *p);
 
@@ -16,6 +17,7 @@ typedef struct {
     int used;
     PortPaintRuleInfo info;
     PortPaintParams params;
+    unsigned gear[30]; /* 0 follows body, otherwise 0x01RRGGBB per attachment */
     int pack;
 } PaintRule;
 

@@ -515,11 +515,32 @@ static const ZoidBannerOverride *bannerOverride(s32 slot)
 }
 #endif
 
+#ifdef ZOIDS_PORT64
+#include "../../port/src/mod/mod_api.h"
+// Alias only missing icons. The archive and its relocated pointers have one owner.
+static bool variant_banner[300];
+static void bind_variant_banners()
+{
+    for (int i = 0; port_vs_variant_id(i) >= 0; ++i) {
+        const int slot = port_vs_variant_id(i);
+        const int base = port_vs_base_id(slot);
+        if (!menu_zoidp[slot] && menu_zoidp[base]) {
+            menu_zoidp[slot] = menu_zoidp[base];
+            variant_banner[slot] = true;
+        }
+    }
+}
+#endif
+
 static void purgeZoidBanners(void)
 {
     s16 i;
 #ifdef ZOIDS_PORT64
     if (PORT_IS_VS3) {
+        for (int slot = 0; slot < 300; ++slot) {
+            if (variant_banner[slot]) menu_zoidp[slot] = NULL;
+            variant_banner[slot] = false;
+        }
         // Borrowed banners belong to their original VS III slots.
         for (const auto &icon : vs3_banner_overrides)
             if (menu_zoidp[icon.slot] == menu_zoidp[icon.fallback])
@@ -828,6 +849,7 @@ void ttlMenuLoadZoidBanner(void)
                     menu_zoidp[n] = LoadArc2B(data, size, name);
                 }
             }
+            bind_variant_banners();
         }
         return;
     }

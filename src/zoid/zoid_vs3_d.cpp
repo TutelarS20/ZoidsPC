@@ -10,6 +10,7 @@ extern "C" {
 #include "../ai/ai_trace.h"
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_game.h"
+#include "../../port/src/mod/variant_mesh.h"
 #include "../../port/include/port_host.h"
 void port_paint_set_instance_ex(int id, const char *model, int owner, float hp_ratio);
 void port_paint_clear_instance(void);
@@ -1208,7 +1209,7 @@ void ZoidAllDisp3_vs3(void)
         if (lod == 0 && (!near || dbgZoidColi)) ZoidSmallDisp(zoid);
         else {
             ZoidCoObjOFF(zoid);
-            HSD_JObjDispAll(zoid->joint, 0, 7, 0);
+            port_vs_display(zoid->type, zoid->joint, view);
         }
         port_paint_clear_instance();
     }
@@ -1231,7 +1232,7 @@ void ZoidAllDisp_vs3(void)
         if (lod == 0 && (!near || dbgZoidColi)) ZoidSmallDisp(zoid);
         else {
             ZoidCoObjOFF(zoid);
-            HSD_JObjDispAll(zoid->joint, 0, 7, 0);
+            port_vs_display(zoid->type, zoid->joint, view);
         }
         port_paint_clear_instance();
     }

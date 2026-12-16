@@ -25,7 +25,7 @@ void gfx_tex_end_frame(void);
    samples it while dest's size bytes stay as they are now (the caller has filled them). */
 GfxTexture *gfx_tex_copy_target(const void *dest, unsigned size, unsigned w, unsigned h);
 int gfx_tex_is_copy(unsigned binding);
-int gfx_tex_paint(unsigned binding, int pack, GfxTextureSamplerBinding layers[PAINT_LAYERS],
+int gfx_tex_paint(unsigned binding, int pack, int palette, GfxTextureSamplerBinding layers[PAINT_LAYERS],
                   GfxTextureSamplerBinding *source);
 int gfx_tex_paint_auto(unsigned id, int *pack, int *variant);
 void gfx_tex_stats(unsigned *textures, unsigned long long *bytes, unsigned *decoded, unsigned *hd);

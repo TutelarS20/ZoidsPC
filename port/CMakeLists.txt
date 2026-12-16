@@ -286,7 +286,7 @@ endif()
 
 # ---- standalone launcher (SDL_Renderer; only the optional hardware check loads Vulkan) ----
 if(WIN32)
-    add_executable(zoids_launcher WIN32 launcher/main.cpp launcher/setup.cpp launcher/install.cpp launcher/system_check.cpp
+    add_executable(zoids_launcher WIN32 launcher/main.cpp launcher/workshop.cpp launcher/setup.cpp launcher/install.cpp launcher/system_check.cpp
         src/localization.c
         launcher/dolphin_tool.cpp launcher/settings.cpp launcher/game_run.cpp launcher/bug_report.cpp
         launcher/report_zip.cpp launcher/updater.cpp launcher/vs3_import.cpp deps/vcdiff/vcdiff.c
@@ -298,14 +298,14 @@ if(WIN32)
         "${ZOIDS_IMGUI_SRC}" "${ZOIDS_IMGUI_SRC}/backends")
     target_include_directories(zoids_launcher SYSTEM PRIVATE "${ZOIDS_VULKAN_HEADERS}" "${ZOIDS_VOLK_SRC}")
     target_compile_definitions(zoids_launcher PRIVATE IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS VK_NO_PROTOTYPES)
-    target_compile_definitions(zoids_launcher PRIVATE ZOIDS_LAUNCHER_VERSION="0.1.13-alpha")
+    target_compile_definitions(zoids_launcher PRIVATE ZOIDS_WORKSHOP_I18N ZOIDS_LAUNCHER_VERSION="0.1.14-alpha")
     if(ENABLE_DEBUG_MENU)
         target_compile_definitions(zoids_launcher PRIVATE ZOIDS_LAUNCHER_DEBUG_MENU=1)
     endif()
     target_compile_options(zoids_launcher PRIVATE
         $<$<COMPILE_LANGUAGE:C>:-std=gnu11> $<$<COMPILE_LANGUAGE:CXX>:-std=c++17> -Wall)
     target_link_options(zoids_launcher PRIVATE -static-libstdc++ -static-libgcc)
-    target_link_libraries(zoids_launcher PRIVATE SDL3::SDL3 shell32 ole32 uuid advapi32)
+    target_link_libraries(zoids_launcher PRIVATE SDL3::SDL3 winhttp bcrypt shell32 ole32 uuid advapi32)
     add_dependencies(zoids_launcher zoids_ui_assets zoids_sdl_runtime)
 endif()
 

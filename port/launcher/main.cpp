@@ -6,6 +6,7 @@
 #include "imgui_impl_sdlrenderer3.h"
 
 #include "config_file.h"
+#include "workshop.h"
 #include "dolphin_tool.h"
 #include "game_run.h"
 #include "bug_report.h"
@@ -90,7 +91,10 @@ struct Picker {
     }
 };
 
+static bool start_workshop = false;
+
 struct Launcher {
+    Workshop workshop;
     SDL_Window *window;
     std::string base, ini;
     ImFont *display;
@@ -801,6 +805,10 @@ struct Launcher {
         ImGui::SameLine();
         if (ImGui::TextLink(port_tr("Licenses")))
             open_local(base + "licenses");
+        ImGui::SameLine();
+        ImGui::BeginDisabled(picker || job);
+        if (ImGui::Button("Mod Workshop")) workshop.open(base, ini);
+        ImGui::EndDisabled();
 
         ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - 170.f);
         ImGui::BeginDisabled(picker || job);
@@ -892,6 +900,8 @@ struct Launcher {
             draw_settings();
             if (!show_settings) port_locale_set(settings[UiLanguage].c_str());
         }
+        else if (workshop.active())
+            workshop.draw();
         else
             draw_play(viewport);
         ImGui::End();
@@ -958,6 +968,8 @@ int run(SDL_Window *window, SDL_Renderer *renderer, const char *base, const std:
             } else launcher.open_report();
         } else if (show_settings)
             launcher.open_settings();
+        else if (start_workshop)
+            launcher.workshop.open(launcher.base, launcher.ini);
         else if (first_run || !launcher.games[1].installed)
             launcher.open_setup();
         bool quit = false;
@@ -1142,6 +1154,10 @@ int selftest(const std::string &ini)
 
 int main(int argc, char **argv)
 {
+    if (argc == 4 && !SDL_strcmp(argv[1], "--validate-mods"))
+        return Workshop::validate(argv[2], argv[3]);
+    if (argc == 3 && (!SDL_strcmp(argv[1], "--workshop-test") || !SDL_strcmp(argv[1], "--workshop-online-test")))
+        return Workshop::test(argv[2], !SDL_strcmp(argv[1], "--workshop-online-test"));
     if (argc >= 4 && SDL_strcmp(argv[1], "--install-test") == 0)
         return install_test(argc, argv);
     if (argc == 3 && !SDL_strcmp(argv[1], "--selftest-child"))
@@ -1171,6 +1187,8 @@ int main(int argc, char **argv)
             language = argv[++i];
         else if (arg == "--updated" || arg == "--update-failed")
             update_result = arg == "--updated" ? 1 : -1;
+        else if (arg == "--workshop")
+            start_workshop = true;
         else if (arg == "--settings")
             show_settings = true;
         else if (arg == "--selftest")

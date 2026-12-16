@@ -2,6 +2,12 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* Display order differs from the disc selectors for Museum (5) and 4P (4). */
+static inline int port_main_menu_mode(int row)
+{
+    return row == 4 ? 5 : row == 5 ? 4 : row;
+}
+
 /* Single-player choices retain their native selector values. */
 typedef enum PortMainMenuSelector {
     PORT_MAIN_MENU_SELECTOR_NEW = 0,

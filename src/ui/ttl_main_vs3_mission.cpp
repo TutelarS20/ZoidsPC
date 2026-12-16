@@ -23,6 +23,7 @@ extern "C" {
 #define TTL_JOBJ_TRANS_Y(j) ((j)->translation.y)
 #include "../../port/src/port_ui_game.h"
 #include "../../port/src/port_game.h"
+#include "../../port/src/mod/mod_api.h"
 #include "../../port/src/port_main_menu.h"
 #include "../../port/src/port_debug.h"
 #include "../zoid/zoid_vs3.h"
@@ -808,7 +809,22 @@ s32 menufncZoidMission_MenuEntry_vs3(void)
             }
             continue;
         }
-        if (sPad1->pressed_a) {
+        // Mission has no shop. X converts one owned chassis and uses the
+        // normal selection/lift path to remount the same paint and equipment.
+        bool swapped = false;
+        if (menumode == 7 && sPad1->field_60) {
+            int slot = menufarmcl[7];
+            if (slot >= 0 && slot < IveSave[0].owned_zoid_count && slot < 30) {
+                auto &id = IveSave[0].owned_zoids[slot];
+                const int next = port_campaign_cycle(id);
+                if (next != id) {
+                    OSReport("mods: mission chassis %d changed %d -> %d\n",slot,id,next);
+                    id = (s16)next;
+                    swapped = true;
+                }
+            }
+        }
+        if (sPad1->pressed_a || swapped) {
             switch (menumode) {
             case 2:
                 if (menufarmcl[menumode] == 2) {
@@ -852,7 +868,7 @@ s32 menufncZoidMission_MenuEntry_vs3(void)
                 break;
             case 7:
                 SeRet();
-                if (zd1 == IveSave[0].owned_zoids[menufarmcl[menumode]]) {
+                if (!swapped && zd1 == IveSave[0].owned_zoids[menufarmcl[menumode]]) {
                     d2 = 0;
                     menumode = 2;
                     continue;

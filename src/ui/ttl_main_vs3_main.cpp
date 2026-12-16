@@ -23,6 +23,7 @@ extern "C" {
 #define TTL_JOBJ_TRANS_Y(j) ((j)->translation.y)
 #include "../../port/src/port_ui_game.h"
 #include "../../port/src/port_game.h"
+#include "../../port/src/mod/mod_api.h"
 #include "../../port/src/port_main_menu.h"
 #include "../../port/src/port_debug.h"
 #include "../../port/src/net_zoids_campaign.h"
@@ -320,6 +321,10 @@ void ttlMain_vs3(void)
             IveSave[0].money = 999999999;
         debug11();
         OSReport("menu=%d type=%d win=%d ", menu, GameMode.game_type, GameMode.win);
+        if (menu == 101 || menu == 107 || menu == 200 || menu == 222) {
+            port_campaign_variants_begin();
+            port_vs_precache();
+        }
         switch (menu) {
         case 0:
             menudispyesnoanm.anim = 1;
@@ -384,6 +389,7 @@ void ttlMain_vs3(void)
             menu = 1;
             break;
         case 8:
+            port_vs_variants_end();
             // Return through the normal title dispatcher without restarting the port.
             GameMode.win = 0;
             GameMode.game_type = 0;
@@ -398,6 +404,7 @@ void ttlMain_vs3(void)
             scene_row = -1;
             break;
         case 10:
+            port_vs_variants_end();
             menu = menufncMainMenu();
             break;
         case 100:
@@ -492,6 +499,8 @@ void ttlMain_vs3(void)
             menu = 221;
             break;
         case 300:
+            port_vs_variants_begin();
+            port_vs_precache();
             menuZoidVS_NonSaveData_InitData(0);
             menuZoidVS_NonSaveData_InitData(1);
             menufncZoidVs01();

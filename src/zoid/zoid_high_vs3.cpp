@@ -1,3 +1,4 @@
+#include "../../port/src/mod/mod_api.h"
 #include "zoid_high_vs3.h"
 extern "C" {
 #include "ground_collision.h"
@@ -336,6 +337,7 @@ static u8 *prmTblGet_vs3(s32 id)
 {
     static s32 next;
     if (id < 0 || id >= 300) return 0;
+    id = port_vs_base_id(id);
     s32 slot = prmTblSearch_vs3(id);
     if (slot == -1) {
         next = (next + 1) % 4;

@@ -5,6 +5,30 @@
 extern "C" {
 #endif
 
+/* Local VS III only. The 30-slot default roster already contains 19 stock entries. */
+enum { PORT_VS_VARIANT_MAX = 11 };
+typedef struct PortVsVariant {
+    int id, base, health, armor, default_color;
+    int speed, turn, radar_range, search_range, part_health;
+    int option_energy_permille, option_start_percent;
+    unsigned long long folder_key;
+    char name[31];
+} PortVsVariant;
+int port_mod_vs_variants(PortVsVariant *out);
+void port_vs_variants_begin(void);
+void port_vs_variants_end(void);
+void port_vs_precache(void);
+struct GameSaveRecord;
+void port_campaign_variants_begin(void);
+void port_campaign_variant_pack(void *sector, int number);
+void port_campaign_variant_restore(struct GameSaveRecord *save, const void *sector, int number);
+unsigned long long port_variant_visual_key(int id);
+int port_campaign_cycle(int id);
+void port_vs_picture(int id);
+int port_vs_base_id(int id);
+const PortVsVariant *port_vs_variant(int id);
+int port_vs_variant_id(int index);
+
 typedef struct PortModInfo {
     char folder[64];
     char name[64];

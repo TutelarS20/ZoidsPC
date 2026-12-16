@@ -1106,16 +1106,28 @@ s32 menufncZoidBattle_BattleMenuSet_impl(bool vs3)
                 }
             }
         }
-        if (sPad1->field_60
-#ifdef ZOIDS_PORT64
-            && !port_setting_paint_selected()
-#endif
-            ) {
+        if (sPad1->field_60) {
             slot2 = IveSave[0].zoid_slot;
             cur = menusetcl[menumode];
             i = cur;
             if (menumode <= 6) {
                 if (menumode != 4) {
+#ifdef ZOIDS_PORT64
+                    // A V8 row is local paint, not a native texture suffix or network color.
+                    const int cycle = vs3 && !online ? port_paint_cycle_owned(
+                        port_paint_model_for_type(IveSave[0].owned_zoids[slot2]),
+                        IveSave[0].zoid_color[slot2], port_paint_hangar_owner(&IveSave[0], slot2)) : 0;
+                    if (cycle) {
+                        if (cycle > 0) {
+                            if (IveSave[0].zoid_color[slot2] != 0) ZoidColor(&Zoid[0], 0, 0);
+                            IveSave[0].zoid_color[slot2] = GameZoid[0].color = 0;
+                            port_queue_painted_portraits();
+                            SeColorChg();
+                        } else SeCancel();
+                        menu_sDispBattleSet();
+                        continue;
+                    }
+#endif
                     (void)(IveSave[0].owned_parts[cur] + 1);
                     color = IveSave[0].zoid_color[IveSave[0].zoid_slot] + 1;
                     i = 0;

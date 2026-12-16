@@ -57,5 +57,5 @@ unsigned long long port_paint_owner_hash(unsigned long long hash, const char *mo
     const unsigned char *bytes = (const unsigned char *)p;
     for (unsigned i = 0; i < sizeof *p; ++i)
         hash = (hash ^ bytes[i]) * 1099511628211ULL;
-    return hash;
+    return port_paint_gear_hash(hash, model, owner);
 }

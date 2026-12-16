@@ -3,6 +3,7 @@ extern "C" {
 #pragma dont_inline on
 #pragma bool off
 #include "sub_unit_internal.h"
+#include "../../port/src/mod/mod_api.h"
 
 #ifdef ZOIDS_PORT64
 void LoadIconC8_vs3(u8 *area, CARDStat *stat)
@@ -94,6 +95,7 @@ s32 TEA_mcFileMake_vs3(s32 slot, s32 arg2, void *src, s32 size)
     MemCardSectorSize = 0x2000;
     MemCardLength = 0x2000;
     memcpy(MemCardAdr, src, SAVE_REC_SIZE);
+    port_campaign_variant_pack(MemCardAdr, arg2);
     (void)size;
     OSReport(lit_975, d0, MemCardFileInfo.chan, MemCardFileInfo.fileNo);
     if (TEA_mcFileWriteGather(slot, MemCardAdr, MemCardLength, arg2) == 0) {
@@ -230,6 +232,7 @@ s32 TEA_mcLoadFile0_vs3(s32 slot, s32 sector, s32 record)
         ZoidFileBroken = 1;
         return 0;
     }
+    if (record == 2) port_campaign_variant_restore(&data, MemCardAdr, sector);
     if (record == -1)
         memcpy(&IveSaveFlag, &data, SAVE_REC_SIZE);
     else

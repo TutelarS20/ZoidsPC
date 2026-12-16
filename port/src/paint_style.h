@@ -7,6 +7,9 @@ enum { PAINT_OWNER_REMOTE = 3, PAINT_OWNER_COPY = 8, PAINT_MAX_COPIES = 30 };
 struct GameSaveRecord;
 int port_paint_hangar_owner(const struct GameSaveRecord *save, int slot);
 int port_paint_battle_owner(int pilot);
+/* 1 applied, 0 use native texture cycling, -1 could not save. */
+void port_paint_cycle_label(const char *model, int owner, char label[48], unsigned char rgb[8][3]);
+int port_paint_cycle_owned(const char *model, int variant, int owner);
 unsigned long long port_paint_owner_hash(unsigned long long hash, const char *model, int owner);
 typedef struct PaintStyle {
     unsigned char enabled;

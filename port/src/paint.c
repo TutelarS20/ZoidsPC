@@ -32,6 +32,9 @@ static struct {
     float preset[26][8][3];
     unsigned char has_preset[26];
     unsigned char has_visor_mask;
+    unsigned palette_count;
+    char palette_names[26][32];
+    uint8_t *palette_layers[2];
     uint8_t *layer[PAINT_LAYERS];
 } packs[PAINT_MAX_PACKS];
 static unsigned npacks;
@@ -91,7 +94,7 @@ static struct { char model[32]; int owner; } traced[16];
 static int pack_meta(int p, const char *dir);
 static int pack_load(const char *model);
 static void index_build(void);
-static int parse_spec(const char *spec, int logo, PortPaintParams *u, int *pack_out);
+static int parse_spec(const char *spec, int logo, PortPaintParams *u, int *pack_out, unsigned *gear);
 static void rules_env_load(void);
 
 /* Verified lens UV islands per model, in texels of the 512x512 reference
@@ -126,7 +129,6 @@ static int pack_apply_visor(int pack, PortPaintParams *u)
 {
     memset(u->visor_uv, 0, sizeof u->visor_uv);
     u->visor_mask_valid = 0.f;
-    memset(u->visor_pad, 0, sizeof u->visor_pad);
     if (pack < 0 || (unsigned)pack >= npacks) return 0;
     if (packs[pack].has_visor_mask) {
         u->visor_mask_valid = 1.f;
@@ -223,6 +225,23 @@ void port_paint_set_instance(int id, float hp_ratio)
 {
     port_paint_set_instance_ex(id, NULL, -1, hp_ratio);
 }
+/* Mounted meshes have their own UVs. Reuse the enclosing preview or
+   portrait identity. In battle the equipment pass follows the body pass. */
+static int equipment_scope, equipment_instance, equipment_mount;
+void port_paint_equipment_begin(int slot, const char *model, int owner, int mount)
+{
+    equipment_scope = 1;
+    equipment_mount = mount;
+    equipment_instance = instance < 0 && !preview_scope && slot >= 0 && slot < 16;
+    if (equipment_instance) port_paint_set_instance_ex(slot, model, owner, 1.f);
+}
+
+void port_paint_equipment_end(void)
+{
+    if (equipment_instance) port_paint_clear_instance();
+    equipment_instance = equipment_scope = 0;
+}
+
 void port_paint_clear_instance(void)
 {
     instance = -1;
@@ -263,6 +282,21 @@ static void paint_snapshot_raw(PortPaintParams *params, int *pack)
 void port_paint_snapshot(PortPaintParams *params, int *pack)
 {
     paint_snapshot_raw(params, pack);
+    if (equipment_scope) {
+        if (*pack >= 0 && (unsigned)equipment_mount < 30) {
+            const PaintRule *r = preview_scope ? &preview : effective_rule(instance_owner, instance_model);
+            unsigned color = r ? r->gear[equipment_mount] : 0;
+            if (color)
+                for (int c = 0; c < 3; ++c) {
+                    params->color[0][c] = ((color >> (16 - c*8)) & 255) / 255.f;
+                    params->color[1][c] = params->color[0][c] * .65f;
+                }
+        }
+        *pack = *pack >= 0 ? PAINT_PACK_EQUIPMENT : -1;
+        return;
+    }
+    // Older saves can contain a manual tint in addition to a V8 palette.
+    if (params->palette_mode > 0.f) params->visor[3] = 0.f;
     if (params->visor[3] <= 0.f || params->visor_mask_valid > .5f) return;
     if (*pack < 0 || (unsigned)*pack >= npacks) return;
     float uv[2][4];
@@ -283,9 +317,9 @@ int port_paint_match(const void *cmpr, unsigned fmt, unsigned w, unsigned h, int
     static int log_on = -1;
     if (log_on < 0) log_on = getenv("ZOIDS_PAINT_LOG") && !strcmp(getenv("ZOIDS_PAINT_LOG"), "1");
     if (log_on) port_log("paint-log: match fmt=%u %ux%u gpu=%d\n", fmt, w, h, gpu_paint);
-    if (!gpu_paint || !cmpr || fmt != 14 || w != 512 || h != 512) return -1;
+    if (!gpu_paint || !cmpr || fmt != 14 || w != h || (w != 512 && w != 128)) return -1;
     uint64_t hash = UINT64_C(14695981039346656037);
-    for (unsigned i = 0; i < 512*512/2; i++)
+    for (unsigned i = 0; i < w*h/2; i++)
         hash = (hash ^ ((const uint8_t *)cmpr)[i]) * UINT64_C(1099511628211);
     for (unsigned p = 0; p < npacks; p++)
         for (unsigned i = 0; i < packs[p].count; i++)
@@ -324,6 +358,49 @@ const uint8_t *port_paint_layer(int pack, int layer)
 {
     return pack >= 0 && (unsigned)pack < npacks && layer >= 0 && layer < PAINT_LAYERS ?
         packs[pack].layer[layer] : NULL;
+}
+
+const uint8_t *port_paint_palette_layer(int pack, int layer)
+{
+    return pack >= 0 && (unsigned)pack < npacks && (unsigned)layer < 2 ?
+        packs[pack].palette_layers[layer] : NULL;
+}
+
+static int select_palette(int pack, int index, int mode, PortPaintParams *params, int reset)
+{
+    if ((unsigned)pack >= npacks || (unsigned)index >= packs[pack].palette_count ||
+        mode < 1 || mode > 3) return 0;
+    params->palette_row = (float)(index * 9);
+    params->palette_mode = (float)mode;
+    if (reset) {
+        for (int ch = 0; ch < 8; ++ch) {
+            const uint8_t *mid = packs[pack].palette_layers[1] + ((index*9+ch)*512+128)*4;
+            for (int c = 0; c < 3; ++c) params->color[ch][c] = mid[c]/255.f;
+        }
+    }
+    return 1;
+}
+
+int port_paint_preview_palettes(char names[26][32], int *selected, int *mode)
+{
+    int p = preview.pack;
+    if (!preview.used || (unsigned)p >= npacks) return 0;
+    *selected = preview.params.palette_mode ? (int)preview.params.palette_row / 9 : -1;
+    *mode = (int)preview.params.palette_mode;
+    memcpy(names, packs[p].palette_names, sizeof packs[p].palette_names);
+    return (int)packs[p].palette_count;
+}
+
+int port_paint_preview_palette(int index, int mode, float rgb[8][3])
+{
+    if (!preview.used) return 0;
+    if (index < 0) {
+        if (!preview.params.palette_mode) return 0;
+        index = (int)preview.params.palette_row / 9;
+        if (!select_palette(preview.pack,index,mode,&preview.params,0)) return 0;
+    } else if (!select_palette(preview.pack,index,mode,&preview.params,1)) return 0;
+    for (int i=0; i<8; ++i) memcpy(rgb[i],preview.params.color[i],sizeof rgb[i]);
+    return 1;
 }
 
 int port_paint_request(const char *spec, int logo)
@@ -390,6 +467,7 @@ int rule_apply_set(PaintRule *table, int owner, const char *model,
 {
     char combined[640];
     PortPaintParams u;
+    unsigned gear[30] = {0};
     int pack;
     if (owner < 0 || (owner > 2 && (owner < PAINT_OWNER_COPY || owner >= PAINT_OWNER_COPY + PAINT_MAX_COPIES)) ||
         !model || !*model || !spec) return 0;
@@ -402,7 +480,7 @@ int rule_apply_set(PaintRule *table, int owner, const char *model,
         unsigned old_generation = generation, old_packs = npacks;
         if (strlen(model) + 1 + strlen(resolved) >= sizeof combined) return 0;
         snprintf(combined, sizeof combined, "%s:%s", model, resolved);
-        int ok = parse_spec(combined, 1, &u, &pack);
+        int ok = parse_spec(combined, 1, &u, &pack, gear);
         generation = old_generation + (npacks != old_packs);
         if (!ok) {
             port_log("paint: rule rejected owner=%d %s:%s\n", owner, model, spec);
@@ -424,6 +502,7 @@ int rule_apply_set(PaintRule *table, int owner, const char *model,
     snprintf(r->info.model, sizeof r->info.model, "%s", model);
     snprintf(r->info.spec, sizeof r->info.spec, "%s", *spec ? spec : "off");
     r->params = u;
+    memcpy(r->gear, gear, sizeof gear);
     r->pack = pack;
     SDL_UnlockSpinlock(&rule_lock);
     port_log("paint: rule owner=%d model=%s spec=%s pack=%d\n",
@@ -502,7 +581,7 @@ int port_paint_preview_owned(const char *model, int variant, const char *preset,
                 if (p.section == FILE_PRESETS && p.key && !strcmp(p.key, preset)) {
                     int n = snprintf(combined, sizeof combined, "%s:%s", m, p.value);
                     ok = n > 0 && (size_t)n < sizeof combined &&
-                         parse_spec(combined, 1, &preview.params, &preview.pack);
+                         parse_spec(combined, 1, &preview.params, &preview.pack, preview.gear);
                 }
             }
         } else {
@@ -513,7 +592,7 @@ int port_paint_preview_owned(const char *model, int variant, const char *preset,
                 for (unsigned i = 0; i < packs[pack].count; ++i)
                     found |= packs[pack].letter[i] == letter;
                 snprintf(combined, sizeof combined, "%s:%c", m, found ? letter : packs[pack].letter[0]);
-                ok = parse_spec(combined, 1, &preview.params, &preview.pack);
+                ok = parse_spec(combined, 1, &preview.params, &preview.pack, preview.gear);
             }
         }
         generation = before + (npacks != count);
@@ -568,7 +647,6 @@ void port_paint_preview_set_visor(const float rgba[4])
     } else {
         memset(preview.params.visor_uv, 0, sizeof preview.params.visor_uv);
         preview.params.visor_mask_valid = 0.f;
-        memset(preview.params.visor_pad, 0, sizeof preview.params.visor_pad);
     }
 }
 
@@ -583,7 +661,6 @@ int port_paint_preview_set_lens(int enabled, const float rgb[3])
         memset(preview.params.visor, 0, sizeof preview.params.visor);
         memset(preview.params.visor_uv, 0, sizeof preview.params.visor_uv);
         preview.params.visor_mask_valid = 0.f;
-        memset(preview.params.visor_pad, 0, sizeof preview.params.visor_pad);
         return 1;
     }
     for (int c = 0; c < 3; ++c)
@@ -633,9 +710,25 @@ int port_paint_lens_builtin(const char *model, float uv[2][4])
     return 1;
 }
 
+void port_paint_preview_gear(unsigned colors[30], int write)
+{
+    if (write) memcpy(preview.gear, colors, sizeof preview.gear);
+    else memcpy(colors, preview.gear, sizeof preview.gear);
+}
+
+unsigned long long port_paint_gear_hash(unsigned long long hash, const char *model, int owner)
+{
+    char key[32];
+    copy_model_name(key, sizeof key, model);
+    const PaintRule *r = effective_rule(owner, key);
+    if (r) for (int i = 0; i < 30; ++i)
+        if (r->gear[i]) hash = (hash ^ ((unsigned)i << 25) ^ r->gear[i]) * 1099511628211ULL;
+    return hash;
+}
+
 int port_paint_preview_save(const char *name)
 {
-    if (!preview.used || !name || !*name || strlen(name) >= 32 ||
+    if (!preview.used || !name || strlen(name) >= 32 ||
         name[strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")])
         return 0;
     char spec[512];
@@ -653,19 +746,32 @@ int port_paint_preview_save(const char *name)
                 group ? preview.params.rough[i / 4][i % 4] : preview.params.color[i][3]);
     len += snprintf(spec + len, sizeof spec - len, ";wear=%.4g;logo=%.4g",
                     preview.params.control[0], preview.params.control[1]);
-    if (preview.params.visor[3] > 0.f) {
+    if (preview.params.palette_mode > 0)
+        len += snprintf(spec + len, sizeof spec - len, ";uv8=%s,%d,%d", preview.info.model,
+            (int)preview.params.palette_row/9+1, (int)preview.params.palette_mode);
+    if (preview.params.palette_mode == 0.f && preview.params.visor[3] > 0.f) {
         const float *rgb = preview.params.visor;
         snprintf(spec + len, sizeof spec - len, ";visor=#%02x%02x%02x",
                  (unsigned)(rgb[0] * 255 + .5f), (unsigned)(rgb[1] * 255 + .5f),
                  (unsigned)(rgb[2] * 255 + .5f));
-    } else if (preview.params.visor[3] < 0.f) {
+    } else if (preview.params.palette_mode == 0.f && preview.params.visor[3] < 0.f) {
         snprintf(spec + len, sizeof spec - len, ";visor=off");
+    }
+    len = strlen(spec);
+    int first = 1;
+    for (unsigned i = 0; i < 30; ++i) {
+        if (!preview.gear[i]) continue;
+        int n = snprintf(spec + len, sizeof spec - len, "%s%02x%06x",
+                         first ? ";gear=" : "", i, preview.gear[i] & 0xffffff);
+        if (n < 0 || (size_t)n >= sizeof spec - len) return 0;
+        first = 0;
+        len += n;
     }
     /* Applied colours belong to this model. The named preset is a reusable copy. */
     PaintRule *rule = rule_find(rules, preview.info.owner, preview.info.model);
     PaintRule previous = rule ? *rule : (PaintRule){0};
     if (!rule_apply_set(rules, preview.info.owner, preview.info.model, spec, spec)) return 0;
-    if (rules_file_save(name, spec)) {
+    if (rules_file_save(*name ? name : NULL, spec)) {
         rules_file_load();
         return 1;
     }
@@ -674,6 +780,47 @@ int port_paint_preview_save(const char *name)
     if (rule) *rule = previous;
     SDL_UnlockSpinlock(&rule_lock);
     return 0;
+}
+
+void port_paint_cycle_label(const char *model, int owner, char label[48], unsigned char rgb[8][3])
+{
+    if (!gpu_paint || !model) return;
+    char key[32];
+    copy_model_name(key, sizeof key, model);
+    const PaintRule *r = effective_rule(owner, key);
+    if (!r || (unsigned)r->pack >= npacks || !r->params.palette_mode) return;
+    unsigned row = (unsigned)r->params.palette_row / 9;
+    unsigned count = packs[r->pack].palette_count;
+    if (row >= count) return;
+    snprintf(label, 48, "%02u/%02u   %s", row + 1, count, packs[r->pack].palette_names[row]);
+    for (int i = 0; i < 8; ++i)
+        for (int c = 0; c < 3; ++c)
+            rgb[i][c] = (unsigned char)(SDL_clamp(r->params.color[i][c], 0.f, 1.f) * 255.f + .5f);
+}
+
+/* SETTING uses the same ordered catalog and owner as the Workshop. Keep
+   V8 indices in paint.ini so native save slots always reference a real atlas. */
+int port_paint_cycle_owned(const char *model, int variant, int owner)
+{
+    if (!gpu_paint || !model || !*model || owner < 0) return 0;
+    port_paint_generation();
+    char key[32];
+    copy_model_name(key, sizeof key, model);
+    int p = pack_load(key);
+    if (p < 0 || !packs[p].palette_count) return 0;
+    PaintRule previous = preview;
+    float rgb[8][3];
+    int ok = port_paint_preview_owned(key, variant, NULL, rgb, owner);
+    int current = ok && preview.pack == p && preview.params.palette_mode > 0
+        ? (int)preview.params.palette_row / 9 : -1;
+    int next = (current + 1) % packs[p].palette_count;
+    if (ok && preview.pack == p) {
+        ok = port_paint_preview_palette(next, 1, rgb) && port_paint_preview_save("");
+    } else ok = 0;
+    preview = previous;
+    port_log("Workshop cycle %s owner=%d %d/%u %s %s\n", key, owner, next + 1,
+             packs[p].palette_count, packs[p].palette_names[next], ok ? "applied" : "failed");
+    return ok ? 1 : -1;
 }
 
 static void rules_drain(void)
@@ -813,9 +960,48 @@ static const uint8_t *pixel(SDL_Surface *s, unsigned x, unsigned y)
     return (const uint8_t *)s->pixels + y*s->pitch + x*4;
 }
 
+/* Only use the V8 tables with their matching unmodified workshop layers.
+   Other installations and custom packs retain the original paint path. */
+static void load_palettes(unsigned p)
+{
+    char dir[2048], path[2100], line[96];
+    const char *override = getenv("ZOIDS_PAINT_DIR");
+    if (override && *override) return;
+    snprintf(dir,sizeof dir,"%s_internal/uv_channels/v8/%s",SDL_GetBasePath(),packs[p].model);
+    snprintf(path,sizeof path,"%s/palettes.txt",dir);
+    FILE *f = fopen(path,"rb");
+    if (!f) return;
+    unsigned check[4], count = 0;
+    if (!fgets(line,sizeof line,f) ||
+        sscanf(line,"UV8 %x %x %x %x",check,check+1,check+2,check+3)!=4) goto skip;
+    for (int i=0;i<4;i++)
+        if (SDL_crc32(0,packs[p].layer[i],512*512*4)!=check[i]) goto skip;
+    while (fgets(line,sizeof line,f)) {
+        line[strcspn(line,"\r\n")] = 0;
+        if (!*line || strlen(line)>=32 || count>=26) goto skip;
+        strcpy(packs[p].palette_names[count++],line);
+    }
+    if (!count) goto skip;
+    SDL_Surface *s[2] = {image(dir,"map"),image(dir,"table")};
+    if (s[0] && s[1]) {
+        for (int i=0;i<2;i++) {
+            uint8_t *dst = packs[p].palette_layers[i] = malloc(512*512*4);
+            if (!dst) port_fatal("paint: palette allocation failed");
+            for (int y=0;y<512;y++) memcpy(dst+y*512*4,pixel(s[i],0,y),512*4);
+        }
+        packs[p].palette_count = count;
+        port_log("paint: V8 %s loaded %u palettes\n",packs[p].model,count);
+    }
+    SDL_DestroySurface(s[0]);
+    SDL_DestroySurface(s[1]);
+skip:
+    fclose(f);
+}
+
 /* Pack optional 512x512 8-bit visor.png into paint_base's unused alpha channel (.a). */
 static void pack_load_visor_mask(unsigned p, const char *dir)
 {
+    load_palettes(p);
     packs[p].has_visor_mask = 0;
     if (!packs[p].layer[0]) return;
     SDL_Surface *sv = image(dir, "visor");
@@ -1181,7 +1367,7 @@ bad:
 
 /* Parse a full "<model>:<preset>[;options]" specification into a standalone
    parameter block. Called only on the render thread (slot edits and rules). */
-static int parse_spec(const char *spec, int logo, PortPaintParams *u, int *pack_out)
+static int parse_spec(const char *spec, int logo, PortPaintParams *u, int *pack_out, unsigned *gear)
 {
     char text[640];
     if (!spec || strlen(spec) >= sizeof text) return 0;
@@ -1201,19 +1387,51 @@ static int parse_spec(const char *spec, int logo, PortPaintParams *u, int *pack_
     for (unsigned p = 0; p < npacks; p++)
         if (!SDL_strncasecmp(text, packs[p].model, strlen(packs[p].model)) &&
             text[strlen(packs[p].model)] == ':') *pack_out = (int)p;
+    const char *preset = strchr(text, ':');
+    if (*pack_out >= 0 && preset && preset[1] && !preset[2]) {
+        int p = *pack_out;
+        for (unsigned i=0;i<packs[p].palette_count;i++) {
+            const char *name = packs[p].palette_names[i];
+            if (!strncmp(name,"VS III - ",9) &&
+                toupper((unsigned char)name[strlen(name)-1]) == toupper((unsigned char)preset[1])) {
+                select_palette(p,(int)i,1,u,1);
+                break;
+            }
+        }
+    }
     while (options && *options) {
         char *next = strchr(options, ';');
         if (next) *next++ = 0;
         char *value = strchr(options, '=');
         if (!value) return 0;
         *value++ = 0;
+        if (!strcmp(options, "gear")) {
+            size_t n = strlen(value);
+            if (!n || n > 30 * 8 || n % 8 || strspn(value, "0123456789abcdefABCDEF") != n) return 0;
+            for (size_t i = 0; i < n; i += 8) {
+                unsigned mount, rgb;
+                if (sscanf(value + i, "%2x%6x", &mount, &rgb) != 2 || mount >= 30) return 0;
+                if (gear) gear[mount] = 0x1000000u | rgb;
+            }
+            options = next;
+            continue;
+        }
+        if (!strcmp(options, "uv8")) {
+            char model[32], extra;
+            int row, mode;
+            if (*pack_out < 0 || sscanf(value,"%31[a-zA-Z0-9],%d,%d%c",model,&row,&mode,&extra)!=3 ||
+                row < 1 || row > 26 || mode < 1 || mode > 3) return 0;
+            if (!strcmp(model,packs[*pack_out].model) && packs[*pack_out].palette_count &&
+                !select_palette(*pack_out,row-1,mode,u,preset && preset[1]!='#')) return 0;
+            options = next;
+            continue;
+        }
         if (!strcmp(options, "visor")) {
             if (!strcmp(value, "off")) {
                 memset(u->visor, 0, sizeof u->visor);
                 u->visor[3] = -1.f;
                 memset(u->visor_uv, 0, sizeof u->visor_uv);
                 u->visor_mask_valid = 0.f;
-                memset(u->visor_pad, 0, sizeof u->visor_pad);
             } else {
                 if (*value != '#' || strlen(value) != 7 ||
                     strspn(value + 1, "0123456789abcdefABCDEF") != 6)
@@ -1270,7 +1488,7 @@ static int set_slot(int slot, const char *spec, int logo)
         slots[slot].pack = PAINT_PACK_AUTO;
         return 1;
     }
-    int ok = parse_spec(spec, logo, &slots[slot].params, &slots[slot].pack);
+    int ok = parse_spec(spec, logo, &slots[slot].params, &slots[slot].pack, NULL);
     if (!ok) slots[slot].pack = -1;
     return ok;
 }
@@ -1332,13 +1550,14 @@ unsigned port_paint_generation(void)
 const uint8_t *port_paint_texture(const void *cmpr, unsigned fmt, unsigned w, unsigned h)
 {
     port_paint_generation();
-    if (!composed || !cmpr || fmt != 14 || w != 512 || h != 512)
+    if (!composed || !cmpr || fmt != 14 || w != h || (w != 512 && w != 128))
         return NULL;
-    uint64_t hash = fingerprint(cmpr, 512*512/2);
+    uint64_t hash = fingerprint(cmpr, w*h/2);
     for (unsigned i = 0; i < nhashes; i++)
         if (hashes[i] == hash) {
             port_log("paint: replacing CMPR atlas %016llx\n", (unsigned long long)hash);
-            return composed;
+            /* Blitz Hornet uses the 128-square level of the composed pyramid. */
+            return w == 128 ? composed + (512*512 + 256*256)*4 : composed;
         }
     return NULL;
 }
@@ -1368,6 +1587,8 @@ void port_paint_shutdown(void)
     initialized = 0;
     for (unsigned p = 0; p < npacks; p++)
         for (int l = 0; l < PAINT_LAYERS; l++) free(packs[p].layer[l]);
+    for (unsigned p = 0; p < npacks; p++)
+        for (int i = 0; i < 2; i++) free(packs[p].palette_layers[i]);
     memset(packs, 0, sizeof packs);
     npacks = 0;
     npindex = 0;

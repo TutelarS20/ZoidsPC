@@ -31,12 +31,12 @@ def variants(model, roots):
     return dict(sorted(result.items()))
 
 
-def decode_cmpr_bytes(data):
-    """Decode raw 512-square, big-endian CMPR data, including alpha."""
-    width = height = 512
+def decode_cmpr_bytes(data, side=512):
+    """Decode raw square, big-endian CMPR data, including alpha."""
+    width = height = side
     if len(data) < width * height // 2:
         raise ValueError("truncated CMPR atlas")
-    if np is not None:
+    if np is not None and side == 512:
         return _decode_tiles(data)
     output = bytearray(width * height * 4)
 
@@ -68,14 +68,17 @@ def decode_cmpr_bytes(data):
 
 
 def decode_cmpr(path):
-    """Decode a 512-square GameCube CMPR atlas at offset 0x40, including alpha."""
+    """Normalize native atlas sizes to the workshop's 512-square layers."""
     data = Path(path).read_bytes()
-    if len(data) < 0x40 + 512 * 512 // 2:
+    if len(data) < 0x40:
         raise ValueError(f"{path}: truncated CMPR atlas")
+    side = struct.unpack_from(">H", data, 0x14)[0]
     if (struct.unpack_from(">I", data, 0)[0] != 0x0020af30 or
-            struct.unpack_from(">HHII", data, 0x14) != (512, 512, 14, 0x40)):
-        raise ValueError(f"{path}: expected a 512x512 CMPR TPL with image data at +0x40")
-    return decode_cmpr_bytes(data[0x40:0x40 + 512 * 512 // 2])
+            side not in (128, 512) or
+            struct.unpack_from(">HHII", data, 0x14) != (side, side, 14, 0x40)):
+        raise ValueError(f"{path}: expected a square CMPR TPL with image data at +0x40")
+    image = decode_cmpr_bytes(data[0x40:0x40 + side * side // 2], side)
+    return image if side == 512 else image.resize((512, 512), Image.Resampling.NEAREST)
 
 
 def fingerprint(data):
@@ -85,8 +88,8 @@ def fingerprint(data):
     return f"{value:016x}"
 
 
-def embedded_atlases(model, roots):
-    """Find deduplicated embedded 512-square CMPR blocks using root precedence."""
+def embedded_atlases(model, roots, side=512):
+    """Find deduplicated embedded CMPR blocks using root precedence."""
     for root in roots:
         path = Path(root) / "zoid" / f"{model}.dat"
         if not path.is_file():
@@ -94,8 +97,8 @@ def embedded_atlases(model, roots):
         data = path.read_bytes()
         blocks, pointers, hashes = [], set(), set()
         for endian, descriptor in (
-                ("<", struct.pack("<HHI", 512, 512, 14)),
-                (">", struct.pack(">HHI", 512, 512, 14))):
+                ("<", struct.pack("<HHI", side, side, 14)),
+                (">", struct.pack(">HHI", side, side, 14))):
             start = 0
             while True:
                 i = data.find(descriptor, start)
@@ -108,7 +111,7 @@ def embedded_atlases(model, roots):
                 pointer_format = "Q" if endian == "<" else "I"
                 pointer = struct.unpack(f"{endian}{pointer_format}",
                                         data[i-pointer_size:i])[0] + 0x20
-                end = pointer + 131072
+                end = pointer + side*side//2
                 if pointer in pointers or end > len(data):
                     continue
                 block = data[pointer:end]
@@ -252,6 +255,54 @@ def _solve_masks(data, ref, labels, variation, cols, order, signatures, norms, c
     np.frombuffer(candidate, np.uint8)[:] = residual[inverse]
 
 
+UV_DIR = Path(__file__).with_name("uv_channels")
+UV_CATALOG = (json.loads((UV_DIR/"catalog.json").read_text(encoding="utf8"))
+              if (UV_DIR/"catalog.json").is_file() else {})
+
+
+def apply_uv_channels(model, fingerprints, masks, fixed, base=None, image=None):
+    """Apply precomputed Separador UV regions to matching stock atlases."""
+    entry = UV_CATALOG.get(model)
+    if not entry or fingerprints.get("A") != entry["atlas"]:
+        return
+    if "variants" in entry and fingerprints != entry["variants"]:
+        return
+    path = UV_DIR / (model + ".png")
+    with Image.open(path) as ids:
+        if ids.mode != "L" or ids.size != (512, 512) or ids.getextrema()[1] > 8:
+            raise ValueError(f"Invalid channel map: {path}")
+        channels = ids.tobytes()
+    palette = None
+    if entry.get("single"):
+        # With no variant differences the original solver marks every pixel
+        # fixed. Fit a scalar relief and one reference colour per UV channel.
+        pixels = image.convert("RGB").tobytes()
+        totals = [[0, 0, 0] for _ in range(9)]
+        counts = [0]*9
+        for i, c in enumerate(channels):
+            if c:
+                counts[c] += 1
+                for j in range(3):
+                    totals[c][j] += pixels[i*3+j]
+        palette = [[round(v/max(1, counts[c]), 5) for v in totals[c]] for c in range(1, 9)]
+        scales = [128/max(1, sum(v*v for v in col)) for col in palette]
+        for i, c in enumerate(channels):
+            if c:
+                fixed[i*4+3] = 0
+                dot = sum(pixels[i*3+j]*palette[c-1][j] for j in range(3))
+                base[i] = min(255, round(dot*scales[c-1]))
+    if np is not None:
+        ids = np.frombuffer(channels, np.uint8)
+        live = (ids != 0) & (np.frombuffer(fixed, np.uint8)[3::4] != 255)
+        np.frombuffer(masks, np.uint8).reshape(-1, 8)[live] = np.eye(8, dtype=np.uint8)[ids[live]-1]*255
+    else:
+        weights = [bytes(255 if j == i else 0 for j in range(1, 9)) for i in range(9)]
+        for i, channel in enumerate(channels):
+            if channel and fixed[i*4+3] != 255:
+                masks[i*8:i*8+8] = weights[channel]
+    return palette
+
+
 def bake(model, found, out, reference, roots, *, diagnostics=True):
     letters = list(found)
     if reference not in found:
@@ -264,8 +315,11 @@ def bake(model, found, out, reference, roots, *, diagnostics=True):
     data = (np.stack([np.asarray(im.convert("RGB")).reshape(-1, 3) for im in images])
             if np is not None else [pixels(im) for im in images])
     embedded = []
-    for block in embedded_atlases(model, roots):
-        embedded_image = decode_cmpr_bytes(block).convert("RGB")
+    side = struct.unpack_from(">H", found[reference].read_bytes(), 0x14)[0]
+    for block in embedded_atlases(model, roots, side):
+        embedded_image = decode_cmpr_bytes(block, side).convert("RGB")
+        if side != 512:
+            embedded_image = embedded_image.resize((512, 512), Image.Resampling.NEAREST)
         if np is not None:
             embedded_pixels = np.asarray(embedded_image, dtype=np.int16).reshape(-1, 3)
             distances = {letter: np.abs(embedded_pixels - variant).mean()
@@ -440,6 +494,9 @@ def bake(model, found, out, reference, roots, *, diagnostics=True):
             components.append([min(xs), min(ys), max(xs)+1, max(ys)+1, len(comp)])
             for j in comp:
                 logo[4*j:4*j+4] = bytes((*data[ref][j], 255))
+    fingerprints = {letter: fingerprint(path.read_bytes()[0x40:0x40+side*side//2])
+                    for letter, path in found.items()}
+    uv_palette = apply_uv_channels(model, fingerprints, masks, fixed, base_bytes, images[ref])
     out.mkdir(parents=True, exist_ok=True)
     base_image = Image.frombytes("L", (512, 512), bytes(base_bytes))
     base_image.save(out/"base.png")
@@ -452,6 +509,8 @@ def bake(model, found, out, reference, roots, *, diagnostics=True):
     Image.frombytes("RGBA", (512, 512), bytes(logo)).save(out/"logo.png")
     presets = {letter: [[round(x, 5) for x in cols[c][v]] for c in order]
                for v, letter in enumerate(letters)}
+    if uv_palette:
+        presets[reference] = uv_palette
     presets["desert"] = [[200,164,110], [90,90,82], [155,130,90], [65,65,60],
                          [180,150,105], [90,85,75], [130,120,95], [100,100,90]]
     presets["gunmetal"] = [[65,78,88], [95,105,112], [42,48,55], [120,125,130],
@@ -475,8 +534,7 @@ def bake(model, found, out, reference, roots, *, diagnostics=True):
         images[vv].save(out/f"original_{letter}.png")
     manifest = dict(version=1, model=model, width=512, height=512, base_scale=128,
                     reference=reference, reference_fit_weight=4, presets=presets, psnr_db=metrics,
-                    logos=components, fingerprints={letter: fingerprint(path.read_bytes()[0x40:0x40+n//2])
-                                                   for letter, path in found.items()})
+                    logos=components, fingerprints=fingerprints)
     (out/"presets.json").write_text(json.dumps(manifest, indent=2)+"\n", encoding="utf-8")
     # A small, strictly parsed runtime index avoids adding a JSON dependency.
     with (out/"runtime.txt").open("w", encoding="ascii") as f:

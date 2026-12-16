@@ -59,10 +59,40 @@ void sWeaponSight(WeaponState3 *weapon)
         }
     }
 }
+#ifdef ZOIDS_PORT64
+extern void port_gx_flush(void);
+int port_paint_mount_part(const ZoidState *zoid, int mount)
+{
+    if (!zoid || (unsigned)mount >= 30) return -1;
+    int id = zoid->weapon_slots[mount].weapon;
+    if ((unsigned)id >= 100 || !sWeapon[id].active || sWeapon[id].owner != zoid) return -1;
+    return sWeapon[id].type;
+}
+extern int port_paint_owner(int, const ZoidState *);
+extern void port_paint_equipment_begin(int, const char *, int, int);
+extern void port_paint_equipment_end(void);
+#endif
 void sWeaponDisp(WeaponState3 *weapon)
 {
 #ifdef ZOIDS_PORT64
-    if (PORT_IS_VS3) { sWeaponDisp_vs3(weapon); return; }
+    if (PORT_IS_VS3) {
+        if (!weapon || !weapon->owner) { sWeaponDisp_vs3(weapon); return; }
+        int slot = -1;
+        for (int i = 0; i < 16; ++i)
+            if (weapon->owner == &Zoid[i]) { slot = i; break; }
+        int mount = 0;
+        for (; mount < 30; ++mount) {
+            const int id = weapon->owner->weapon_slots[mount].weapon;
+            if ((unsigned)id < 100 && weapon == &sWeapon[id]) break;
+        }
+        port_gx_flush();
+        port_paint_equipment_begin(slot, weapon->owner->name,
+            slot >= 0 ? port_paint_owner(slot, weapon->owner) : -1, mount);
+        sWeaponDisp_vs3(weapon);
+        port_gx_flush();
+        port_paint_equipment_end();
+        return;
+    }
 #endif
     HSD_JObj *joint;
     s32 model;

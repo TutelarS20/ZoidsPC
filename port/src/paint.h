@@ -5,6 +5,9 @@
 #define PAINT_MAX_PACKS 96 /* the installed catalog exceeds 32, packs still load on demand */
 #define PAINT_LAYERS 5
 #define PAINT_PACK_AUTO (-3)
+#define PAINT_PACK_EQUIPMENT (-4)
+void port_paint_equipment_begin(int slot, const char *model, int owner, int mount);
+void port_paint_equipment_end(void);
 /* std140, copied into each recorded draw: no presentation-thread state lookup. */
 typedef struct PortPaintParams {
     float color[8][4]; /* RGB normalized, metallic */
@@ -17,7 +20,7 @@ typedef struct PortPaintParams {
        at zero, so the shader never treats guessed UVs as a lens. */
     float visor_uv[2][4];
     float visor_mask_valid; /* 1.0 when paint_base.a holds a baked UV visor mask; 0.0 uses visor_uv fallback */
-    float visor_pad[3];
+    float palette_row, palette_mode, reserved; /* v8 table offset and 0 legacy, 1 full, 2 tones, 3 flat */
 } PortPaintParams;
 void port_paint_set_gpu(int enabled);
 int port_paint_gpu(void);
@@ -55,6 +58,7 @@ int port_paint_preview_get_visor(float rgba[4]);
 void port_paint_preview_set_visor(const float rgba[4]);
 void port_paint_preview_scope(int enabled);
 int port_paint_preview_owned(const char *model, int variant, const char *preset, float rgb[8][3], int owner);
+void port_paint_preview_gear(unsigned colors[30], int write);
 int port_paint_preview_save(const char *name);
 /* Mask tuner support (workshop preview and debug menu). */
 int port_paint_preview_set_lens(int enabled, const float rgb[3]);
@@ -67,6 +71,7 @@ int port_paint_preset_name(unsigned index, char name[32]);
 int port_paint_match(const void *cmpr, unsigned fmt, unsigned w, unsigned h, int *variant);
 int port_paint_variant_colors(int pack, int variant, float out[8][3]);
 const uint8_t *port_paint_layer(int pack, int layer);
+const uint8_t *port_paint_palette_layer(int pack, int layer);
 /* Optional source-skin decal layer. Caller owns the returned RGBA pixels. */
 uint8_t *port_paint_variant_decal(int pack, int variant);
 /* Game/recording-thread API. Set at a frame boundary; NULL/empty restores vanilla.

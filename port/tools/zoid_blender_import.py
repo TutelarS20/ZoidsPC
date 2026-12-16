@@ -2,7 +2,7 @@
 """Build a Blender rest-pose rig from a Zoids E2 JSON/OBJ/skin export.
 
 Run with Blender 5.x:
-  blender -b --factory-startup -P port/tools/zoid_blender_import.py -- <dump-dir>
+  blender -b --factory-startup -P port/tools/zoid_blender_import.py -- <dump-dir-or-json>
 """
 import json
 import math
@@ -48,11 +48,15 @@ def matrix4(rows):
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if len(argv) != 1:
-        raise SystemExit("usage: blender -b -P zoid_blender_import.py -- <dump-dir>")
-    root = os.path.abspath(argv[0])
-    with open(os.path.join(root, "saber.json"), encoding="utf-8") as f:
+        raise SystemExit("usage: blender -b -P zoid_blender_import.py -- <dump-dir-or-json>")
+    source = os.path.abspath(argv[0])
+    custom = os.path.isfile(source)
+    root = os.path.dirname(source) if custom else source
+    stem = os.path.splitext(os.path.basename(source))[0] if custom else "saber"
+    label = stem if custom else "Saber"
+    with open(os.path.join(root, stem + ".json"), encoding="utf-8") as f:
         skeleton = json.load(f)
-    with open(os.path.join(root, "saber.skin.json"), encoding="utf-8") as f:
+    with open(os.path.join(root, stem + ".skin.json"), encoding="utf-8") as f:
         skin = json.load(f)
     joints = skeleton["joints"]
     if skin.get("space") != "world" or skin.get("vertex_index_base") != 1:
@@ -60,7 +64,7 @@ def main():
 
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
-    verts, uvs, normals, face_corners = read_obj(os.path.join(root, "saber.obj"))
+    verts, uvs, normals, face_corners = read_obj(os.path.join(root, stem + ".obj"))
     if not verts:
         raise ValueError("empty OBJ vertex stream")
     # Game coordinates are Y-up. Rotate once at the common parent and offset
@@ -70,8 +74,8 @@ def main():
     center_x = (mins[0] + maxs[0]) * 0.5
     center_z = (mins[2] + maxs[2]) * 0.5
     ground_y = mins[1]
-    arm_data = bpy.data.armatures.new("SaberRig")
-    arm = bpy.data.objects.new("SaberRig", arm_data)
+    arm_data = bpy.data.armatures.new(label + "Rig")
+    arm = bpy.data.objects.new(label + "Rig", arm_data)
     bpy.context.collection.objects.link(arm)
     arm.show_in_front = True
     arm_data.show_names = True
@@ -83,6 +87,7 @@ def main():
     arm["zoid_axis_conversion"] = [list(row) for row in axis_conversion]
     arm["zoid_import_matrix"] = [list(row) for row in conversion]
     arm["zoid_rig_origin"] = list(origin)
+    arm["zoid_source"] = stem + ".json"
     arm["zoid_type"] = int(skeleton["zoid_type"])
     bpy.context.view_layer.objects.active = arm
     arm.select_set(True)
@@ -127,6 +132,9 @@ def main():
                 totals[index] += weight
     centroids = [s / t if t else None for s, t in zip(sums, totals)]
     lateral = max(abs(p.x) for p in centroids if p is not None) * 0.5
+    # Different body lengths make the original Saber thresholds unsuitable.
+    rear = min((root_inverse @ Vector(v)).z for v in verts)
+    tail_start = rear * 0.60 if custom else -5.0
     region_names = ("Front Left Leg", "Front Right Leg", "Rear Left Leg",
                     "Rear Right Leg", "Head and Neck", "Tail", "Body")
     for name in region_names:
@@ -142,7 +150,7 @@ def main():
             region = ("Front " if point.z >= 0 else "Rear ") + ("Left Leg" if point.x < 0 else "Right Leg")
         elif point.z > 3:
             region = "Head and Neck"
-        elif point.z < -5:
+        elif point.z < tail_start:
             region = "Tail"
         else:
             region = "Body"
@@ -161,15 +169,17 @@ def main():
             helpers.assign(bone)
     for region in region_names:
         if not weighted_regions.get(region):
+            if custom:
+                continue  # A model may lack a tail or a pair of legs.
             raise ValueError("region has no weighted joints: " + region)
         print(region, "weighted joints:", weighted_regions[region])
     print("Helpers:", sum(centroid is None for centroid in centroids))
 
-    mesh_data = bpy.data.meshes.new("SaberMesh")
+    mesh_data = bpy.data.meshes.new(label + "Mesh")
     polygons = [tuple(c[0] for c in face) for face in face_corners]
     mesh_data.from_pydata([Vector(v) - origin for v in verts], [], polygons)
     mesh_data.update()
-    mesh = bpy.data.objects.new("Saber", mesh_data)
+    mesh = bpy.data.objects.new(label, mesh_data)
     bpy.context.collection.objects.link(mesh)
     uv_layer = mesh_data.uv_layers.new(name="UV0")
     for poly, face in zip(mesh_data.polygons, face_corners):
@@ -187,14 +197,14 @@ def main():
     mesh.parent = arm
     mesh.matrix_parent_inverse = Matrix.Identity(4)
     mesh.matrix_basis = Matrix.Identity(4)
-    modifier = mesh.modifiers.new("SaberRig", "ARMATURE")
+    modifier = mesh.modifiers.new(label + "Rig", "ARMATURE")
     modifier.object = arm
     arm_data.display_type = "OCTAHEDRAL"
     bpy.context.view_layer.objects.active = arm
     bpy.ops.object.select_all(action="DESELECT")
     arm.select_set(True)
     bpy.ops.object.mode_set(mode="POSE")
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(root, "saber_rig.blend"))
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(root, stem + "_rig.blend"))
     print("Imported %d joints, %d vertices, %d triangles" %
           (len(joints), len(verts), len(mesh_data.polygons)))
 

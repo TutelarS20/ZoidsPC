@@ -89,6 +89,7 @@ u64 Zoid[16 * sizeof(ZoidState) / sizeof(u64)]; /* 16 zoids; was 16176 = 16 * 0x
 
 #ifdef ZOIDS_PORT64
 ZoidState *zoid_rt_at(s32 i) { return &((ZoidState *)Zoid)[i]; }
+s32 zoid_rt_type(s32 i) { return i >= 0 && i < 16 ? zoid_rt_at(i)->type : -1; }
 const char *zoid_rt_name(s32 i)
 {
     return i >= 0 && i < 16 ? ((ZoidState *)Zoid)[i].name : "";

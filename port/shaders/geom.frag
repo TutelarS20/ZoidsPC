@@ -56,7 +56,7 @@ layout(std140, set = 3, binding = 3) uniform Paint {
     vec4 control; // wear, logo, texture-map bits, real normals
     vec4 visor;   // RGB tint, mode (1 = tint, 2 = original colour)
     vec4 visor_uv[2]; // fallback per-model lens trapezoid (paint.c table), reference-atlas texels
-    vec4 visor_ctrl; // .x = visor_mask_valid (1 = sample paint_base.a, 0 = visor_uv trapezoid)
+    vec4 visor_ctrl; // x: visor mask, y: palette table row, z: 0 legacy / 1 full / 2 tones / 3 flat
 } paint;
 #define PAINT_WEAR_ENABLED 0
 #define PAINT_SPEC_STRENGTH wet.paint_tune[0].y
@@ -440,6 +440,38 @@ vec3 apply_visor(vec3 source, vec3 albedo, vec2 uv, float baked_mask)
 }
 #endif
 
+#ifdef ZOID_PAINT
+vec3 palette_tint(float gray, vec3 tint)
+{
+    return floor((gray <= 128.0 ? tint * gray / 128.0 :
+        tint + (255.0 - tint) * (gray - 128.0) / 127.0) + .5);
+}
+
+// Read IDs only at level-zero texel centres, preserving the model's wrap mode.
+// Interpolation happens on the reconstructed colour, never on the index.
+vec3 palette_texel(vec2 at, int row, int mode, out vec2 surface)
+{
+    ivec4 m = ivec4(round(textureLod(paint_mask0, (at+.5)/512.0, 0.0)*255.0));
+    int ch = m.b - 1;
+    if (m.a != 255 || ch < 0 || ch >= 8) {
+        surface = vec2(0.0, .75);
+        return vec3(m.rgb)/255.0;
+    }
+    surface = vec2(paint.color[ch].a, paint.rough[ch/4][ch%4]);
+    vec3 edited = palette_tint(float(m.r), round(paint.color[ch].rgb*255.0));
+    if (mode == 3) return edited/255.0;
+    vec3 curve = round(texelFetch(paint_mask1, ivec2(m.r,row+ch),0).rgb*255.0);
+    vec3 mid = round(texelFetch(paint_mask1, ivec2(128,row+ch),0).rgb*255.0);
+    vec3 value = curve + edited - palette_tint(float(m.r),mid);
+    if (mode == 1) {
+        vec3 pos = texelFetch(paint_mask1,ivec2(m.g,row+8),0).rgb;
+        vec3 neg = texelFetch(paint_mask1,ivec2(m.g+256,row+8),0).rgb;
+        value += round((pos-neg)*255.0);
+    }
+    return clamp(value/255.0,0.0,1.0);
+}
+#endif
+
 ivec4 sample_map(uint map, vec2 uv)
 {
     vec4 c;
@@ -462,19 +494,32 @@ ivec4 sample_map(uint map, vec2 uv)
             c.rgb = apply_visor(source_color, source_color, uv, base_sample.a);
             return ivec4(round(c * 255.0));
         }
-        vec4 masks[2] = vec4[2](texture(paint_mask0, uv), texture(paint_mask1, uv));
+        int mode = int(paint.visor_ctrl.z);
         bool paint_raw = (paint_flags & 1) != 0;
         bool paint_src = (paint_flags & 2) != 0;
         float detail = base_sample.r * (255.0/128.0);
         vec3 albedo = vec3(0.0);
         float metal = 0.0, roughness = 0.0;
-        for (int ch = 0; ch < 8; ch++) {
-            float weight = masks[ch/4][ch%4];
-            albedo += weight * paint.color[ch].rgb;
-            metal += weight * paint.color[ch].a;
-            roughness += weight * paint.rough[ch/4][ch%4];
+        if (mode > 0) {
+            vec2 at = uv*512.0-.5, blend = fract(at);
+            for (int i=0;i<4;++i) {
+                vec2 offset = vec2(i&1, i>>1);
+                vec2 w = mix(1.0-blend, blend, offset);
+                vec2 surface;
+                albedo += (w.x*w.y)*palette_texel(floor(at)+offset,int(paint.visor_ctrl.y),mode,surface);
+                metal += (w.x*w.y)*surface.x;
+                roughness += (w.x*w.y)*surface.y;
+            }
+        } else {
+            vec4 masks[2] = vec4[2](texture(paint_mask0, uv), texture(paint_mask1, uv));
+            for (int ch = 0; ch < 8; ch++) {
+                float weight = masks[ch/4][ch%4];
+                albedo += weight * paint.color[ch].rgb;
+                metal += weight * paint.color[ch].a;
+                roughness += weight * paint.rough[ch/4][ch%4];
+            }
+            albedo = clamp(albedo * detail, 0.0, 1.0);
         }
-        albedo = clamp(albedo * detail, 0.0, 1.0);
         if (paint_src) albedo = c.rgb;
         float lum = dot(albedo, vec3(.299,.587,.114));
 #if PAINT_WEAR_ENABLED
@@ -551,7 +596,7 @@ ivec4 sample_map(uint map, vec2 uv)
         }
         vec4 fixed_layer = texture(paint_fixed, uv);
         vec4 logo = texture(paint_logo, uv);
-        if (!paint_src) {
+        if (!paint_src && mode == 0) {
             albedo = mix(albedo, fixed_layer.rgb*(1.0-wear*.18), fixed_layer.a);
             albedo = mix(albedo, logo.rgb*(1.0-wear*.22), logo.a*paint.control.y);
         }
@@ -571,7 +616,7 @@ ivec4 sample_map(uint map, vec2 uv)
             float cc = pow(max(dot(cn, ph), 0.0), PAINT_CLEARCOAT_EXP) * PAINT_CLEARCOAT * rain_wet;
             albedo += vec3(cc) * step(0.0, dot(cn, pl));
         }
-        albedo = apply_visor(source_color, albedo, uv, base_sample.a);
+        albedo = apply_visor(mode > 0 ? albedo : source_color, albedo, uv, base_sample.a);
         c.rgb = clamp(albedo, 0.0, 1.0);
         // c.a remains the original GX texture's alpha.
     }
@@ -827,6 +872,18 @@ void main()
     }
 
     ivec4 result = ivec4(r[last_cdest].rgb, r[last_adest].a) & 255;
+#ifdef ZOID_PAINT
+    if ((uint(paint.control.z) & 256u) != 0u) {
+        // Native attachments use independent atlases. Keep their light and
+        // fine detail, with the secondary paint in recesses and primary on panels.
+        vec3 source = vec3(result.rgb) / 255.0;
+        float luma = dot(source, vec3(.299, .587, .114));
+        vec3 tint = mix(paint.color[1].rgb, paint.color[0].rgb, smoothstep(.035, .18, luma));
+        vec3 coated = tint * (luma / .34);
+        coated = mix(coated, vec3(luma), smoothstep(.38, .95, luma));
+        result.rgb = ivec3(round(clamp(mix(source, coated, .88), 0.0, 1.0) * 255.0));
+    }
+#endif
 
     // With a baked configuration that always passes, the driver folds this whole block
     // away, so no discard is reachable and early depth testing stays enabled.

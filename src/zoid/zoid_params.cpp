@@ -7,6 +7,7 @@ extern "C" {
 #include "ground_collision.h"
 #ifdef ZOIDS_PORT64
 #include "../../port/src/net_zoids_campaign.h"
+#include "../../port/src/mod/mod_api.h"
 #endif
 
 typedef struct PartDataS {
@@ -109,6 +110,10 @@ typedef struct AnimDataE {
 
 #define Zoid ((ZoidState *)Zoid)
 
+#ifdef ZOIDS_PORT64
+static_assert(__builtin_offsetof(ZoidState, armor) == ZS_1DE4, "farm defense");
+static_assert(__builtin_offsetof(ZoidState, field_1F04) == ZS_1DE8, "farm speed");
+#endif
 void zdCalcEpi(ZoidState *zoid)
 {
     ZoidDataE *data = &((ZoidDataE *)Tea_zoiddat)[zoid->type];
@@ -158,6 +163,13 @@ void zdCalc(ZoidState *zoid)
         }
         zdCalcMan(zoid, zoid->person);
         zdCalcEpi(zoid);
+#ifdef ZOIDS_PORT64
+        if (PORT_IS_VS3 && port_vs_variant(zoid->type))
+            OSReport("mods: combat stats id=%d hp=%d armor=%d speed=%d turn=%d radar=%d search=%d section=%d option=%d/%d\n",
+                     zoid->type, zoid->max_health, zoid->armor, zoid->field_1F04, zoid->field_20EC,
+                     (int)zoid->field_1EF8, (int)zoid->search_range, zoid->damages[0].maximum_health,
+                     zoid->option_energy, zoid->option_energy_max);
+#endif
         OSReport("add power z%d \222e=%d , \212i\223\254=%d \n", zoid->index,
                  zoid->bullet_power_bonus, zoid->melee_power_bonus);
     }

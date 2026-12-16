@@ -288,6 +288,8 @@ struct PortFarm {
     unsigned guide_tick[6];
     int slot_on;
     float slot[2];     /* projected mount point, in 4:3 design coordinates */
+    char palette_label[48];
+    unsigned char palette_rgb[8][3];
     int paint_shop_entry; /* SETTING accepts requests to open the paint workshop */
     /* each joint's origin on screen, dp in the 4:3 area (0..1440 x 0..1080), so the
        interface follows the game's slide animations (port_joint_screen, ttl_main.cpp):
@@ -309,12 +311,14 @@ struct PortFarm {
 void port_ui_farm(const struct PortFarm *f);
 enum { PORT_FARM_HEADER_ONLY = 7 };
 enum { PORT_TITLE_ENTRY = 1, PORT_TITLE_SETUP = 11, PORT_TITLE_GALLERY };
+enum { PORT_GUIDE_VARIANT = 10 };
 void port_menu_header(int title);
 
 enum { PAINT_SHOP_SELECT = 1, PAINT_SHOP_PRESET, PAINT_SHOP_COLORS, PAINT_SHOP_SAVE, PAINT_SHOP_CLOSE,
-       PAINT_SHOP_LENS };
+       PAINT_SHOP_LENS, PAINT_SHOP_PALETTE, PAINT_SHOP_MODE };
 typedef struct PortPaintShopCommand {
     int action, selected;
+    unsigned gear[30];
     char name[32];
     float rgb[8][3];
     float visor[4];
@@ -327,6 +331,10 @@ typedef struct PortPaintShopView {
     char zoids[30][64];
     char presets[48][32];
     int preset_count;
+    unsigned gear[30];
+    char mounts[30][48];
+    char palettes[26][32];
+    int palette_count, palette_index, palette_mode;
     char message[128];
     float rgb[8][3];
     int has_visor;

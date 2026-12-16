@@ -132,6 +132,13 @@ int port_launcher(int argc, char **argv)
     append_arg(cmd, sizeof cmd, "--child");
     STARTUPINFOA si = {sizeof si};
     PROCESS_INFORMATION pi;
+    /* Forward the launcher log to the game under CREATE_NO_WINDOW. */
+    if (SDL_getenv("ZOIDS_LOG_CAPTURED")) {
+        si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+        si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
+        si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+        si.dwFlags |= STARTF_USESTDHANDLES;
+    }
     // Keep an interactive terminal when launched from one, otherwise stay console-free.
     const DWORD flags = CREATE_SUSPENDED | (GetConsoleWindow() ? 0 : CREATE_NO_WINDOW);
     if (!CreateProcessA(exe, cmd, NULL, NULL, TRUE, flags, NULL, NULL, &si, &pi))

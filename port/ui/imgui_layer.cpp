@@ -832,6 +832,22 @@ void imgui_layer_build(unsigned w, unsigned h, int ox, int oy, int pw, int ph,
         const int preset = port_config_hud_palette();
         hud_palette_apply(layer.background, preset);
         hud_palette_apply(dl, preset, config_begin, config_end);
+        // Draw after the HUD palette transform to preserve the actual paint RGB.
+        const auto &paint = battle.farm.value;
+        if (!terminal && !garage.occluded && fresh(battle.farm.tick, now) &&
+            paint.screen == 1 && paint.palette_label[0]) {
+            const float x = 74.f - lt.edge_shift, y = 627.f;
+            dl->AddRectFilled(lt.to_px(x,y), lt.to_px(x+392,y+92), IM_COL32(6,18,30,218));
+            dl->AddText(ImGui::GetFont(), lt.len_px(26.f), lt.to_px(x+12,y+7),
+                        IM_COL32_WHITE, paint.palette_label);
+            for (int i=0; i<8; ++i) {
+                const auto *c = paint.palette_rgb[i];
+                float left = x+12+i*46;
+                dl->AddRectFilled(lt.to_px(left,y+42), lt.to_px(left+42,y+80),
+                                  IM_COL32(c[0],c[1],c[2],255));
+                dl->AddRect(lt.to_px(left,y+42), lt.to_px(left+42,y+80), IM_COL32(255,255,255,96));
+            }
+        }
         const auto loading = port_battle_loading_state();
         if (loading != PORT_LOAD_HIDDEN || port_frame_is_loading())
             as_battle_loading(dl, lt, now, loading == PORT_LOAD_HIDDEN ? PORT_LOAD_SOLO : loading, preset);

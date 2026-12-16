@@ -77,7 +77,13 @@ bool port_setting_paint_selected()
 
 extern "C" {
 int port_paint_preview_owned(const char *, int, const char *, float [8][3], int);
+int port_paint_preview_palettes(char [26][32], int *, int *);
+int port_paint_preview_palette(int, int, float [8][3]);
 const char *port_tr(const char *);
+void port_paint_preview_gear(unsigned [30], int);
+void sWeaponPosePortrait(ZoidState *);
+int port_paint_mount_part(const ZoidState *, int);
+void part_rt_copy_name(int, char *, int);
 void port_paint_preview_colors(const float [8][3]);
 int port_paint_preview_get_visor(float [4]);
 void port_paint_preview_set_visor(const float [4]);
@@ -104,6 +110,7 @@ static void garage_draw_preview_model(ZoidState *temp)
         sMakeMatrix(temp->joint);
     }
     jobjDispAll(temp->joint);
+    sWeaponPosePortrait(temp);
     sWeaponDispZoid(temp);
 }
 
@@ -149,6 +156,15 @@ static bool paint_shop_command(PortPaintShopView &view, const PortPaintShopComma
     bool saved_paint = false;
     if (cmd.action == PAINT_SHOP_SELECT && cmd.selected >= 0 && cmd.selected < view.count) {
         view.selected = cmd.selected;
+    } else if (view.ready && (cmd.action == PAINT_SHOP_PALETTE || cmd.action == PAINT_SHOP_MODE)) {
+        int index = cmd.action == PAINT_SHOP_PALETTE ? cmd.selected : -1;
+        int mode = cmd.action == PAINT_SHOP_MODE ? cmd.selected : (view.palette_mode ? view.palette_mode : 1);
+        OSReport("Workshop: %s palette=%d mode=%d count=%d\n",
+                 Tea_zoiddat[type].file, index, mode, view.palette_count);
+        if (port_paint_preview_palette(index, mode, view.rgb)) {
+            view.message[0] = 0;
+            ++view.revision;
+        }
     } else if (cmd.action == PAINT_SHOP_PRESET && view.ready) {
         view.ready = port_paint_preview_owned(Tea_zoiddat[type].file,
                                                color, cmd.name, view.rgb, owner);
@@ -162,6 +178,8 @@ static bool paint_shop_command(PortPaintShopView &view, const PortPaintShopComma
     } else if ((cmd.action == PAINT_SHOP_COLORS || cmd.action == PAINT_SHOP_SAVE) && view.ready) {
         memcpy(view.rgb, cmd.rgb, sizeof view.rgb);
         port_paint_preview_colors(view.rgb);
+        memcpy(view.gear, cmd.gear, sizeof view.gear);
+        port_paint_preview_gear(view.gear, 1);
         if (view.has_visor) {
             memcpy(view.visor, cmd.visor, sizeof view.visor);
             port_paint_preview_set_visor(view.visor);
@@ -169,7 +187,7 @@ static bool paint_shop_command(PortPaintShopView &view, const PortPaintShopComma
         if (cmd.action == PAINT_SHOP_SAVE) {
             const bool refresh_presets = port_paint_preview_save(cmd.name);
             if (refresh_presets) saved_paint = true;
-            strcpy(view.message, refresh_presets ? "Preset saved and applied to your Zoid."
+            strcpy(view.message, refresh_presets ? (cmd.name[0] ? "Preset saved and applied to your Zoid." : "Applied to this Zoid.")
                 : "Could not save. Use letters, numbers, - or _, and check paint.ini.");
         }
         else view.message[0] = 0;
@@ -229,6 +247,16 @@ void port_paint_shop_run(bool pad_confirm)
             ZoidInitC(temp, save.owned_zoids[slot], save.zoid_color[slot]);
             if (temp->joint) mount_owned_portrait(temp, save, slot);
             dspLoadF = old_loading;
+            for (auto &label : view.mounts) label[0] = 0;
+            for (int m = 0; temp->joint && m < 30; ++m) {
+                const int part = port_paint_mount_part(temp, m);
+                if (part < 0) continue;
+                char *label = view.mounts[m];
+                label[0] = '0' + (m+1)/10;
+                label[1] = '0' + (m+1)%10;
+                label[2] = ' ';
+                part_rt_copy_name(part, label+3, sizeof view.mounts[m]-3);
+            }
             view.ready = temp->joint && port_paint_preview_owned(
                 Tea_zoiddat[save.owned_zoids[slot]].file, save.zoid_color[slot], 0, view.rgb, port_paint_hangar_owner(&save, slot));
             view.has_visor = view.ready && port_paint_preview_get_visor(view.visor);
@@ -239,11 +267,19 @@ void port_paint_shop_run(bool pad_confirm)
             paint_shop_presets(view);
             refresh_presets = false;
         }
+        view.palette_count = view.ready ? port_paint_preview_palettes(
+            view.palettes, &view.palette_index, &view.palette_mode) : 0;
+        if (view.palette_mode) view.has_visor = 0;
+        if (view.ready) port_paint_preview_gear(view.gear, 0);
         port_ui_paint_shop_publish(&view);
         port_paint_shop_frame(temp);
         sPadAll();
         if (sPad1->field_5E) break;
-        if (!port_ui_paint_shop_take(&cmd)) continue;
+        if (!port_ui_paint_shop_take(&cmd)) {
+            if (!sPad1->field_60 || view.palette_count <= 0) continue;
+            cmd.action = PAINT_SHOP_PALETTE;
+            cmd.selected = (view.palette_index + 1) % view.palette_count;
+        }
         if (cmd.action == PAINT_SHOP_CLOSE) break;
         const int slot = slots[selected];
         if (paint_shop_command(view, cmd, save.owned_zoids[slot], save.zoid_color[slot],
@@ -264,7 +300,7 @@ void port_paint_shop_run(bool pad_confirm)
     if (saved_paint && !online) port_queue_painted_portraits();
     /* Resume the current menu's input iteration without replaying the close. */
     sPad1->pressed_a = 0;
-    sPad1->field_5E = 0;
+    sPad1->field_5E = sPad1->field_60 = 0;
     sPad1->field_5C = sPad1->field_61 = sPad1->field_62 = 0;
 }
 

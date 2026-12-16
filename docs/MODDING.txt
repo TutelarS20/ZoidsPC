@@ -6,6 +6,20 @@ This guide covers the mod loader in the PC port. A mod is a folder containing a 
 
 Mods are folders, not executable plugins. The game reads their manifest and applies supported changes through its game command interface. A mod can target Battle Legends (`bl`), Zoids VS III (`vs3`), or both. The folder name is used for its setting in `zoids_pc.ini`.
 
+## Mod Workshop
+
+Open **Mod Workshop** in the launcher, or run `zoids_launcher.exe --workshop`. Search the curated list, install a mod and check its Enabled box. The launcher uses the same [files] mods_dir and [mods] toggles as the game. A new mod is enabled by default unless its key is already disabled. Save protection is unchanged. Close any separate game session before changing mods.
+
+The launcher checks [the main branch catalog](https://github.com/krisis111/ZoidsPC/tree/main/port/assets/ui/workshop) over HTTPS when opened or refreshed. A bundled copy under ui/workshop works offline. If the remote index is unavailable, examples can still download from docs/examples/mods on GitHub using the bundled hashes. The source indicator describes the catalog. A download from a live catalog that fails verification leaves the installed files in place.
+
+Updates and **Move to backup** preserve the old folder as `<mods_dir>/.workshop-<unique suffix>/<id>`. A manual installation requires explicit confirmation to move it. To restore a backup, close the game, move the current version aside and copy the backed-up folder directly into mods_dir. The .workshop receipt records the installed package identity. It does not monitor manual edits.
+
+### Maintaining the GitHub catalog
+
+1. Prepare a complete mod under `port/assets/ui/workshop/<id>` with a lower-case ASCII ID. Include only mod.ini, optional README.md and LICENSE.txt, models/*.zmesh and textures/*.png. Workshop packages exclude scripts, executables, game files and Blender projects. For an example entry the same bytes must also exist under docs/examples/mods.
+2. Register a short description in `port/tools/workshop_catalog.py`. Increment the manifest version on changes. Run `python -I port/tools/workshop_catalog.py` from the repository root. This regenerates catalog.txt and the SHA-256 of each file. Keep the catalog and its files together in the same revision on main. Hashes check integrity against the curated list. Repository write access controls publication.
+3. Build zoids_launcher. Run `zoids_launcher.exe --workshop-test <scratch-directory>` to test the bundled files and isolated install lifecycle. Use `--workshop-online-test` to also download the GitHub example. These tests create a unique scratch subfolder and do not edit the installed profile.
+
 ## Installing a mod
 
 1. Close the game.
@@ -21,7 +35,7 @@ mods_dir = my-mods
 
 The path may be relative to the executable or absolute. The default is `mods`.
 
-The Mods tab lists mods, shows errors, lets you enable or disable mods, changes the save-protection setting, and opens the mods folder. Changes to a mod toggle apply on the next battle. Lua scripts are loaded at battle start.
+The Mods tab lists mods, shows errors, lets you enable or disable mods, changes the save-protection setting, and opens the mods folder. Variant toggles apply on the next entry to local VS or a local VS III campaign. Battle overrides apply on the next battle. Lua scripts are loaded at battle start.
 
 ## Making a data mod
 
@@ -43,6 +57,108 @@ Create `mods/my-first-mod/mod.ini`. Each manifest needs `[mod]` with a non-empty
 The `<zoid>` part of a section can be a numeric Zoid ID or a catalog name/model name. Names are case-insensitive; in a section name, use underscores for spaces (for example, `liger_zero`). If a name matches more than one catalog entry, use its numeric ID. Part names are case-insensitive; ambiguous part names also need a numeric ID. Unknown IDs and unsupported keys or values are reported as errors.
 
 Mods are sorted by increasing `load_order`, then alphabetically by folder name. For a field set by multiple mods, the later mod wins. The game logs conflicts and names the winning mod.
+
+### Local VS III variants
+
+Copy `mods/reinforced_command_wolf/` into the game's mods directory. Use a build with variant support. The v0.1.12-alpha release predates this feature. Enable the mod before entering **VS MODE**, then open **ENTRY**, select the Zoid portrait and move up from the first row.
+
+```ini
+[mod]
+name = Reinforced Command Wolf
+version = 1.0
+game = vs3
+
+[variant]
+id = 160
+based_on = 12
+name = REINFORCED COMMAND WOLF
+health = 2000
+armor = 120
+```
+
+Use one `[variant]` per folder and set `game = vs3`. Set `id = auto` or omit it to allocate a free catalog row. Explicit free IDs such as 160, 170 and 180 remain supported. Required fields are a numeric `based_on` (0 through 159 with an installed model), and a nonempty display `name` of up to 30 bytes. Use short ASCII names for the original menus. Optional `health` (1 through 32767) and `armor` (1 through 9999) default to the base values. Equipment can modify the displayed stats.
+
+Both sides of the default local VS roster can select the new ID. The base keeps its own stats and supplies the model, animations and default equipment. ENTRY and SETUP render a cached portrait from the mounted variant. The original picture is the fallback if capture fails. If the base ID is missing, it is also offered when space permits. Existing VS presets are preserved. The example uses Command Wolf 12 (1700 HP, 100 armor), distinct from VS preset 212.
+
+The loader skips occupied rows and missing models. For duplicate IDs the last enabled valid manifest in load order wins as a whole. Check the game log for conflicts. The roster is rebuilt on entry to VS and the catalog is restored on return to the title. Disable the folder in **OPTION → MODS** or set `reinforced_command_wolf = 0` under `[mods]` and reenter VS. Variants are excluded from online rosters.
+
+### Local VS III campaigns
+
+* Zoids Battle offers enabled variants in SHOP at the base price when the base has a positive price. Buying one consumes a normal inventory slot. Reinforced Command Wolf costs 17,000 BP.
+* Mission has no shop. In FARM > ENTRY, open the Zoid list and highlight an owned base or variant. Press X (VARIANT) to cycle the chassis in that slot, preserving color and equipment. Repeat to return to the base. Use SETTING for customization.
+* Enable mods before loading. The native card stores the base ID. A versioned ZMV1 extension in the same sector identifies variants by folder name and verifies the record and slot. Renaming the folder, disabling the mod, changing its base or losing the extension restores the standard model. Saving over the slot in that state keeps the standard model. Use another slot to preserve the variant.
+* This applies to local VS III only. Battle Legends and network campaigns are excluded. Existing save protection for other gameplay mods still applies.
+
+### Validation and compatibility
+
+Use **Mod Workshop → Validate installed mods**. This checks manual and Workshop folders against the installed VS III model archive, the joint path in each mesh, replacement targets, material ranges, atlas files, PNGs, explicit ID conflicts and dependencies. For an automated report run `zoids_launcher.exe --validate-mods zoids_pc.ini report.txt`. Exit codes are 0 for success, 1 for findings and 2 for a failed scan. Use a fresh report path.
+
+```ini
+[mod]
+name = Wolf Preview
+game = vs3
+version = 1.1
+min_engine = 1.0.0
+
+[dependencies]
+reinforced_command_wolf = 1.3
+
+[variant]
+id = auto
+based_on = 12
+name = WOLF PREVIEW
+```
+
+The optional min_engine refers to the mod engine (currently 1.0.0). The launcher release number is independent. Use one to three numeric components from 0 to 999. Up to 16 dependency keys name enabled mod folders and specify minimum versions. Missing, inactive, incompatible, outdated and cyclic requirements prevent activation. Existing load_order still controls overrides.
+
+The local roster has 30 positions, including 19 default Zoids. Up to 11 variants can register. Unlocks can reduce the remaining space. Auto IDs use empty model rows, reserve explicit IDs first and can change between VS sessions. Rows 143, 197 and 198 are reserved. Return to the title and reenter VS after editing mods.
+
+### Replacing original geometry
+
+In the Blender sidebar use **Sustituir (jN_dM)** on a bound object. Leave it empty for additive geometry. Use the reference OBJ group prefix, for example j26_d2 for all polygons of the third display object on joint 26. A mirrored mesh can target a different object. The new mesh retains its own animation joint. Only a successfully loaded replacement hides the original during detailed rendering and portrait capture.
+
+```ini
+[attachments]
+plate = replace:0/6/0/0@2:0/6/0/2/0/3/0/0
+```
+
+The first path and zero-based object index choose what to hide. The final path must match the exported mesh. The shorter form `replace:0/6/0/0` hides geometry on the mounting joint. Replacement operates on complete display objects, so inspect the reference OBJ to see which surfaces share a group. The Blender project JSON also accepts "id": "auto", "min_engine": "1.0.0" and "dependencies": {"reinforced_command_wolf": "1.3"}.
+
+### Rigid attachments for local variants
+
+Use Blender 5.3 with port/tools/zoids_parts.py and a prepared rig. Keep zoids_project.json beside the .blend, with folder, name, version, id, based_on, display_name, optional health and armor, and a pairs array. Each pair such as ["j35","j53","Z"] names two E2 joints and a reflection axis in their local frames. Pairs depend on the base model. Use an empty array for single pieces.
+
+The ZoidsPC sidebar exports up to 32 rigid MOD_PARTS meshes. Each key is a unique ASCII stem (letters, digits, underscores or hyphens, up to 63 characters). Its value is the path from the base root using zero-based child ordinals, or `root`. This example follows the two upper front legs of model a04.
+
+```ini
+[attachments]
+front_a = 0/6/0/2/0/3/0
+front_b = 0/6/0/2/0/5/0
+```
+
+Each entry requires models/<stem>.zmesh. ZVM1 stores the four-byte signature, little-endian uint32 base ID, vertex count and depth, 32 bytes of child indices padded with zeros, then joint-local float32 XYZ triangles (maximum 4096 triangles per part). The loader checks the base and embedded path against the manifest. Without entries, models/parts.zmesh remains supported. Mirror and empty transforms are baked at export.
+
+### Variant salvo in local VS III
+
+On a bound source mesh set the pod part ID in the Blender ZoidsPC panel. Zero disables gameplay for this mesh. A mirrored copy inherits the source settings. Use the same-bone mirror only when the joint's local Z is the lateral axis. The exporter accepts one group with one or two pods and generates the following section using the file stems from [attachments].
+
+```ini
+[salvo]
+part = 70
+per_pod = 8
+pod1 = p06_Pod_lateral_j47
+pod2 = p07_Pod_lateral_j47_j47
+```
+
+This adds a selectable battle group in a free slot (groups 4 through 9). The installed part supplies the native name, ammo, lock, projectile and primary firing animation. Use a compatible VS III missile part with trace 1 and firing animation 2. Part 70 was tested. Its stock model is hidden. Each firing cycle emits up to 1–8 projectiles per mesh along the bone's local +X from the mesh bounds. Both sides share the donor ammunition and alternate when the pool or ammo runs low. The extra group is temporary and has no garage, shop or save entry. Check game.log for the mounted group and actual spawn counts.
+
+The current Blender exporter writes ZVM2. Use a Principled BSDF with a solid Base Color or a flat, repeating Image Texture connected directly to Base Color. Unwrap the mesh first. Leave Vector unconnected for the render UV layer or use a UV Map or Texture Coordinate UV output. Assign material slots to faces in Edit Mode. Metallic and Roughness sliders approximate the finish under the runtime lighting. Bake procedural color networks to a single image. Alpha, emission, normal and other PBR maps are unsupported.
+
+For a single 512x512 CMPR atlas, run python -I tools/port/uvmask/zoid_materials.py DATA MODEL OUT, then blender -b CLEAN.blend --python-exit-code 1 -P port/tools/zoid_blender_atlas.py -- OUT B NEW.blend. Use absolute paths for OUT and NEW.blend, a matching unmodified E2 template with the original OBJ and a letter present in the game. The script packs the installed color schemes, restores face assignments and keeps HSD material fields as metadata. The BSDF and runtime finish approximate the original lighting.
+
+Assign a prepared material such as a04 B | HSD 1 to your part and place its render UVs over the desired region. The tagged image uses ZVM2 image codes 129 to 154 for A through Z of the installed base model, independent of player paint. Codes 1 through 32 still select external PNGs. Use a build with installed atlas support. Keep the template, extracted images and game data private. Loading a separate PNG as a new image instead of using the tagged material bundles it with the mod.
+
+Keep the generated textures/base_01.png through textures/base_32.png alongside models and mod.ini. Shared images export once. Each image is limited to 2048 per side and the variant to 16,777,216 pixels. ZVM2 keeps the ZVM1 header layout with a new signature and appends one float32 UV pair per vertex after XYZ, then a uint32 material group count (1–32). Each group stores an exclusive uint32 vertex end followed by six bytes (sRGB red, green, blue, metallic, roughness, image number or zero for solid). UVs use a top-left image origin. Missing or invalid referenced textures reject the affected mesh and produce a log message. The detailed combat model still accepts ZVM1 in neutral gray.
 
 ### Loadout example
 
