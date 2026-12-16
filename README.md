@@ -10,7 +10,7 @@ Play **Zoids VS III** on PC. Add **Battle Legends** to unlock its story in Missi
 
 ## Paint Workshop and local mods
 
-In local VS III SETTING, press X to cycle the selected Zoid's palettes. Open Paint Workshop to edit the eight colors and customize mounted parts. Choose Apply to save to this unit, or enter a preset name to reuse your design. The V8 catalog includes 483 palettes across 83 models. Online play sends the classic body colors only.
+In local VS III SETTING, press X to cycle the selected Zoid's palettes. Open Paint Workshop to edit the eight colors and customize mounted parts. Choose Apply to save to this unit, or enter a preset name to reuse your design. The catalog includes 483 palettes across 83 models. Online play sends the classic body colors only.
 
 Open Mod Workshop in the launcher to install Reinforced Command Wolf 1.4 for local play. Read [the mod guide](docs/MODDING.txt) before loading a save with a variant.
 
