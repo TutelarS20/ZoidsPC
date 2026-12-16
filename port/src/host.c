@@ -500,9 +500,52 @@ void port_sleep_ticks(long long ticks)
 #endif
 }
 
+#if defined(ZOIDS_QA_FARM_SAMPLE) && defined(_WIN64) && defined(__x86_64__)
+static DWORD WINAPI qa_farm_sample(void *ctx) {
+    int render=(uintptr_t)ctx & 1; ctx=(void*)((uintptr_t)ctx & ~(uintptr_t)1);
+    HANDLE thread=(HANDLE)ctx;
+    uintptr_t base=(uintptr_t)GetModuleHandleA(NULL);
+    for (;;) {
+        Sleep(4);
+        CONTEXT c={0}; c.ContextFlags=CONTEXT_CONTROL;
+        if (SuspendThread(thread)==(DWORD)-1) return 0;
+        int ok=GetThreadContext(thread,&c);
+        uintptr_t ips[12]; int num=0;
+        if(ok) {
+            uintptr_t *ptr=(uintptr_t*)c.Rsp;
+            int max=(4096-(c.Rsp&4095))/8;
+            for(int j=0;j<max && j<160 && num<12;j++) {
+                if(ptr[j]>=base+4096 && ptr[j]<base+0x4a8000) ips[num++]=ptr[j]-base;
+            }
+        }
+        ResumeThread(thread);
+        char stack[256]={0}; int off=0;
+        for(int j=0;j<num;j++) off+=snprintf(stack+off,sizeof stack-off," %llx",(unsigned long long)ips[j]);
+        if(ok) port_log(render?"QART %s\n":"QAST %s\n",stack);
+        if (ok && c.Rip>=base && c.Rip-base<0x8000000) port_log(render?"QARP %llx\n":"QAPC %llx\n",(unsigned long long)(c.Rip-base));
+    }
+}
+void qa_render_sample(void) {
+    static int started;
+    if(!started && getenv("QA_FARM_SAMPLE")){
+        started=1;
+        HANDLE t=OpenThread(THREAD_GET_CONTEXT|THREAD_SUSPEND_RESUME,FALSE,GetCurrentThreadId());
+        if(t) CloseHandle(CreateThread(NULL,0,qa_farm_sample,(void*)((uintptr_t)t | 1),0,NULL));
+    }
+}
+#endif
+
 /* called once per retrace by VIWaitForRetrace: the window shows the frame (port/src/window.c) */
 void port_present_frame(void)
 {
+#if defined(ZOIDS_QA_FARM_SAMPLE) && defined(_WIN64) && defined(__x86_64__)
+    static int sample_started;
+    if (!sample_started && getenv("QA_FARM_SAMPLE")) {
+        sample_started=1;
+        HANDLE t=OpenThread(THREAD_GET_CONTEXT|THREAD_SUSPEND_RESUME,FALSE,GetCurrentThreadId());
+        if (t) CloseHandle(CreateThread(NULL,0,qa_farm_sample,t,0,NULL));
+    }
+#endif
     port_window_present();
     extern volatile long long g_port_frame_counter;
     g_port_frame_counter++;

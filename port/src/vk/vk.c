@@ -135,6 +135,10 @@ int port_vk_prepare_swapchain(void)
 
 int port_vk_frame(void)
 {
+#if defined(ZOIDS_QA_FARM_SAMPLE) && defined(_WIN64) && defined(__x86_64__)
+    extern void qa_render_sample(void);
+    qa_render_sample();
+#endif
     int rc = port_window_threaded() ? 1 : port_vk_prepare_swapchain();
     if (rc <= 0) return rc;
     if (!port_gfx_apply_vk_upscaler(&core, &swapchain)) return -1;

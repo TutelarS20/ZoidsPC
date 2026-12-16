@@ -903,7 +903,9 @@ static f32 sColPtN_vs3(Vec3 *start, Vec3 *end, GroundMask *mask, u16 *polygon)
 void sAtack_vs3(Missile3 *missile)
 {
     Vec3 current, previous;
-    GroundMask mask = {{0, 0, 1, 0}};
+    // BL story runs on VS III, but its cover uses the original sAtack material mask.
+    GroundMask mask = PORT_IS_BL_CAMPAIGN ? GroundMask{{255, 0, 0, 0}}
+                                          : GroundMask{{0, 0, 1, 0}};
     u16 polygon;
     f32 distance;
     int i;

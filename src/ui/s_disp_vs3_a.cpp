@@ -788,13 +788,33 @@ void s1pWpTgt__vs3(WeaponCamera *disp, ZoidState *zoid, s32 mount)
 {
     if (net_zoids_arena_active() ||
         (net_mission() == 21 && net_role() != NET_OFF && GameMode.game_type == 4)) {
-        // A neutral centre marker needs no target or replicated lock state.
-        if (!zoid || !dsp1p || !dsp1p->models[14] ||
-            !zb_manual_reticle(zoid - Zoid, mount)) return;
+        if (!disp || !zoid || !dsp1p || !dsp1p->models[14]) return;
+        // Guests already draw replicated locks in s1pTarget_vs3.
+        if (!zb_join_visual_active() && net_role() != NET_JOIN) {
+            ZbSight sights[4 * 20];
+            int count = zb_homing_sights(zoid - Zoid, mount, sights, 4 * 20);
+            for (int i = 0; i < count; ++i) {
+                const auto &s = sights[i];
+                Vec3 pos = {s.position[0], s.position[1], s.position[2]};
+                s32 xy[2];
+                if (!sCameraPt2d((CameraState2 *)disp, &pos, xy)) continue;
+                HSD_JObj *ring = GetChild(dsp1p->models[14], 0, s.locked ? 1 : 0, -1, -1, -1);
+                if (!ring) continue;
+                if (s.locked) ++disp->target_marker_count;
+                HSD_JObjSetTranslateX(ring, (xy[0] - 320) / 10.f);
+                HSD_JObjSetTranslateY(ring, (240 - xy[1]) / 10.f);
+                jobjDisp(ring);
+            }
+        }
+        float aim[3];
+        if (!zb_manual_reticle(zoid - Zoid, mount, aim)) return;
+        Vec3 position = {aim[0], aim[1], aim[2]};
+        s32 pt[2];
+        if (!sCameraPt2d((CameraState2 *)disp, &position, pt)) return;
         HSD_JObj *marker = GetChild(dsp1p->models[14], 0, 3, -1, -1, -1);
         if (!marker) return;
-        HSD_JObjSetTranslateX(marker, 0.f);
-        HSD_JObjSetTranslateY(marker, 0.f);
+        HSD_JObjSetTranslateX(marker, (pt[0] - 320) / 10.f);
+        HSD_JObjSetTranslateY(marker, (240 - pt[1]) / 10.f);
         jobjDisp(marker);
         return;
     }

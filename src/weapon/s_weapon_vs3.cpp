@@ -792,7 +792,32 @@ int zb_weapon_distances(int slot, float *body_to_model, float *mount_to_model)
     return count;
 }
 
-bool zb_manual_reticle(int slot, int mount)
+// Read the animated sight positions without letting a HUD draw clear locks.
+int zb_homing_sights(int slot, int mount, ZbSight *out, int capacity)
+{
+    if (slot < 0 || slot >= 16 || mount < 0 || mount >= 20) return 0;
+    const auto &z = Zoid[slot];
+    if (!z.weapon_mounts[mount].active) return 0;
+    int count = 0;
+    for (const auto &entry : z.weapon_mounts[mount].entries) {
+        if (!entry.active || entry.slot < 0 || entry.slot >= 30) continue;
+        const int pool = z.weapon_slots[entry.slot].weapon;
+        if (pool < 0 || pool >= 100) continue;
+        const auto &w = sWeapon[pool];
+        if (!w.active || w.owner != &z || w.bullet_kind != 1) continue;
+        for (int i = 0; i < w.marker_count && i < 20 && count < capacity; ++i) {
+            const auto &m = w.markers[i];
+            if (!m.joint || (!m.target && !m.source && m.object_index == -1)) continue;
+            if (m.target && (!m.target->joint || m.target->death_started ||
+                m.target->stel_state == 2 || (unsigned)m.target->index >= 16 ||
+                z.distances[m.target->index] > w.range)) continue;
+            out[count++] = {{m.position[0], m.position[1], m.position[2]}, m.locked != 0};
+        }
+    }
+    return count;
+}
+
+bool zb_manual_reticle(int slot, int mount, float aim[3])
 {
     if (slot < 0 || slot >= 16 || mount < 0 || mount >= 20) return false;
     const auto &z = Zoid[slot];
@@ -801,10 +826,29 @@ bool zb_manual_reticle(int slot, int mount)
         if (!entry.active || entry.slot < 0 || entry.slot >= 30) continue;
         const int pool = z.weapon_slots[entry.slot].weapon;
         if (pool < 0 || pool >= 100) continue;
-        const auto &w = sWeapon[pool];
-        if (w.active && w.owner == &z &&
-            (w.bullet_kind == 0 || w.bullet_kind == 2 || w.bullet_kind == 6))
-            return true;
+        auto &w = sWeapon[pool];
+        if (w.owner != &z || (w.bullet_kind != 0 && w.bullet_kind != 2 &&
+                              w.bullet_kind != 6)) continue;
+        if (!w.active) continue;
+        // The replica follows the mount but does not simulate its aiming angles.
+        // Use the selected Zoid's current pose on both peers.
+        if (z.target_pending && (unsigned)z.target_slot < 16) {
+            auto *target = (HSD_JObj *)Zoid[z.target_slot].camera_joint;
+            if (target && !Zoid[z.target_slot].death_started &&
+                Zoid[z.target_slot].stel_state != 2) {
+                for (int axis = 0; axis < 3; ++axis)
+                    aim[axis] = target->matrix[axis][3];
+                return true;
+            }
+        }
+        if (!replica_weapon_model(w)) continue;
+        Vec3 point = {};
+        if (!(w.bullet_kind == 2 ? sWeaponGetBarrelParabola(&w, &point, 0.f)
+                                 : sWeaponGetBarrel(&w, &point, 0.f))) continue;
+        aim[0] = point.x;
+        aim[1] = point.y;
+        aim[2] = point.z;
+        return true;
     }
     return false;
 }

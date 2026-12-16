@@ -25,7 +25,12 @@ int zb_present_motion(int slot, const ZbMotion *motion, int bind);
 void zb_capture_pilot_hud(int slot, ZbHud *out);
 void zb_present_target(int slot, int target);
 void zb_update_camera_projections(void);
-bool zb_manual_reticle(int slot, int mount);
+bool zb_manual_reticle(int slot, int mount, float aim[3]);
+struct ZbSight {
+    float position[3];
+    bool locked;
+};
+int zb_homing_sights(int slot, int mount, ZbSight *out, int capacity);
 void zb_capture_weapon_hud(int slot, ZbHud *out);
 int zb_camera_lock_match(const void *camera, const float aim[3], const float target[3]);
 void zb_present_weapon_mounts(void);
