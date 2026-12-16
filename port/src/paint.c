@@ -787,7 +787,9 @@ int port_paint_preview_save(const char *name)
     PaintRule previous = rule ? *rule : (PaintRule){0};
     if (!rule_apply_set(rules, preview.info.owner, preview.info.model, spec, spec)) return 0;
     if (rules_file_save(*name ? name : NULL, spec)) {
-        rules_file_load();
+        // An inline palette is already applied above. Only a named preset
+        // can change other rules or the preset list.
+        if (*name) rules_file_load();
         return 1;
     }
     SDL_LockSpinlock(&rule_lock);

@@ -318,12 +318,11 @@ def check_zoids_result(logs, rounds, outcome=None, reason=None):
                    if (m := re.fullmatch(pattern, line))] for log in logs]
     if len(host) != rounds or host != join:
         raise RuntimeError(f"Missing or unequal result panel data: {host} vs {join}")
-    for log in logs:
-        timing = [tuple(map(int, match.groups())) for line in log
-                  if (match := re.fullmatch(r"ZOIDS BATTLE: result delay_ms=(\d+) orbit=(\d+)", line))]
-        if len(timing) != rounds or any(delay < 1000 or orbit != (row[1] in (2, 3))
-                                        for (delay, orbit), row in zip(timing, host)):
-            raise RuntimeError(f"Unexpected online result delay or camera: {timing}")
+    timing = [tuple(map(int, match.groups())) for line in logs[0]
+              if (match := re.fullmatch(r"ZOIDS BATTLE: freeze outcome=(\d+) live_ticks=(\d+)", line))]
+    expected = [(row[1], {3: 300, 2: 120}.get(row[1], 181)) for row in host]
+    if timing != expected:
+        raise RuntimeError(f"Unexpected online result timing: {timing} vs {expected}")
     motor = [tuple(map(int, pair)) for line in logs[0] for pair in re.findall(
         r"ZOIDS BATTLE: motor Result=\d+ reason=\w+ sim_tick=(\d+) alive=\w+ timer=(\d+)", line)]
     if motor != [row[3:5] for row in host]:

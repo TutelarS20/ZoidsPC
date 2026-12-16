@@ -3,6 +3,8 @@
 #include "net_squad_progress.h"
 #include "net_zoids_wire.h"
 
+enum { ROUTE_OPEN, ROUTE_SELECTED, ROUTE_RESUMED };
+
 typedef struct {
     unsigned revision, ack[STOCK_SEATS];
     uint8_t result[STOCK_SEATS], order[SQUAD_ORDER_BYTES];

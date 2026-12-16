@@ -862,19 +862,6 @@ void zb_update_camera_projections(void)
     }
 }
 
-int zb_camera_lock_match(const void *camera, const float aim[3], const float target[3])
-{
-    auto *cam = (CameraState2 *)camera;
-    if (!cam->cobj) return 0;
-    auto &view = cam->view;
-    auto &projection = cam->projection;
-    auto &viewport = cam->viewport;
-    f32 ax, ay, az, bx, by, bz;
-    GXProject(aim[0], aim[1], aim[2], view, projection, viewport, &ax, &ay, &az);
-    GXProject(target[0], target[1], target[2], view, projection, viewport, &bx, &by, &bz);
-    return az >= 0.f && az < 1.f && bz >= 0.f && bz < 1.f &&
-           ax >= bx - 10.f && ax <= bx + 10.f && ay >= by - 10.f && ay <= by + 10.f;
-}
 #endif
 
 void sCameraShadowAll(void)

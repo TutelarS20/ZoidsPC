@@ -595,7 +595,6 @@ void s1pTarget_vs3(CameraState2 *camera, ZoidState *zoid)
         if (hud) {
             if (other->health <= 0) continue;
             if (hud->in_range & (1u << i)) flags |= 4;
-            if (hud->locked & (1u << i)) flags |= 2;
             if (hud->target == i) flags |= 16;
         } else {
             if (zoid->attack_in_range[i] == 1)
@@ -699,7 +698,7 @@ void s1pWp1TgtStraight_vs3(WeaponCamera *camera, StraightWeapon *weapon, f32 dis
     if (net_mission() == 21 && net_role() != NET_OFF &&
         GameMode.game_type == 4) {
         target_joint = mission_target_joint(owner);
-    } else if (owner && owner->target_pending) {
+    } else if (owner && owner->target_pending && owner->target_slot < 16) {
         target = &Zoid[owner->target_slot];
         target_joint = target->camera_joint;
     }
@@ -727,6 +726,7 @@ void s1pWp1TgtStraight_vs3(WeaponCamera *camera, StraightWeapon *weapon, f32 dis
     }
     if (weapon->range < distance)
         jobj = normal;
+    if (zb_record_sight(pt[0], pt[1], jobj == lock ? 1 : 3)) return;
     if (jobj == lock)
         camera->target_marker_count++;
     HSD_JObjSetTranslateX(jobj, x);
@@ -775,6 +775,7 @@ void s1pWp1TgtParabola_vs3(WeaponCamera *camera, ParabolaWeapon *weapon, f32 dis
         f32 dy = y - (240 - target_pt[1]) / 10.0;
         jobj = (fabsf(&dx) <= 1.0f && fabsf(&dy) <= 1.0f) ? lock : normal;
     }
+    if (zb_record_sight(pt[0], pt[1], jobj == lock ? 1 : 3)) return;
     if (jobj == lock)
         camera->target_marker_count++;
     HSD_JObjSetTranslateX(jobj, x);
@@ -786,45 +787,14 @@ void s1pWp1TgtParabola_vs3(WeaponCamera *camera, ParabolaWeapon *weapon, f32 dis
 #ifdef ZOIDS_PORT64
 void s1pWpTgt__vs3(WeaponCamera *disp, ZoidState *zoid, s32 mount)
 {
-    if (net_zoids_arena_active() ||
-        (net_mission() == 21 && net_role() != NET_OFF && GameMode.game_type == 4)) {
-        if (!disp || !zoid || !dsp1p || !dsp1p->models[14]) return;
-        // Guests already draw replicated locks in s1pTarget_vs3.
-        if (!zb_join_visual_active() && net_role() != NET_JOIN) {
-            ZbSight sights[4 * 20];
-            int count = zb_homing_sights(zoid - Zoid, mount, sights, 4 * 20);
-            for (int i = 0; i < count; ++i) {
-                const auto &s = sights[i];
-                Vec3 pos = {s.position[0], s.position[1], s.position[2]};
-                s32 xy[2];
-                if (!sCameraPt2d((CameraState2 *)disp, &pos, xy)) continue;
-                HSD_JObj *ring = GetChild(dsp1p->models[14], 0, s.locked ? 1 : 0, -1, -1, -1);
-                if (!ring) continue;
-                if (s.locked) ++disp->target_marker_count;
-                HSD_JObjSetTranslateX(ring, (xy[0] - 320) / 10.f);
-                HSD_JObjSetTranslateY(ring, (240 - xy[1]) / 10.f);
-                jobjDisp(ring);
-            }
-        }
-        float aim[3];
-        if (!zb_manual_reticle(zoid - Zoid, mount, aim)) return;
-        Vec3 position = {aim[0], aim[1], aim[2]};
-        s32 pt[2];
-        if (!sCameraPt2d((CameraState2 *)disp, &position, pt)) return;
-        HSD_JObj *marker = GetChild(dsp1p->models[14], 0, 3, -1, -1, -1);
-        if (!marker) return;
-        HSD_JObjSetTranslateX(marker, (pt[0] - 320) / 10.f);
-        HSD_JObjSetTranslateY(marker, (240 - pt[1]) / 10.f);
-        jobjDisp(marker);
-        return;
-    }
+    if (!disp || !zoid || !dsp1p || !dsp1p->models[14] || (unsigned)mount >= 20) return;
     WeaponMount *wm = &zoid->weapon_mounts[mount];
     if (!wm->active)
         return;
     f32 distance = 0.0f;
-    if (zoid->target_slot == 0xff)
+    if (zoid->target_slot == 0xff && !zb_capturing_sights())
         zoid->target_pending = 0;
-    if (zoid->target_pending)
+    if (zoid->target_pending && zoid->target_slot < 16)
         distance = zoid->distances[zoid->target_slot];
     if (zoid_vs3(zoid)->b_1e87)
         distance = zoid_vs3(zoid)->object_distance_1e8c;

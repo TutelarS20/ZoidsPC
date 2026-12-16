@@ -9,15 +9,19 @@ struct ZbMotion {
     float child[3];            // root-motion/ground corrections made by host
 };
 
+// Native 640x480 HUD coordinates. Four entries with twenty markers each.
+struct ZbSight { short x, y, model; };
 struct ZbHud {
     int timer, start, intro_tick;
     int hp, max_hp, part_hp[6], part_max[6];
     int option_type, energy, max_energy, option_ready;
     int selected, engaged, mount_count, ammo, lock_count, target;
     int mount_ammo[20];       // -1 means inactive/unknown
-    unsigned in_range, locked, radar_visible, map_visible;
+    unsigned in_range, radar_visible, map_visible;
     int radar_battle;
     float radar_range, map_range;
+    int sight_count;
+    ZbSight sights[80]; // Variable-length tail on the wire.
 };
 
 int zb_capture_motion(int slot, ZbMotion *out);
@@ -25,14 +29,10 @@ int zb_present_motion(int slot, const ZbMotion *motion, int bind);
 void zb_capture_pilot_hud(int slot, ZbHud *out);
 void zb_present_target(int slot, int target);
 void zb_update_camera_projections(void);
-bool zb_manual_reticle(int slot, int mount, float aim[3]);
-struct ZbSight {
-    float position[3];
-    bool locked;
-};
-int zb_homing_sights(int slot, int mount, ZbSight *out, int capacity);
+void zb_capture_sights(int slot, void *camera, ZbHud *out);
+bool zb_record_sight(int x, int y, int model);
+bool zb_capturing_sights(void);
 void zb_capture_weapon_hud(int slot, ZbHud *out);
-int zb_camera_lock_match(const void *camera, const float aim[3], const float target[3]);
 void zb_present_weapon_mounts(void);
 int zb_weapon_distances(int slot, float *body_to_model, float *mount_to_model);
 int zb_local_voice_slot(void);

@@ -152,7 +152,7 @@ struct ZbPoseBlock {
     ZbPoseSlot slots[8];
     ZbHud hud;
 };
-static_assert(sizeof(ZbPoseSlot) == 52 && sizeof(ZbPoseBlock) == 644 &&
+static_assert(sizeof(ZbPoseSlot) == 52 && sizeof(ZbPoseBlock) == 1124 &&
               sizeof(ZbPoseBlock) <= ZOIDS_NET_MAX_PAYLOAD, "ZOIDS BATTLE v3 frame");
 struct ZbPoseCache {
     ZbPoseSlot previous, latest;
@@ -531,13 +531,17 @@ bool zb_intro_ready(unsigned attempt, int player)
 
 static bool zb_valid_hud(const ZbHud &h)
 {
+    for (int i = 0; i < h.sight_count; ++i) {
+        const int model = h.sights[i].model;
+        if (model != 0 && model != 1 && model != 3) return false;
+    }
     return h.start >= 0 && h.start <= 2 && h.intro_tick >= 0 && h.intro_tick <= 301 &&
            h.hp >= 0 && h.max_hp > 0 &&
            h.selected >= -1 && h.selected < 20 && h.engaged >= -1 && h.engaged < 20 &&
            h.mount_count >= 0 && h.mount_count <= 20 &&
            h.ammo >= 0 && h.ammo <= 999 && h.lock_count >= 0 && h.lock_count <= 99 &&
            h.target >= -1 && h.target < 16 &&
-           (h.in_range | h.locked | h.radar_visible | h.map_visible) <= 0xffff &&
+           (h.in_range | h.radar_visible | h.map_visible) <= 0xffff &&
            (h.radar_battle == 0 || h.radar_battle == 1) &&
            zb_finite(h.radar_range) && h.radar_range >= 0 &&
            zb_finite(h.map_range) && h.map_range >= 0;
@@ -565,6 +569,10 @@ extern "C" char *getenv(const char *name);
 static void zb_trace_pose(const ZbPoseBlock &packet, unsigned player)
 {
     if (packet.tick % 30 || !getenv("ZOIDS_SQUAD_TRACE")) return;
+    if (!packet.part && packet.hud.sight_count)
+        OSReport("SQUAD: sights tick=%u player=%u count=%d first=%d,%d model=%d\n",
+                 packet.tick, player, packet.hud.sight_count, packet.hud.sights[0].x,
+                 packet.hud.sights[0].y, packet.hud.sights[0].model);
     const u8 *bytes = (const u8 *)&packet;
     u32 hash = 2166136261u;
     for (unsigned i = 0; i < sizeof packet; ++i) hash = (hash ^ bytes[i]) * 16777619u;
@@ -572,15 +580,18 @@ static void zb_trace_pose(const ZbPoseBlock &packet, unsigned player)
              packet.attempt, packet.tick, packet.part, packet.part ? 0u : player, hash);
 }
 
+constexpr int pose_base_bytes = sizeof(ZbPoseBlock) - sizeof(ZbHud::sights);
 static int zb_pose_rx(const u8 *data, int length)
 {
-    if (!data || length != (int)sizeof(ZbPoseBlock) ||
+    if (!data || length < pose_base_bytes || length > (int)sizeof(ZbPoseBlock) ||
         !net_zoids_arena_active() || zoids_lobby_paused()) return 0;
     ZoidsNetPrepare prepare = {};
     if (!zoids_lobby_attempt(&prepare, 0) || !prepare.attempt_id)
         return 0;
-    ZbPoseBlock packet;
-    memcpy(&packet, data, sizeof packet);
+    ZbPoseBlock packet = {};
+    memcpy(&packet, data, length);
+    if (packet.hud.sight_count < 0 || packet.hud.sight_count > 80 ||
+        length != pose_base_bytes + packet.hud.sight_count * sizeof(ZbSight)) return 0;
     if (packet.attempt != prepare.attempt_id || !packet.tick || packet.part > 1 ||
         packet.count != 8 || (!packet.part && !zb_valid_hud(packet.hud))) return 0;
     unsigned seen = 0;
@@ -705,7 +716,7 @@ extern "C" void port_net_zoids_send(u32 attempt, u32 tick, int final_frame)
         }
         if (part) {
             zb_trace_pose(packet, 0);
-            net_menu_session_send((const u8 *)&packet, sizeof packet, ZOIDS_MSG_FRAME);
+            net_menu_session_send((const u8 *)&packet, pose_base_bytes, ZOIDS_MSG_FRAME);
             continue;
         }
         // Only the first block carries the recipient's HUD. Poses stay shared.
@@ -719,7 +730,8 @@ extern "C" void port_net_zoids_send(u32 attempt, u32 tick, int final_frame)
             packet.hud.intro_tick = gameStartTm;
             if (player == ZOIDS_JOIN) official = packet.hud;
             zb_trace_pose(packet, player);
-            zoids_lobby_send_frame(player, (const u8 *)&packet, sizeof packet);
+            zoids_lobby_send_frame(player, (const u8 *)&packet,
+                                   pose_base_bytes + packet.hud.sight_count * sizeof(ZbSight));
         }
     }
     if (final_frame || tick >= zb_hud_report_tick + 120) {

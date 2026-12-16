@@ -69,6 +69,9 @@ int squad_read(int slot, SquadProgress *p, int *exists)
              p->ranked <= p->stage && p->rank_sum >= p->ranked && p->rank_sum <= 5 * p->ranked;
         if (ok && version == 6) {
             memcpy(p->flags, data + 16 + STOCK_BYTES, sizeof p->flags);
+            // Byte 15 was reserved. Old stage-zero saves without a cleared
+            // final are still on their first run. An ending starts a new run.
+            p->run_started = data[15] == 1 || (!data[15] && !(p->flags[14] & 0xf0));
             ok = stock_decode(&p->stock, data + 16);
         } else if (ok) {
             // Old squad files never tracked clears. Seed their catalog just like a new slot.
@@ -91,6 +94,7 @@ int squad_save(int slot, const SquadProgress *p, int create)
     data[12] = p->ranked;
     data[13] = p->rank_sum;
     data[14] = p->variant;
+    data[15] = p->run_started ? 1 : 2;
     stock_encode(&p->stock, data + 16);
     memcpy(data + 16 + STOCK_BYTES, p->flags, sizeof p->flags);
     zoids_put32(data + sizeof data - 4, SDL_crc32(0, data, sizeof data - 4));

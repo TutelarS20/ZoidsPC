@@ -164,7 +164,7 @@ int shop_receive(SquadShop *shop, SquadAccount a, unsigned sender, int kind, con
         SquadStock stock;
         if (wire[SQUAD_STOCK_STAGE] >= ZOIDS_BATTLE_STAGES ||
             wire[SQUAD_STOCK_VARIANT] >= ZOIDS_BATTLE_VARIANTS ||
-            wire[SQUAD_STOCK_BOUND] > 1 || wire[SQUAD_STOCK_LOCKED] > 1 ||
+            wire[SQUAD_STOCK_BOUND] > 1 || wire[SQUAD_STOCK_LOCKED] > ROUTE_RESUMED ||
             zoids_get32(wire + 4) > STOCK_MAX_BP || !stock_decode(&stock, wire + 28)) return 0;
         // Stage, BP and equipment belong to the same revision, even on reordered UDP.
         memcpy(a.progress->flags, wire + SQUAD_STOCK_FLAGS, sizeof a.progress->flags);

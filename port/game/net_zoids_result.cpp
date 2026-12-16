@@ -24,8 +24,10 @@ constexpr int kRetryPressed = 0x60;
 constexpr int kInputGraceFrames = 20;
 constexpr int kDebugRetryWaitFrames = 60;
 constexpr int kCameraCut = 24;
-constexpr long long kTicksPerSecond = 40500000LL;
-long long result_start;
+ZoidsBattleResult pending_result;
+int remaining_play_ticks;
+constexpr int kVictoryPlayTicks = 5 * ZOIDS_RESULT_TICKS_PER_SECOND;
+constexpr int kDefeatPlayTicks = 2 * ZOIDS_RESULT_TICKS_PER_SECOND;
 bool result_orbit, tally_complete;
 int result_frames, panel_frames;
 int rank_frame, fade_frames;
@@ -101,6 +103,18 @@ void zoids_battle_debug_kill_enemies(void)
 void port_zoids_check_host_end(void)
 {
     if (!zoids_lobby_host_can_step() || gameStartF != 0) return;
+    // Keep game1, pads and replication running after the deciding tick.
+    // A pause stops this countdown along with the simulation.
+    if (remaining_play_ticks) {
+        if (--remaining_play_ticks) return;
+        OSReport("ZOIDS BATTLE: freeze outcome=%d live_ticks=%u\n",
+                 pending_result.outcome, (unsigned)gametime + 1 - pending_result.elapsed_ticks);
+        port_net_zoids_send_final_frame();
+        zb_flush_host_vfx();
+        if (!zoids_lobby_set_result(&pending_result)) zoids_lobby_cancel();
+        else if (squad_campaign_active()) squad_campaign_result(&pending_result);
+        return;
+    }
     if (gameTime > 0 && battle_frame_timer_running()) --gameTime;
     const unsigned remaining = gameTime < 0 ? ZOIDS_NET_NO_TIME_LIMIT : (unsigned)gameTime;
     inject_campaign_test_deaths();
@@ -117,10 +131,21 @@ void port_zoids_check_host_end(void)
     OSReport("ZOIDS BATTLE: motor Result=%d reason=%s sim_tick=%u alive=%04x timer=%u kind=%d condition=%d\n",
              outcome, native ? "elimination" : "timeout", elapsed, alive, display_time,
              mgI.kind, mgI.condition);
-    port_net_zoids_send_final_frame();
-    zb_flush_host_vfx();
-    if (!port_zoids_result_publish_host(outcome, reason, elapsed, display_time))
-        zoids_lobby_cancel();
+    // Lock BP and rank now so movement during the outro cannot change them.
+    pending_result = {};
+    pending_result.outcome = outcome;
+    pending_result.reason = reason;
+    pending_result.elapsed_ticks = elapsed;
+    pending_result.remaining_ticks = display_time;
+    if (outcome == ZOIDS_RESULT_VICTORY) {
+        zoids_bp_award(&pending_result);
+        if (squad_campaign_active())
+            pending_result.campaign_rank = (uint8_t)squad_campaign_final_rank(pending_result.rank);
+    }
+    remaining_play_ticks = outcome == ZOIDS_RESULT_VICTORY
+        ? kVictoryPlayTicks
+        : outcome == ZOIDS_RESULT_DEFEAT
+        ? kDefeatPlayTicks : ZOIDS_DEFEAT_DELAY_FRAMES;
 }
 
 int port_zoids_online_end(void)
@@ -164,23 +189,6 @@ void select_action(int player, int panel_frames)
 }
 }
 
-int port_zoids_result_publish_host(ZoidsNetResult outcome, ZoidsResultReason reason,
-                                   unsigned elapsed, unsigned remaining)
-{
-    ZoidsBattleResult result = {};
-    result.outcome = outcome;
-    result.reason = reason;
-    result.elapsed_ticks = elapsed;
-    result.remaining_ticks = remaining;
-    if (outcome == ZOIDS_RESULT_VICTORY) {
-        zoids_bp_award(&result);
-        if (squad_campaign_active()) result.campaign_rank = (uint8_t)squad_campaign_final_rank(result.rank);
-    }
-    if (!zoids_lobby_set_result(&result)) return 0;
-    if (squad_campaign_active()) squad_campaign_result(&result);
-    return 1;
-}
-
 int port_zoids_result_active(void)
 {
     const ZoidsNetState state = zoids_lobby_state();
@@ -200,44 +208,26 @@ void port_zoids_result_step(void)
     campaign_rank = view.battle.campaign_rank;
     if (zoids_lobby_player() > 0) gameTime = (s32)view.battle.remaining_ticks;
     const int player = zoids_lobby_player();
+    const bool won = view.battle.outcome == ZOIDS_RESULT_VICTORY;
     if (!result_frames) {
-        result_start = port_ticks();
         SeOn(0x74);
         BattleConfig config;
-        const bool victory = view.battle.outcome == ZOIDS_RESULT_VICTORY;
         if (squad_campaign_active() &&
             !campaign_rank && zoids_lobby_attempt(nullptr, &config))
-            next_preview = config.campaign_stage + (victory ? 1 : 0);
+            next_preview = config.campaign_stage + (won ? 1 : 0);
     }
     // Keep the authoritative terminal pose and score. Only the local camera
     // and presentation clock advance while the lobby exchanges the result.
     ++result_frames;
     view.visible = 1;
-    const bool won = view.battle.outcome == ZOIDS_RESULT_VICTORY;
-    const int orbit = result_frames - kCameraCut;
-    if (!orbit) voiceSet(won ? 1 : view.battle.outcome == ZOIDS_RESULT_DRAW ? 2 : 3);
-    const bool use_orbit = won || view.battle.outcome == ZOIDS_RESULT_DEFEAT;
-    if (use_orbit) {
-        if (orbit < 0) {
-            view.camera_fade = float(result_frames) / kCameraCut;
-        } else {
-            result_orbit = true;
-            if (!orbit) OSReport("ZOIDS BATTLE: result orbit player=%d outcome=%d\n", player, view.battle.outcome);
-            zoids_result_camera(player, !orbit, won);
-            if (orbit < kCameraCut) view.camera_fade = 1.f - float(orbit) / kCameraCut;
-        }
-    }
-    const long long elapsed = port_ticks() - result_start;
-    const int delay = won ? ZOIDS_VICTORY_DELAY_SECONDS * ZOIDS_RESULT_TICKS_PER_SECOND
-                          : ZOIDS_DEFEAT_DELAY_FRAMES;
-    if (elapsed < delay * kTicksPerSecond / ZOIDS_RESULT_TICKS_PER_SECOND ||
-        (won && orbit < kCameraCut)) {
-        port_online_result_publish(&view);
-        return;
+    const bool first = result_frames == 1;
+    if (first) voiceSet(won ? 1 : view.battle.outcome == ZOIDS_RESULT_DRAW ? 2 : 3);
+    if (won || view.battle.outcome == ZOIDS_RESULT_DEFEAT) {
+        result_orbit = true;
+        if (first) OSReport("ZOIDS BATTLE: result orbit player=%d outcome=%d\n", player, view.battle.outcome);
+        zoids_result_camera(player, first, won);
     }
     view.panel_frame = ++panel_frames;
-    if (panel_frames == 1)
-        OSReport("ZOIDS BATTLE: result delay_ms=%d orbit=%d\n", (int)(elapsed / 40500), result_orbit);
     if (view.panel_frame == 1)
         zoids_result_log(&view.battle, zoids_lobby_attempt_number(), player);
     view.show_rank = tally_complete;
@@ -299,6 +289,8 @@ void port_zoids_result_clear(void)
     campaign_rank = 0;
     const PortOnlineResult view = {};
     port_online_result_publish(&view);
+    remaining_play_ticks = 0;
+    pending_result = {};
     result_frames = panel_frames = 0;
     result_orbit = false;
 }

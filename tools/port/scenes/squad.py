@@ -363,16 +363,22 @@ def run(games, args):
             check_routes(opening)
         if not load:
             assert set(re.findall(r"SQUAD: seat=\d name=Pilot\d model=(\d+) .*gen=1", opening)) == set(("2", "6", "12", "9")[:players])
-        each(lambda g: wait_log(g, "SQUAD: battle entry pilots="))
-        time.sleep(1)
-        each(lambda g: g.shot(g.work / "pilot.bmp"))
-        press(host, "UP")
-        if route:
-            assert stage == 0, "A saved campaign keeps its route until the ending"
-            press(host, " ".join(["RIGHT"] * route))
-        each(lambda g: press(g, "A"))
-        pilot = int(re.findall(r"SQUAD: seat=0 .*gen=2 pilot=(\d+)", wait_log(host, "ZOIDS PREVIEW: begin"))[-1])
+        resumed = stage or (load and previous[:4] == b"Z4P6" and
+                            (previous[15] == 1 or (not previous[15] and not previous[-40] & 0xf0)))
+        initial_generation = 1 if resumed else 2
+        if not resumed:
+            each(lambda g: wait_log(g, "SQUAD: battle entry pilots="))
+            time.sleep(1)
+            each(lambda g: g.shot(g.work / "pilot.bmp"))
+            press(host, "UP")
+            if route:
+                assert stage == 0, "A saved campaign keeps its route until the ending"
+                press(host, " ".join(["RIGHT"] * route))
+            each(lambda g: press(g, "A"))
+        pilot = int(re.findall(r"SQUAD: seat=0 .*gen=\d+ pilot=(\d+)", wait_log(host, "ZOIDS PREVIEW: begin"))[-1])
         previews = each(lambda g: wait_log(g, "ZOIDS PREVIEW: end"))
+        if resumed:
+            assert all("SQUAD: battle entry pilots=" not in log for log in previews)
         if route:
             assert all(f"ZOIDS PREVIEW: end B{route-1:03d}" in log for log in previews)
         catalog = re.search(r"SQUAD: catalog=(\d+)", opening)[1]
@@ -414,10 +420,11 @@ def run(games, args):
                 each(lambda g: g.shot(g.work / "battle.bmp"))
             outcome = 2 if defeat else 3
             logs = each(lambda g: wait_log(g, f"result panel attempt={attempt} outcome={outcome}"))
+            assert f"freeze outcome={outcome} live_ticks={120 if defeat else 300}" in logs[0]
             assert "host difficulty=0" in logs[0]
             for log in logs:
                 assert re.search(rf"roster slot=\d+ identity=0 model=\d+ pilot={pilot} ", log)
-                assert len(set(re.findall(r"SQUAD: seat=\d name=(Pilot\d) .*enabled=1 gen=2", log))) == players
+                assert len(set(re.findall(rf"SQUAD: seat=\d name=(Pilot\d) .*enabled=1 gen={initial_generation}\b", log))) == players
                 assert set(re.findall(r"identity slot=\d owner=([3-6]) model=", log)) == set("3456"[:players])
                 if shop:
                     assert re.search(fr"roster slot=\d+ identity={seat} .*option={part} ", log)

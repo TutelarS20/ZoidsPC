@@ -792,70 +792,10 @@ int zb_weapon_distances(int slot, float *body_to_model, float *mount_to_model)
     return count;
 }
 
-// Read the animated sight positions without letting a HUD draw clear locks.
-int zb_homing_sights(int slot, int mount, ZbSight *out, int capacity)
-{
-    if (slot < 0 || slot >= 16 || mount < 0 || mount >= 20) return 0;
-    const auto &z = Zoid[slot];
-    if (!z.weapon_mounts[mount].active) return 0;
-    int count = 0;
-    for (const auto &entry : z.weapon_mounts[mount].entries) {
-        if (!entry.active || entry.slot < 0 || entry.slot >= 30) continue;
-        const int pool = z.weapon_slots[entry.slot].weapon;
-        if (pool < 0 || pool >= 100) continue;
-        const auto &w = sWeapon[pool];
-        if (!w.active || w.owner != &z || w.bullet_kind != 1) continue;
-        for (int i = 0; i < w.marker_count && i < 20 && count < capacity; ++i) {
-            const auto &m = w.markers[i];
-            if (!m.joint || (!m.target && !m.source && m.object_index == -1)) continue;
-            if (m.target && (!m.target->joint || m.target->death_started ||
-                m.target->stel_state == 2 || (unsigned)m.target->index >= 16 ||
-                z.distances[m.target->index] > w.range)) continue;
-            out[count++] = {{m.position[0], m.position[1], m.position[2]}, m.locked != 0};
-        }
-    }
-    return count;
-}
-
-bool zb_manual_reticle(int slot, int mount, float aim[3])
-{
-    if (slot < 0 || slot >= 16 || mount < 0 || mount >= 20) return false;
-    const auto &z = Zoid[slot];
-    if (!z.weapon_mounts[mount].active) return false;
-    for (const auto &entry : z.weapon_mounts[mount].entries) {
-        if (!entry.active || entry.slot < 0 || entry.slot >= 30) continue;
-        const int pool = z.weapon_slots[entry.slot].weapon;
-        if (pool < 0 || pool >= 100) continue;
-        auto &w = sWeapon[pool];
-        if (w.owner != &z || (w.bullet_kind != 0 && w.bullet_kind != 2 &&
-                              w.bullet_kind != 6)) continue;
-        if (!w.active) continue;
-        // The replica follows the mount but does not simulate its aiming angles.
-        // Use the selected Zoid's current pose on both peers.
-        if (z.target_pending && (unsigned)z.target_slot < 16) {
-            auto *target = (HSD_JObj *)Zoid[z.target_slot].camera_joint;
-            if (target && !Zoid[z.target_slot].death_started &&
-                Zoid[z.target_slot].stel_state != 2) {
-                for (int axis = 0; axis < 3; ++axis)
-                    aim[axis] = target->matrix[axis][3];
-                return true;
-            }
-        }
-        if (!replica_weapon_model(w)) continue;
-        Vec3 point = {};
-        if (!(w.bullet_kind == 2 ? sWeaponGetBarrelParabola(&w, &point, 0.f)
-                                 : sWeaponGetBarrel(&w, &point, 0.f))) continue;
-        aim[0] = point.x;
-        aim[1] = point.y;
-        aim[2] = point.z;
-        return true;
-    }
-    return false;
-}
-
 void zb_capture_weapon_hud(int slot, ZbHud *out)
 {
     const ZoidState &z = Zoid[slot];
+    zb_capture_sights(slot, z.camera, out);
     const int selected = out->selected;
     if (selected < 0 || selected >= 20 || !z.weapon_mounts[selected].active) return;
     for (int mount = 0; mount < 20; ++mount) {
@@ -876,55 +816,7 @@ void zb_capture_weapon_hud(int slot, ZbHud *out)
     }
     const int total = out->mount_ammo[selected];
     out->ammo = total < 0 ? 0 : total > 999 ? 999 : total;
-    for (const auto &entry : z.weapon_mounts[selected].entries) {
-        if (!entry.active || entry.slot < 0 || entry.slot >= 30) continue;
-        const int pool = z.weapon_slots[entry.slot].weapon;
-        if (pool < 0 || pool >= 100) continue;
-        WeaponState3 &weapon = sWeapon[pool];
-        if (!weapon.active || weapon.owner != &z) continue;
-        if (selected != out->engaged || z.death_started) continue;
-        if (weapon.bullet_kind != 1) {
-            /* Same screen-space tolerance as the VS III straight/parabola
-               HUD. Evaluate it on the host using the P2 camera and barrels;
-               these barrel queries are read-only. */
-            if (!z.camera || out->target < 0 || out->target >= 16) continue;
-            HSD_JObj *model = replica_weapon_model(weapon);
-            HSD_JObj *target = (HSD_JObj *)Zoid[out->target].camera_joint;
-            if (!model || !target) continue;
-            float distance = z.distances[out->target];
-            Vec3 aim = {};
-            int have_aim = 0;
-            if (weapon.bullet_kind == 2) {
-                float x = target->matrix[0][3] - model->matrix[0][3];
-                float dz = target->matrix[2][3] - model->matrix[2][3];
-                distance = sqrtf(x * x + dz * dz);
-                have_aim = sWeaponGetBarrelParabola(&weapon, &aim, distance);
-            } else if ((weapon.bullet_kind == 0 || weapon.bullet_kind == 6) &&
-                       distance <= weapon.range) {
-                have_aim = sWeaponGetBarrel(&weapon, &aim, distance);
-            }
-            float xyz[] = { target->matrix[0][3], target->matrix[1][3], target->matrix[2][3] };
-            const float barrel[] = { aim.x, aim.y, aim.z };
-            if (have_aim && zb_camera_lock_match(z.camera, barrel, xyz)) {
-                out->locked |= 1u << out->target;
-                ++out->lock_count;
-            }
-            continue;
-        }
-        for (int j = 0; j < weapon.marker_count && j < 20; ++j) {
-            const WeaponMarker3 &marker = weapon.markers[j];
-            if (!marker.locked || !marker.joint || !marker.target) continue;
-            for (int i = 0; i < 16; ++i) {
-                const ZoidState &target = Zoid[i];
-                if (marker.target != &target || i == slot || !target.joint ||
-                    target.death_started || target.stel_state == 2 ||
-                    z.distances[i] > weapon.range) continue;
-                out->locked |= 1u << i;
-                ++out->lock_count;
-                break;
-            }
-        }
-    }
+
 }
 
 void sWeaponMove_vs3(WeaponState3 *weapon)

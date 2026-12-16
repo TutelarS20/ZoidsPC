@@ -61,6 +61,12 @@ void port_ui_joint_group(int group);
 #undef lit_574
 #define lit_574 ""
 
+#ifdef ZOIDS_PORT64
+// Palette browsing updates the live model. Render and cache only the final
+// choice when leaving SETTING, not every intermediate colour.
+static bool pending_palette_portrait;
+#endif
+
 void menu_sDispBattleSet(void)
 {
 #ifdef ZOIDS_PORT64
@@ -151,7 +157,9 @@ void menu_sDispBattleSet(void)
             port_gx_set_garage_world(0);
         }
         garage.end();
-        if (PORT_IS_VS3 && Zoid[0].joint) {
+        if (PORT_IS_VS3 && Zoid[0].joint && pending_palette_portrait) {
+            port_garage_portrait_bounds_end();
+        } else if (PORT_IS_VS3 && Zoid[0].joint) {
             int slot = IveSave[0].zoid_slot;
             unsigned long long hash = slot >= 0 && slot < 30
                                           ? port_portrait_hash_slot(&IveSave[0], slot)
@@ -304,6 +312,12 @@ s32 menufncZoidBattle_BattleMenuSet_impl(bool vs3)
             break;
     }
     IveSave[0].owned_zoid_count = i;
+#ifdef ZOIDS_PORT64
+    if (pending_palette_portrait) {
+        pending_palette_portrait = false;
+        port_queue_painted_portraits();
+    }
+#endif
     memcpy(&IveSave[4], &IveSave[0], sizeof(GameSaveRecord));
     menubackcampos[0] = menubackcambak[0] - 2.0;
     for (i = 0; i < 12; i++) {
@@ -1130,7 +1144,7 @@ s32 menufncZoidBattle_BattleMenuSet_impl(bool vs3)
                             } else {
                                 if (IveSave[0].zoid_color[slot2] != 0) ZoidColor(&Zoid[0], 0, 0);
                                 IveSave[0].zoid_color[slot2] = GameZoid[0].color = 0;
-                                port_queue_painted_portraits();
+                                pending_palette_portrait = true;
                             }
                             SeColorChg();
                         } else SeCancel();

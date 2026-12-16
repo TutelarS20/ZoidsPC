@@ -784,18 +784,18 @@ void s1pWp1TgtHome(WeaponCamera *camera, HomeWeapon *weapon)
         if (target == 0 && source == 0 && marker->field_20 == -1)
             continue;
         if (target != 0 && target->joint != 0 && target->stel_state == 2) {
-            marker->joint = 0;
+            if (!zb_capturing_sights()) marker->joint = 0;
             continue;
         }
         if (target != 0 && target->joint != 0 && weapon->owner != 0 && weapon->owner->distances[target->index] > weapon->range) {
-            marker->joint = 0;
+            if (!zb_capturing_sights()) marker->joint = 0;
             continue;
         }
         if (sCameraPt2d((CameraState2 *)camera, (Vec3 *)marker, pt) == 0) {
-            if (marker->locked != 0)
-                marker->joint = 0;
+            if (marker->locked && !zb_capturing_sights()) marker->joint = 0;
             continue;
         }
+        if (zb_record_sight(pt[0], pt[1], marker->locked ? 1 : 0)) continue;
         jobj = normal;
         if (marker->locked != 0) {
             camera->target_marker_count++;
@@ -865,8 +865,16 @@ void s1pWpTgt(DispCamera *camera, ZoidState *zoid)
     // The joining player's local simulation does not drive weapon selection.
     if (PORT_IS_VS3) {
         if (const ZbHud *hud = zb_join_hud()) {
-            if (hud->selected >= 0 && hud->selected == hud->engaged)
-                s1pWpTgt__vs3((WeaponCamera *)camera, zoid, hud->selected);
+            if (!dsp1p || !dsp1p->models[14]) return;
+            for (int j = 0; j < hud->sight_count; ++j) {
+                const ZbSight &sight = hud->sights[j];
+                HSD_JObj *ring = GetChild(dsp1p->models[14], 0, sight.model, -1, -1, -1);
+                if (!ring) continue;
+                if (sight.model == 1) ++((WeaponCamera *)camera)->target_marker_count;
+                HSD_JObjSetTranslateX(ring, (sight.x - 320) / 10.f);
+                HSD_JObjSetTranslateY(ring, (240 - sight.y) / 10.f);
+                jobjDisp(ring);
+            }
             return;
         }
     }
@@ -884,6 +892,34 @@ void s1pWpTgt(DispCamera *camera, ZoidState *zoid)
         s1pWpTgt_((WeaponCamera *)camera, zoid, zoid->selected_weapon_mount);
     }
 }
+
+#ifdef ZOIDS_PORT64
+// The host runs the same HUD pass for each remote camera on the game thread.
+// Collect projected markers instead of drawing into the host viewport.
+static ZbHud *sight_output;
+bool zb_capturing_sights(void) { return sight_output != nullptr; }
+
+bool zb_record_sight(int x, int y, int model)
+{
+    if (!sight_output) return false;
+    if (sight_output->sight_count < 80 && x >= -32768 && x <= 32767 && y >= -32768 && y <= 32767)
+        sight_output->sights[sight_output->sight_count++] = {(short)x, (short)y, (short)model};
+    return true;
+}
+
+void zb_capture_sights(int slot, void *camera, ZbHud *out)
+{
+    if (!camera || (unsigned)slot >= 16) return;
+    auto *cam = (WeaponCamera *)camera;
+    const int saved = cam->target_marker_count;
+    sight_output = out;
+    s1pWpTgt((DispCamera *)camera, &Zoid[slot]);
+    sight_output = nullptr;
+    for (int i = 0; i < out->sight_count; ++i)
+        if (out->sights[i].model == 1) ++out->lock_count;
+    cam->target_marker_count = saved;
+}
+#endif
 
 void s1pTimer(HSD_JObj *joint)
 {

@@ -21,8 +21,6 @@ typedef struct PortOnlineResult {
 
 void port_online_result_publish(const PortOnlineResult *view);
 PortOnlineResult port_online_result_view(void);
-int port_zoids_result_publish_host(ZoidsNetResult outcome, ZoidsResultReason reason,
-                                   unsigned elapsed, unsigned remaining);
 int port_zoids_result_active(void);
 int port_zoids_result_orbit(void);
 void port_zoids_check_host_end(void);

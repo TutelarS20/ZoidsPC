@@ -140,7 +140,10 @@ int squad_start(int host, const PortOnlineLobbyActions *action)
     team.host = host;
     if (host && load) {
         squad_resume(&team.progress);
-        team.shop.route_locked = team.progress.stage != 0;
+        if (team.progress.stage || team.progress.run_started) {
+            team.progress.run_started = 1;
+            team.shop.route_locked = ROUTE_RESUMED;
+        }
     }
     if (host && !load) {
         zoids_native_initial_flags(team.progress.flags);
@@ -179,7 +182,8 @@ void squad_campaign_result(const ZoidsBattleResult *result)
     if (result->outcome == ZOIDS_RESULT_VICTORY) {
         squad_victory(&team.progress, &config, result);
         if (!team.progress.stage) {
-            team.shop.route_locked = 0;
+            team.progress.run_started = 0;
+            team.shop.route_locked = ROUTE_OPEN;
             port_log("SQUAD: cleared B%03u catalog=%u\n", team.record,
                      (uint8_t)squad_catalog()->zoid_list_count);
         }
@@ -250,6 +254,12 @@ void squad_tick(void)
         if (!p->generation && team.shop.revision) squad_profile_edit(p, local, SQUAD_INITIALIZE, 0);
         if (team.host) shop_reconcile(&team.shop, account());
         sync_local_model(local);
+        // A host picking a route in a new lobby must not skip guest entry.
+        if (!team.entered && team.shop.bound && p->generation &&
+            team.shop.route_locked == ROUTE_RESUMED) {
+            team.entered = 1;
+            zoids_preview_request(team.progress.stage);
+        }
         if (team.host && team.shop.bound && !team.blocked) zoids_lobby_begin();
     }
     uint64_t now = SDL_GetTicks();
@@ -326,7 +336,8 @@ int squad_entry_confirm(unsigned pilot, unsigned route)
         team.progress.variant = route ? route - 1 :
             squad_auto_variant(&team.progress, zoids_native_variant(pilot), SDL_rand_bits());
         select_arena();
-        team.shop.route_locked = 1;
+        team.progress.run_started = 1;
+        team.shop.route_locked = ROUTE_SELECTED;
         ++team.shop.revision;
     }
     team.entered = 1;
