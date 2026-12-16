@@ -600,6 +600,7 @@ static int accept_proposal(unsigned remote, const uint8_t *wire, size_t length)
         p.generation < old->generation || p.generation > COUNTER_MAX)
         return 0;
     memcpy(&p.paint, wire + length - sizeof p.paint, sizeof p.paint);
+    if (!paint_style_valid(&p.paint)) return 0;
     if (p.generation == old->generation)
         return lobby.state == ZOIDS_STATE_LOBBY && zoids_proposal_equal(&p.value, &old->value) &&
                !memcmp(&p.paint, &old->paint, sizeof p.paint);

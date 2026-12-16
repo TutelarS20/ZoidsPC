@@ -15,7 +15,15 @@ typedef struct PaintStyle {
     unsigned char enabled;
     unsigned char color[8][4], rough[8], wear, logo;
     unsigned char visor[3], visor_mode; /* default, tint, off */
+    unsigned char palette, mode; /* 0 classic, otherwise one-based catalog row */
+    unsigned char mounted[4], rgb[30][3]; /* bit i marks a custom color, including black */
 } PaintStyle;
+
+static inline int paint_style_valid(const PaintStyle *s)
+{
+    return s->enabled <= 1 && s->visor_mode <= 2 && s->palette <= 26 && s->mode <= 3 &&
+           (!s->palette == !s->mode) && !(s->mounted[3] & 0xc0);
+}
 
 const char *port_paint_model_for_type(int type);
 unsigned long long port_paint_personal_hash(unsigned long long hash, const char *model);

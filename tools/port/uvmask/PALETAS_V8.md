@@ -8,15 +8,15 @@ Abre el taller con F6 en FARM. El primer selector de PALETTE cambia la variante 
 | Solo curvas | Curvas y ajuste de color |
 | 8 tintes | Sombreado desde negro al tinte en 128 y blanco en 255 |
 
-Los ajustes anteriores en hexadecimal mantienen los canales clásicos. Para pasarlos a v8 hay que elegir una variante y volver a ajustar los colores. Los canales son locales a cada modelo. El modo v8 incluye las marcas de la textura en su reconstrucción, sin superponer las capas clásicas de logos y zonas fijas. El protocolo de red anterior solo transmite el estilo clásico.
+Los ajustes anteriores en hexadecimal mantienen los canales clásicos. Para pasarlos a v8 hay que elegir una variante y volver a ajustar los colores. Los canales son locales a cada modelo. El modo v8 incluye las marcas de la textura en su reconstrucción, sin superponer las capas clásicas de logos y zonas fijas. En línea se transmiten la posición de la paleta, el modo y los colores. Todos los equipos necesitan el mismo catálogo. Si falta una paleta, se usan los tintes clásicos.
 
 En PALETTE puedes recorrer las variantes con X en el mando o R en el teclado. Pulsa Aplicar con el nombre vacío para guardar solo en la unidad seleccionada. Escribe un nombre para guardar además un preset reutilizable. Las paletas V8 controlan el color del visor. Su máscara delimita el brillo en combate. El tinte manual solo aparece en modo clásico.
 
-En SETTING local, X recorre el catálogo V8 del modelo y aplica cada cambio a la unidad seleccionada. El indicador muestra la posición, el nombre y los ocho tintes. La selección se guarda en paint.ini y reemplaza el color personalizado de esa unidad. Los presets con nombre se conservan. Los modelos sin V8 usan las variantes nativas.
+En SETTING local y en el garaje cooperativo antes de confirmar que estás listo, X recorre el catálogo V8 del modelo y aplica cada cambio a la unidad seleccionada. El indicador muestra la posición, el nombre y los ocho tintes. La selección se guarda en paint.ini y reemplaza el color personalizado de esa unidad. Los presets con nombre se conservan. Los modelos sin V8 usan las variantes nativas.
 
 ## Armas
 
-En ARMAS elige una posición y pulsa la muestra o escribe un color hexadecimal. Las piezas siguen los dos primeros tintes del Zoid hasta que elijas un color propio. Puedes copiarlo a todas las piezas montadas. Para volver al modo automático, pulsa Usar paleta y, si lo deseas, Copiar a todas. Guarda con Aplicar. El color queda asociado a la posición de montaje de esa unidad, incluso al cambiar la pieza o recorrer las paletas con X. Los presets con nombre también incluyen estos colores. Las personalizaciones individuales de las piezas son locales.
+En ARMAS elige una posición y pulsa la muestra o escribe un color hexadecimal. Las piezas siguen los dos primeros tintes del Zoid hasta que elijas un color propio. Puedes copiarlo a todas las piezas montadas. Para volver al modo automático, pulsa Usar paleta y, si lo deseas, Copiar a todas. Guarda con Aplicar. El color queda asociado a la posición de montaje de esa unidad, incluso al cambiar la pieza o recorrer las paletas con X. Los presets con nombre también incluyen estos colores. El juego comparte los colores de las piezas con los demás jugadores de la sala.
 
 ## Generación local
 

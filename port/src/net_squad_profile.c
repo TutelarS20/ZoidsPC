@@ -90,7 +90,7 @@ static void paint(SquadProfile *p)
 static int install(SquadProfile *dst, unsigned seat, SquadProfile *p)
 {
     if (p->model >= STOCK_MODELS || p->finish >= SDL_arraysize(finishes) || !valid_name(p->name) ||
-        p->style.enabled > 1 || p->style.visor_mode > 2)
+        !paint_style_valid(&p->style))
         return 0;
     const int id = p->model;
     if (!zoids_pilot_allowed(squad_catalog(), p->pilot) ||

@@ -171,6 +171,26 @@ static void test_rules(const char *output)
     port_paint_preview_gear(loaded, 0);
     assert(!loaded[0] && !loaded[9] && !loaded[29]);
     assert(port_paint_personal_hash(123, "b02") == after_save);
+    port_paint_preview_gear(gear, 1);
+    assert(port_paint_preview_save(""));
+    port_paint_export("b02", &peer);
+    assert(paint_style_valid(&peer) && peer.enabled);
+    assert(peer.mounted[0] == 1 && peer.mounted[1] == 2 && peer.mounted[3] == 32);
+    assert(!peer.rgb[0][0] && !peer.rgb[0][1] && !peer.rgb[0][2] && peer.rgb[29][0] == 255);
+    port_paint_seat(3, "b02", &peer);
+    port_paint_clear_instance();
+    port_paint_equipment_begin(0, "b02", PAINT_OWNER_REMOTE + 3, 9);
+    port_paint_snapshot(&painted, &painted_pack);
+    assert(painted_pack == PAINT_PACK_EQUIPMENT && painted.color[0][0] == 0.f &&
+           painted.color[0][1] == 1.f && painted.color[0][2] == 68.f/255.f);
+    port_paint_equipment_end();
+    peer.palette = 13;
+    assert(!paint_style_valid(&peer));
+    peer.mode = 1;
+    assert(paint_style_valid(&peer));
+    peer.mounted[3] |= 128;
+    assert(!paint_style_valid(&peer));
+    port_paint_seat(3, NULL, NULL);
     write_text(path, "broken file\n");
     assert(port_paint_load() && port_paint_save());
     port_paint_update();

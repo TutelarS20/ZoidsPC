@@ -763,12 +763,13 @@ void port_farm_publish_screen(s32 screen)
     for (i = 0; i < 6; i++)
         f.guide[i] = menutitleguide[i + 1];
     f.paint_shop_entry = screen == 1 && port_setting_can_paint();
-    if (f.paint_shop_entry && !zoids_campaign_native_active()) {
+    if (f.paint_shop_entry && (!zoids_campaign_native_active() || squad_campaign_active())) {
         const auto &save = IveSave[0];
         const int slot = save.zoid_slot;
         if (slot >= 0 && slot < save.owned_zoid_count && slot < 30)
             port_paint_cycle_label(port_paint_model_for_type(save.owned_zoids[slot]),
-                port_paint_hangar_owner(&save, slot), f.palette_label, f.palette_rgb);
+                squad_campaign_active() ? PAINT_OWNER_REMOTE + zoids_lobby_player() :
+                    port_paint_hangar_owner(&save, slot), f.palette_label, f.palette_rgb);
     }
     if (screen == 1 && port_setting_slot_on) {
         f.slot_on = 1;

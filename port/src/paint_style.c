@@ -2,7 +2,7 @@
 #include "paint_internal.h"
 #include <string.h>
 
-_Static_assert(sizeof(PaintStyle) == 47, "paint wire layout");
+_Static_assert(sizeof(PaintStyle) == 143, "paint wire layout");
 
 static unsigned char channel(float value)
 {
@@ -11,7 +11,21 @@ static unsigned char channel(float value)
 
 void port_paint_export(const char *model, PaintStyle *style)
 {
-    paint_encode_style(paint_personal_params(model, 0), style);
+    const PortPaintParams *params = paint_personal_params(model, 0);
+    paint_encode_style(params, style);
+    if (!params) return;
+    char key[32];
+    copy_model_name(key, sizeof key, model);
+    const PaintRule *rule = rule_find(env_rules, 0, key);
+    if (!rule) rule = rule_find(rules, 0, key);
+    if (!rule) return;
+    for (unsigned i = 0; i < 30; ++i) {
+        unsigned color = rule->gear[i];
+        if (!color) continue;
+        style->mounted[i / 8] |= 1u << (i % 8);
+        for (int c = 0; c < 3; ++c)
+            style->rgb[i][c] = (unsigned char)(color >> (16 - 8*c));
+    }
 }
 
 void paint_encode_style(const PortPaintParams *p, PaintStyle *style)
@@ -19,6 +33,10 @@ void paint_encode_style(const PortPaintParams *p, PaintStyle *style)
     memset(style, 0, sizeof *style);
     if (!p) return;
     style->enabled = 1;
+    if (p->palette_mode > 0) {
+        style->palette = (unsigned char)(1 + (int)p->palette_row / 9);
+        style->mode = (unsigned char)p->palette_mode;
+    }
     for (int i = 0; i < 8; ++i) {
         for (int j = 0; j < 4; ++j) style->color[i][j] = channel(p->color[i][j]);
         style->rough[i] = channel(p->rough[i / 4][i % 4]);

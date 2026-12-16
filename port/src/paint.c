@@ -171,7 +171,7 @@ void port_paint_seat(unsigned seat, const char *model, const PaintStyle *style)
     if (seat >= 4) return;
     PaintRule *remote = &remotes[seat];
     memset(remote, 0, sizeof *remote);
-    if (!gpu_paint || !model || !style || style->enabled != 1 || style->visor_mode > 2) return;
+    if (!gpu_paint || !model || !style || !style->enabled || !paint_style_valid(style)) return;
     copy_model_name(remote->info.model, sizeof remote->info.model, model);
     if (!remote->info.model[0]) return;
     unsigned before = npacks;
@@ -179,10 +179,25 @@ void port_paint_seat(unsigned seat, const char *model, const PaintStyle *style)
     if (remote->pack < 0) return;
     generation += npacks != before;
     paint_decode_style(style, &remote->params);
+    // Resolve the catalog locally. Never index beyond a missing or shorter pack.
+    if (style->palette && style->palette <= packs[remote->pack].palette_count) {
+        remote->params.palette_row = (style->palette - 1) * 9;
+        remote->params.palette_mode = style->mode;
+        remote->params.visor[3] = 0;
+    }
+    unsigned overrides = 0;
+    for (unsigned i = 0; i < 30; ++i) {
+        if (!(style->mounted[i / 8] & (1u << (i % 8)))) continue;
+        const unsigned char *rgb = style->rgb[i];
+        remote->gear[i] = 0x1000000u | ((unsigned)rgb[0] << 16) | ((unsigned)rgb[1] << 8) | rgb[2];
+        ++overrides;
+    }
     if (remote->params.visor[3] > 0 && !pack_apply_visor(remote->pack, &remote->params))
         remote->params.visor[3] = 0;
     remote->used = 1;
-    port_log("paint: remote model=%s pack=%d\n", remote->info.model, remote->pack);
+    port_log("paint: remote model=%s pack=%d seat=%u palette=%u mode=%d mounts=%u crc=%08x\n",
+             remote->info.model, remote->pack, seat, style->palette,
+             (int)remote->params.palette_mode, overrides, SDL_crc32(0, style, sizeof *style));
 }
 
 static void slots_init(void)
@@ -990,7 +1005,7 @@ static void load_palettes(unsigned p)
             for (int y=0;y<512;y++) memcpy(dst+y*512*4,pixel(s[i],0,y),512*4);
         }
         packs[p].palette_count = count;
-        port_log("paint: V8 %s loaded %u palettes\n",packs[p].model,count);
+        port_log("paint: %s loaded %u palettes\n",packs[p].model,count);
     }
     SDL_DestroySurface(s[0]);
     SDL_DestroySurface(s[1]);

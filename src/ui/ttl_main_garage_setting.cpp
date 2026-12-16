@@ -44,6 +44,7 @@ typedef struct HSD_JObj HSD_JObj;
 #include "ttl_main_internal.h"
 #include "../../port/src/net_zoids_campaign.h"
 #ifdef ZOIDS_PORT64
+#include "../../port/src/net_squad_garage.h"
 #define IveSave (zoids_campaign_native_records())
 #endif
 
@@ -1113,15 +1114,24 @@ s32 menufncZoidBattle_BattleMenuSet_impl(bool vs3)
             if (menumode <= 6) {
                 if (menumode != 4) {
 #ifdef ZOIDS_PORT64
-                    // A V8 row is local paint, not a native texture suffix or network color.
-                    const int cycle = vs3 && !online ? port_paint_cycle_owned(
+                    // Catalog rows travel with Workshop paint, separate from native texture indices.
+                    const bool squad = online && squad_campaign_active();
+                    if (squad && (zoids_lobby_state() != ZOIDS_STATE_LOBBY || zoids_lobby_local_ready())) {
+                        SeCancel();
+                        continue;
+                    }
+                    const int cycle = vs3 && (!online || squad) ? port_paint_cycle_owned(
                         port_paint_model_for_type(IveSave[0].owned_zoids[slot2]),
                         IveSave[0].zoid_color[slot2], port_paint_hangar_owner(&IveSave[0], slot2)) : 0;
                     if (cycle) {
                         if (cycle > 0) {
-                            if (IveSave[0].zoid_color[slot2] != 0) ZoidColor(&Zoid[0], 0, 0);
-                            IveSave[0].zoid_color[slot2] = GameZoid[0].color = 0;
-                            port_queue_painted_portraits();
+                            if (squad) {
+                                squad_farm_painted();
+                            } else {
+                                if (IveSave[0].zoid_color[slot2] != 0) ZoidColor(&Zoid[0], 0, 0);
+                                IveSave[0].zoid_color[slot2] = GameZoid[0].color = 0;
+                                port_queue_painted_portraits();
+                            }
                             SeColorChg();
                         } else SeCancel();
                         menu_sDispBattleSet();
