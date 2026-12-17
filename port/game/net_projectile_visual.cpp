@@ -3,6 +3,8 @@ extern "C" {
 #include "../src/port_game.h"
 #include "../src/port_debug.h"
 #include "net_projectile_visual.h"
+#include "net_battle_internal.h"
+extern void zb_missile_clip(Missile3 *, int);
 #include "net_zoids_vfx.h"
 
 extern unsigned sEffectProjectileColor_vs3(s32 type);
@@ -118,9 +120,18 @@ static void log_model_trail(const Missile3 *m)
 }
 
 int zb_projectile_present(Missile3 *m, const float from[3], const float to[3],
-                          const float rotation[3], float t, bool created)
+                          const float rotation[3], float t, bool created,
+                          const ZbShotVisual *prior, const ZbShotVisual *latest)
 {
-    HSD_JObjAnimAll(m->joint);
+    if (latest) {
+        const auto &sample = t < 1.f ? *prior : *latest;
+        m->hit = sample.hit;
+        zb_missile_clip(m, sample.clip);
+        float frame = sample.frame16;
+        if (prior->clip == latest->clip && latest->frame16 >= prior->frame16)
+            frame = sLiner(latest->frame16, prior->frame16, t);
+        if (getAnimAobj(m->joint)) zb_sample_pose_animation(m->joint, frame / 16.f);
+    } else HSD_JObjAnimAll(m->joint);
     for (int axis = 0; axis < 3; ++axis) m->joint->rotation[axis] = rotation[axis];
     HSD_JObjSetTranslateX(m->joint, sLiner(to[0], from[0], t));
     HSD_JObjSetTranslateY(m->joint, sLiner(to[1], from[1], t));
@@ -128,10 +139,28 @@ int zb_projectile_present(Missile3 *m, const float from[3], const float to[3],
     sMakeMatrix(m->joint);
     __builtin_memcpy(m->matrix, m->joint->matrix, sizeof m->matrix);
     if (created) {
-        seed_model_trail(m, from);
+        if (!latest) seed_model_trail(m, from);
         vs3_projectile_light_start(m);
     }
-    vs3_projectile_step_trail(m);
+    if (latest) {
+        // The trail is a history filter. Running it again at the receiver
+        // collapses the tail when a frame repeats and stretches it after loss.
+        for (int j = 0; j < 7; ++j) {
+            auto *joint = m->beam_joints[j];
+            if (!joint || !(latest->mask & (1u << j))) continue;
+            __builtin_memcpy(joint->matrix, m->matrix, sizeof joint->matrix);
+            for (int k = 0; k < 3; ++k) {
+                const float b = to[k] + latest->offset[j][k] / 64.f;
+                const float a = (prior->mask & (1u << j)) ? from[k] + prior->offset[j][k] / 64.f : b;
+                joint->matrix[k][3] = m->beam_positions[j][k] = sLiner(b, a, t);
+            }
+            sGlobal2Local(joint);
+        }
+        if (m->light) {
+            Vec3 pos = {m->matrix[0][3], m->matrix[1][3], m->matrix[2][3]};
+            HSD_LObjSetPosition(m->light, &pos);
+        }
+    } else vs3_projectile_step_trail(m);
     log_model_trail(m);
     if (!created) return 0;
     return zb_spawn_projectile_effect(Tea_bulletdat[m->bullet].fire_effect, m->joint,

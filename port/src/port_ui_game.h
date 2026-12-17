@@ -261,6 +261,7 @@ struct PortPause {
     int sel;
     int online, ready, peer_ready;
 };
+/* NULL dismisses the overlay immediately on a shared resume. */
 void port_ui_pause(const struct PortPause *p);
 
 /* the FARM hub's menu buttons and names (ttl_main.cpp menu_sDispBattleFarm), every frame
@@ -274,7 +275,8 @@ struct PortFarm {
     unsigned system_tick;
     float system_from;
     int system_open;
-    int system_action;
+    int system_action, native_room;
+    char room_message[64];
     int has_partner;   /* menuZoidBattleModeSingleTeam == 1 */
     int mission;       /* campaign garage rather than Zoids Battle */
     char name[4][32];  /* player pilot, player zoid, partner pilot, partner zoid */

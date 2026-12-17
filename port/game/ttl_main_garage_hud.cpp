@@ -44,6 +44,8 @@ typedef struct HSD_JObj HSD_JObj;
 #include "../../src/ui/ttl_main_internal.h"
 #ifdef ZOIDS_PORT64
 #include "../src/net_zoids_campaign.h"
+#include "../src/net_internal.h"
+#include "net_story_farm.h"
 #include "../src/net_squad_garage.h"
 #define IveSave (zoids_campaign_native_records())
 #endif
@@ -715,6 +717,8 @@ void port_farm_publish_screen(s32 screen)
             f.sl[i] = menudispslwindow[i].active ? menudispslwindow[i].anim : -1;
         f.system_open = menumode == 5;
         f.system_action = f.system_open ? menufarmcl[5] : 0;
+        f.native_room = squad_native_host() && zoids_campaign_native_active();
+        if (port_farm_room_message) sprintf(f.room_message, "%.63s", port_farm_room_message);
         f.has_partner = (u8)menuZoidBattleModeSingleTeam == 1;
         for (i = 0; i < 4; i++) {
             f.box[i][0] = port_farm_parts.box[i][0];
@@ -738,15 +742,17 @@ void port_farm_publish_screen(s32 screen)
             if (zoid[i] >= 0 && zoid[i] < (int)(sizeof Tea_zoiddat / sizeof Tea_zoiddat[0]))
                 port_zoid_name(f.name[i * 2 + 1], sizeof f.name[i * 2 + 1], zoid[i]);
         }
-        f.online = zoids_campaign_native_active();
+        f.online = port_farm_room_message ? 0 :
+                   f.mission ? port_story_system(net_story_role()) : zoids_campaign_native_active();
         if (f.mission || f.online)
             f.item[7] = 7; // Only offline Zoid Battle allows swapping the team.
         if (f.online) {
             f.entry_focus = menumode == 1;
-            port_online_farm_publish(&f.online_state);
+            if (f.mission) story_farm_view(&f.online_state);
+            else port_online_farm_publish(&f.online_state);
             f.item[1] = f.item[8] = f.item[9] = 7;
             publish_team_pilots(f.online_state);
-            const char *status = squad_farm_status();
+            const char *status = f.mission ? nullptr : squad_farm_status();
             if (status)
                 sprintf(f.online_state.message, "%.63s", status);
         }

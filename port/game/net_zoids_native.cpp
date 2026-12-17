@@ -40,6 +40,17 @@ int zoids_native_apply_kit(GameSaveRecord *save, const uint16_t *parts, const ui
     return 1;
 }
 
+// Building the room inventory must not change the open Setting menu.
+void zoids_native_init_unit(GameSaveRecord *record, s16 slot, s16 model)
+{
+    const s16 count = menuwepdispnum;
+    s16 mounts[28];
+    memcpy(mounts, menuwepdispmount, sizeof mounts);
+    zoids_native_default_parts(record, slot, model);
+    menuwepdispnum = count;
+    memcpy(menuwepdispmount, mounts, sizeof mounts);
+}
+
 int zoids_custom_loadout(unsigned model, unsigned pilot, const uint16_t *parts, const uint8_t *colors,
                          ZoidsNetLoadout *out)
 {
@@ -48,12 +59,7 @@ int zoids_custom_loadout(unsigned model, unsigned pilot, const uint16_t *parts, 
     draft.owned_zoid_count = 1;
     draft.field_1600 = (s16)pilot;
     draft.person_got[pilot] = 1;
-    const s16 count = menuwepdispnum;
-    s16 mounts[28];
-    memcpy(mounts, menuwepdispmount, sizeof mounts);
-    zoids_native_default_parts(&draft, 0, (s16)model);
-    menuwepdispnum = count;
-    memcpy(menuwepdispmount, mounts, sizeof mounts);
+    zoids_native_init_unit(&draft, 0, (s16)model);
     if (!zoids_native_apply_kit(&draft, parts, colors)) return 0;
     return zoids_native_loadout(&draft, 0, out);
 }

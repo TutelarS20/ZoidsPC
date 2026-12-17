@@ -493,7 +493,7 @@ constexpr Item items[] = {
 void item(ImDrawList *dl, const LayoutTransform &lt, int joint, int state, float reveal = 1.0f,
           bool mission = false, const char *caption_override = nullptr, bool online = false) {
     static const char *const buttons[]={"farm.entry","farm.setting","farm.shop","farm.map_info","farm.system","farm.battle",
-        "farm.change","farm.player","farm.partner","farm.save","farm.load","farm.title","farm.config"};
+        "farm.change","farm.player","farm.partner","farm.save","farm.load","farm.title","farm.config","farm.room"};
     tw::Elements e(dl);
     e.begin(buttons[joint-1],{},joint >= 10 ? 3 : 2);
     int decoration = dl->VtxBuffer.Size;
@@ -505,7 +505,7 @@ void item(ImDrawList *dl, const LayoutTransform &lt, int joint, int state, float
                              state == 4 || state == 5;
     const AsState as_state = highlighted ? AsState::Selected : AsState::Normal;
     if (joint >= 10) {
-        static const AsIcon icons[] = {AsIcon::Save,AsIcon::Load,AsIcon::Title,AsIcon::Setting};
+        static const AsIcon icons[] = {AsIcon::Save,AsIcon::Load,AsIcon::Title,AsIcon::Setting,AsIcon::Battle};
         const int i = joint - 10;
         // The editor applies the right-edge anchor after the row is built.
         const float right = (dl->GetClipRectMax().x - lt.x0)/lt.scale - lt.edge_shift - 24;
@@ -613,13 +613,20 @@ void draw_farm(ImDrawList *dl, const LayoutTransform &lt, const ImSnapshot<PortF
                        e.font(22)*1.254f,3,COL_WHITE,IM_COL32_BLACK,1,2,true,225);
         }
         if (!f.overlay && reveal > 0.0f) {
-            const int rows = port_system_count(f.online);
+            if (f.room_message[0]) {
+                rect(dl,lt,340,258,680,62,IM_COL32(10,18,27,245));
+                draw_label(dl,lt,f.room_message,364,AlignH::Left,275,24,3,COL_WHITE,IM_COL32_BLACK,1,2,true,630);
+            }
+            const int rows = port_system_count(f.online, f.mission);
             for (int row = 0; row < rows; ++row) {
                 const int action = port_system_action(row,f.online);
-                const char *label = action == PORT_SYSTEM_CONFIG ? "CONFIG" :
+                const char *label = action == PORT_SYSTEM_ROOM ? (f.online ? "CLOSE ROOM" : "HOST ROOM") :
+                                    f.native_room && action == 1 ? "CLOSE ROOM" :
+                                    f.native_room && action == 0 ? "CLOSE & SAVE" :
+                                    action == PORT_SYSTEM_CONFIG ? "CONFIG" :
                                     f.online && action == 1 ? "LEAVE" : nullptr;
                 auto system = lt;
-                system.y0 += lt.len_px(70.0f * row);
+                system.y0 += lt.len_px(70.0f * row - (rows == 5 ? 40.0f : 0.0f));
                 item(dl,system,10+action,action == f.system_action ? 3 : 2,reveal,false,label);
             }
         }

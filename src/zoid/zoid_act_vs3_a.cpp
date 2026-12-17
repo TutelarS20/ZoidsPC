@@ -7,7 +7,7 @@ extern "C" {
 #include "../../port/include/port_drift.h"
 
 extern ZoidState Zoid[];
-extern u32 vsyncN;
+extern u32 battle_sim_tick;
 extern f64 sin(f64 x);
 extern void ZoidSetAnim(ZoidState *zoid, s32 anim);
 extern void setAnimRate(HSD_JObj *joint, f32 rate);
@@ -117,7 +117,7 @@ void ZoidWalkSpeed_vs3(ZoidState *zoid)
         angLimit(&steer);
         if (speed >= 0.5) {
             steer = steer / 2.0;
-            steer = DEG(10) * ((1.0 + sin(3.141592 * (vsyncN * 2) / 120.0)) / 2.0) + steer;
+            steer = DEG(10) * ((1.0 + sin(3.141592 * (battle_sim_tick * 2) / 120.0)) / 2.0) + steer;
             if (steer > DEG(175))
                 steer = DEG(175);
             if (steer < -DEG(175))
@@ -255,7 +255,7 @@ void zdFace_vs3(ZoidState *zoid)
         return;
     if (zoid->joint == (void *)0)
         return;
-    if ((vsyncN & 1) == (zoid->index & 1))
+    if ((battle_sim_tick & 1) == (zoid->index & 1))
         return;
     data = (u8 *)zoid->anim_data;
     limit = 2.0 * (3.1415926 * (f32)*(s32 *)(data + 0xcc)) / 360.0;
@@ -321,7 +321,7 @@ void zdFace_vs3(ZoidState *zoid)
 extern f32 beSide(f32 value, f32 target, f32 step);
 s32 ZoidSisei_vs3(ZoidState *zoid)
 {
-    if ((vsyncN & 1) == (zoid->index & 1))
+    if ((battle_sim_tick & 1) == (zoid->index & 1))
         return 0;
     if (zoid->action == 0xc) {
         zoid->f_base_ry = beSide(zoid->f_base_ry, 0.0f, 0.05f);

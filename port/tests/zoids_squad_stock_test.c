@@ -130,12 +130,11 @@ int main(void)
     stock_encode(&resale, wire);
     assert(stock_decode(&resale, wire) && !stock_has_model(&resale, 12));
     SquadKit party[STOCK_SEATS] = {{"P1",2}, {"P2",6}, {"P3",12}, {"P4",9}};
-    stock_assign_models(&resale, party);
-    stock_rebind(&resale, party);
-    assert(stock_in_hangar(&resale, 12) && stock_owner(&resale, 12) == 2);
+    assert(!stock_assign_models(&resale, party));
+    assert(!stock_in_hangar(&resale, 12) && stock_owner(&resale, 12) == -1);
     assert(stock_trade(&resale, &balance, STOCK_SELL_ZOID, 12, 15) == STOCK_EMPTY);
     assert(balance == 15 && stock_add_model(&resale, 44));
-    stock_assign_models(&resale, party);
+    assert(stock_assign_models(&resale, party));
     stock_rebind(&resale, party);
     assert(!stock_in_hangar(&resale, 12) && stock_owner(&resale, 44) == 2);
     assert(stock_trade(&resale, &balance, STOCK_BUY_ZOID, 12, 15) == STOCK_OK);

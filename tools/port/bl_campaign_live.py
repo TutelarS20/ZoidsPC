@@ -11,15 +11,15 @@ and the next scenario is selected independently for coverage.
 import argparse
 import os
 from pathlib import Path
-import runpy
+import bl_campaign_verify as base
 import subprocess
 import tempfile
 import time
 
-base = runpy.run_path(str(Path(__file__).with_name("bl_campaign_verify.py")))
-ROOT, BUILD = base["ROOT"], base["BUILD"]
+ROOT, BUILD = base.ROOT, base.BUILD
+DATA = ROOT.parent / "data-vs3"
 EXE = BUILD / "campaign_bot_test.exe"
-PROBES = {k: v for k, v in base["PROBES"].items()
+PROBES = {k: v for k, v in base.PROBES.items()
           if k.startswith("src/ui/") or k == "port/game/sdk_vi.c"}
 PROBES.update({name: [] for name in (
     "src/game/main_unit_vs3_a.cpp", "src/camera/camera_vs3_b.cpp", "src/stage/s_grd.cpp", "src/zoid/zoid_vs3_a.cpp",
@@ -207,7 +207,7 @@ FARM = r'''
 
 def instrument(src, edits):
     if edits or src.name == "sdk_vi.c":
-        s = base["instrument"](src, edits).decode("latin1")
+        s = base.instrument(src, edits).decode("latin1")
     else:
         s = src.read_bytes().decode("latin1").replace("\r\n", "\n")
 
@@ -385,7 +385,8 @@ s32 grdObjAlive(s32 type)
         s = 'extern "C" { extern int bot_draw[100]; }\n' + s
         normal = "(GameMode.map < 100 && bot_draw[GameMode.map])"
         change("if (VIGetRetraceCount() - last < 2)", f"if ((gameEndF || {normal}) && VIGetRetraceCount() - last < 2)")
-        change('if (now - last < 2 || draw != 0)', f'if ({normal} ? (now - last < 2 || draw != 0) : (gameStartF || gameEndF || vsyncN % 90 == 0))')
+        draw = "now - last < (paced ? 1u : 2u) || draw != 0"
+        change(f"if ({draw})", f"if ({normal} ? ({draw}) : (gameStartF || gameEndF || vsyncN % 90 == 0))")
     elif src.name == "closeLoop.c":
         change('if (((PadStateVS3 *)sPad1)->pressed_start != 0)', 'if (strNextTm > 10 || ((PadStateVS3 *)sPad1)->pressed_start != 0)')
     return s.encode("latin1")
@@ -402,7 +403,7 @@ def check_portrait_fades(log, runs):
         stage = int(number)
         if stage not in completed:
             continue
-        source = ROOT.parent / f"data-vs3/etc/demo/demo_{stage:03d}.bin"
+        source = DATA / f"etc/demo/demo_{stage:03d}.bin"
         rows = list(struct.iter_unpack("<11h", source.read_bytes()))
         required = {i for i, row in enumerate(rows) if row[0] >= 0 and
                     (row[2] in (4, 5) or row[4] in (4, 5))}
@@ -542,7 +543,7 @@ def play(routes, installed_mods=False):
         env.pop(key, None)
         if items:
             env[key] = "".join("1" if i in items else "0" for i in range(100))
-    cmd = [EXE, "--game", "vs3", "--disc", ROOT.parent / "data-vs3",
+    cmd = [EXE, "--game", "vs3", "--disc", DATA,
            "--save", work / "save", "--config", work / "config.ini", "--mute",
            "--skip-movies", "--direct", "--headless", "--no-fsr-fg", "--input", "A@30/8"]
     log = work / "game.log"
@@ -603,7 +604,12 @@ if __name__ == "__main__":
     group.add_argument("--report", type=Path, metavar="EVENTS")
     group.add_argument("--build", action="store_true")
     group.add_argument("--routes", help="Comma-separated country or V and three binary decisions")
+    parser.add_argument("--build-dir", type=Path, default=BUILD)
+    parser.add_argument("--data", type=Path, default=DATA)
     args = parser.parse_args()
+    BUILD = base.BUILD = args.build_dir.resolve()
+    DATA = args.data.resolve()
+    EXE = BUILD / EXE.name
     if any(i not in range(100) for i in (args.missions or []) + (args.normal_draw or [])):
         parser.error("Expected mission IDs in 0..99")
     if args.missions and (args.branch or args.detour):
@@ -624,7 +630,7 @@ if __name__ == "__main__":
         if not report(args.report):
             raise SystemExit("Incomplete records or save mismatch")
     elif args.build:
-        base["build"](PROBES, instrument, EXE)
+        base.build(PROBES, instrument, EXE)
     else:
         import re
         if not all(re.fullmatch("[01V][01]{3}", r) for r in args.routes.split(",")):

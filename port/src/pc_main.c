@@ -204,6 +204,9 @@ int main(int argc, char **argv)
             coop = 1;
         } else if (!strcmp(argv[i], "--solo-debug")) {
             solo_debug = 1;
+        } else if (!strcmp(argv[i], "--coop-story")) {
+            net_story_enable();
+            coop = 1;
         } else if (!strcmp(argv[i], "--coop-mission")) {
             if (i + 1 >= argc || !parse_mission(argv[i + 1], &mission)) {
                 fprintf(stderr, "LAN: --coop-mission currently supports decimal mission 21 only\n");
@@ -337,11 +340,15 @@ int main(int argc, char **argv)
         return 1;
     }
     if ((coop || mission) && !role) {
-        fprintf(stderr, "LAN: --coop and --coop-mission require --host or --join\n");
+        fprintf(stderr, "LAN: --coop, --coop-story and --coop-mission require --host or --join\n");
         return 1;
     }
     if (solo_debug && (role != NET_HOST || mission != 21)) {
         fprintf(stderr, "LAN: --solo-debug is limited to --host --coop-mission 21\n");
+        return 1;
+    }
+    if (mission && net_story_enabled()) {
+        fprintf(stderr, "LAN: choose either --coop-story or --coop-mission 21\n");
         return 1;
     }
     net_set_coop(coop);
@@ -352,11 +359,12 @@ int main(int argc, char **argv)
         return 1;
     }
     if (role) {
-        if (net_mission())
+        if (net_story_enabled()) port_log("STORY: online Mission Mode requested\n");
+        else if (net_mission())
             port_log("LAN: mission coop requested: M%03d (host/join)\n", net_mission());
         else if (net_coop())
             port_log("LAN: coop requested: game_type=5, roster=4 Shield Liger (2 human team 0, 2 AI team 1)\n");
-        _putenv_s("ZOIDS_MENU_SCENE", "0");
+        if (!net_story_enabled()) _putenv_s("ZOIDS_MENU_SCENE", "0");
         g_port.skip_movies = 1;
     }
     if (battle_debug) g_port.skip_movies = 1;

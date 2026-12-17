@@ -120,7 +120,8 @@ typedef enum ZoidsNetMessage {
     ZOIDS_MSG_VFX,
     ZOIDS_MSG_PAUSE,
     ZOIDS_MSG_SQUAD_PROFILE, ZOIDS_MSG_SQUAD_STATUS,
-    ZOIDS_MSG_SQUAD_ORDER, ZOIDS_MSG_SQUAD_STOCK
+    ZOIDS_MSG_SQUAD_ORDER, ZOIDS_MSG_SQUAD_STOCK,
+    ZOIDS_MSG_TRAILS
 } ZoidsNetMessage;
 
 typedef enum ZoidsNetState {
@@ -210,7 +211,6 @@ int zoids_prepare_roster(const BattleConfig *config);
 int zoids_roster_identity_for_slot(unsigned slot);
 int zoids_roster_slot_for_identity(unsigned identity);
 int zoids_roster_controller_for_slot(unsigned slot);
-void zoids_prioritize_targets(unsigned cpu, int *nearest, int count);
 
 /* Single game-thread owner. Host/Join and internal player indices are distinct:
  * zoids_lobby_player() returns a zero-based seat, or -1 without a session. */
@@ -231,6 +231,7 @@ ZoidsNetState zoids_lobby_state(void);
 int zoids_lobby_player(void);
 unsigned zoids_lobby_player_count(void);
 void zoids_lobby_send_frame(unsigned player, const uint8_t *data, int length);
+void zoids_lobby_send_trails(unsigned player, const uint8_t *data, int length);
 ZoidsNetEndReason zoids_lobby_error(void);
 int zoids_lobby_set_proposal(const ZoidsNetProposal *proposal);
 int zoids_lobby_get_proposal(unsigned player, ZoidsNetProposal *proposal);
@@ -250,6 +251,9 @@ int zoids_lobby_attempt(ZoidsNetPrepare *prepare, BattleConfig *config);
 int zoids_lobby_loaded(const ZoidsNetPrepare *prepare, uint32_t roster_identity);
 int zoids_lobby_host_can_step(void);
 int zoids_lobby_paused(void);
+uint32_t zoids_pause_tick(void);
+int zoids_pause_applied(void);
+void zoids_pause_mark_applied(void);
 int zoids_lobby_set_result(const ZoidsBattleResult *result); /* host only */
 int zoids_lobby_get_result(ZoidsNetResult *result, uint8_t *reason);
 int zoids_lobby_result_view(ZoidsBattleResult *result, ZoidsResultChoice choice[2]);
@@ -259,6 +263,7 @@ int zoids_lobby_exit_pending(void);
 int zoids_take_return(ZoidsNetPrepare *prepare, ZoidsNetEndReason *reason);
 int net_zoids_session(void);
 int net_zoids_arena_active(void);
+int zoids_battle_difficulty(int native_difficulty);
 int zoids_lobby_debug(int host, const char *join_ip); /* explicit debug CLI only */
 int zoids_battle_debug_start(int host, const char *join_ip, unsigned arena_id);
 int zoids_squad_test_start(int host, const char *ip, unsigned record);

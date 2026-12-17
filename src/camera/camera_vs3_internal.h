@@ -35,6 +35,7 @@ void linierCamXZ_vs3(CameraState2 *camera, s32 snap);
 s32 searchCamBetterOnAtk_vs3(CameraState2 *camera, ZoidState *zoid, s32 slot);
 void searchCamBetterOn_vs3(CameraState2 *camera);
 void sCameraON_vs3(CameraState2 *camera);
+void sCameraFollow_vs3(CameraState2 *camera, int snap);
 void sCameraSetShadow_vs3(CameraState2 *camera);
 void zdSuperAtackAng_vs3(ZoidState *zoid, CameraState2 *camera);
 s32 zdSatkOk_vs3(ZoidState *zoid);

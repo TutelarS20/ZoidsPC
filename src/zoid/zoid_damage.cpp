@@ -4,6 +4,10 @@ extern "C" {
 #pragma bool off
 #include "zoid_internal.h"
 #include "ground_collision.h"
+#ifdef ZOIDS_PORT64
+#include "../../port/src/port_debug.h"
+extern void port_log(const char *, ...);
+#endif
 
 void setCoDmg2(CoObj *first, CoObj *second, CoDamage *damage)
 {
@@ -374,6 +378,15 @@ void ZoidCoAtackDmg(ZoidState *attacker, void *attack, ZoidState *zoid, s32 flag
     if (zoid->health < 0) {
         zoid->health = 0;
     }
+#ifdef ZOIDS_PORT64
+    if (port_dbg_int("sim_trace") >= 3)
+    {
+        if (attacker->action == 52)
+            port_log("SIM aerial %d %d %.9g %.9g %d %d\n", attacker->index, zoid->index,
+                     attacker->position[1], zoid->position[1], health, zoid->health);
+        port_log("SIM contact melee %d %d %d\n", zoid->index, health, zoid->health);
+    }
+#endif
     if (zoid->health == 0 && health != 0 && attacker->slot != zoid->slot) {
         attacker->kills++;
         attacker->field_1EF0 += zoid->max_health;
@@ -521,6 +534,10 @@ void ZoidCoWpAtackDmg(Weapon3 *weapon, void *co, ZoidState *zoid)
             if (zoid->health < 0) {
                 zoid->health = 0;
             }
+#ifdef ZOIDS_PORT64
+            if (port_dbg_int("sim_trace") >= 3)
+                port_log("SIM contact mount %d %d %d\n", zoid->index, health, zoid->health);
+#endif
             if (health != 0 && zoid->health == 0 && owner != 0 && owner->slot != zoid->slot) {
                 owner->kills++;
                 owner->field_1EF0 += zoid->max_health;

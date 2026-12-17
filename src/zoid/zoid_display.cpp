@@ -5,6 +5,11 @@ extern "C" {
 #include "zoid_internal.h"
 #include "game_mode.h"
 #include "ground_collision.h"
+#ifdef ZOIDS_PORT64
+#include "../../port/game/net_zoids_armament.h"
+#include "../../port/src/net_zoids.h"
+#include "../../port/src/net_internal.h"
+#endif
 
 #pragma force_active on
 namespace { __declspec(section ".sdata2") extern const f32 lit_1885[1] = { 30.0f }; }
@@ -149,6 +154,69 @@ extern void zdStelOFF(ZoidState *zoid);
 extern void zdTrans1(ZoidState *zoid);
 extern void ZoidTrans(ZoidState *zoid, f32 alpha);
 
+#ifdef ZOIDS_PORT64
+// In online fights the fade is gameplay state. Advance once per host tick.
+void zb_step_cloak(void)
+{
+    for (int i = 0; i < 16; ++i) {
+        auto &z = Zoid[i];
+        if (!z.joint) continue;
+        if (z.option_active) zdStelON(&z);
+        else zdStelOFF(&z);
+    }
+}
+
+unsigned zb_ally_smoke(int slot)
+{
+    return *(const u16 *)((const u8 *)&Zoid[slot] + ZS_1D50);
+}
+
+void zb_present_ally_smoke(int slot, unsigned timer)
+{
+    *(u16 *)((u8 *)&Zoid[slot] + ZS_1D50) = timer;
+}
+
+unsigned zb_cloak_alpha(int slot)
+{
+    const float alpha = *(const f32 *)((const u8 *)&Zoid[slot] + ZS_1DC4);
+    return alpha >= 1 ? 255 : alpha > 0 ? (u8)(alpha * 255 + .5f) : 0;
+}
+
+void zb_capture_equipment(ZbArmament *out)
+{
+    for (int i = 0; i < 16; ++i) {
+        const auto &z = Zoid[i];
+        if (!z.joint) continue;
+        auto &u = out->units[i];
+        u.energy = z.option_energy > 0 ? z.option_energy : 0;
+        const int mount = z.weapon_mount >= 0 && z.weapon_mount < 20 ? z.weapon_mount + 1 : 0;
+        u.mount_flags = mount | (!!z.option_use_state << 5) | (!!z.booster_on << 6) |
+                        (!!z.super_attack_input << 7);
+        u.enemy_smoke = z.enemy_smoke_timer;
+        u.alpha = zb_cloak_alpha(i);
+        u.cloak_target = (z.stel_state << 6) |
+                         (z.target_pending && (unsigned)z.target_slot < 16 ? z.target_slot + 1 : 0);
+    }
+}
+
+void zb_present_equipment(const ZbArmament *in)
+{
+    for (int i = 0; i < 16; ++i) {
+        auto &z = Zoid[i];
+        if (!z.joint) continue;
+        const auto &u = in->units[i];
+        z.option_energy = u.energy;
+        z.weapon_mount = (u.mount_flags & 31) - 1;
+        z.option_use_state = (u.mount_flags >> 5) & 1;
+        z.booster_on = (u.mount_flags >> 6) & 1;
+        z.super_attack_input = u.mount_flags >> 7;
+        z.stel_state = u.cloak();
+        z.enemy_smoke_timer = u.enemy_smoke;
+        ZoidTrans(&z, u.alpha / 255.f);
+    }
+}
+#endif
+
 void ZoidTransMode(void)
 {
     ZoidState *zoid;
@@ -160,10 +228,14 @@ void ZoidTransMode(void)
             s32 state;
             s32 previous;
 
-            if (zoid->option_active != 0) {
-                zdStelON(zoid);
-            } else {
-                zdStelOFF(zoid);
+            // Replicas apply the transmitted fade and only update materials here.
+#ifdef ZOIDS_PORT64
+            if (!net_zoids_arena_active() && !(net_story_role() && net_role()) &&
+                zoids_lobby_state() != ZOIDS_STATE_RESULT)
+#endif
+            {
+                if (zoid->option_active != 0) zdStelON(zoid);
+                else zdStelOFF(zoid);
             }
             state = zoid->stel_state;
             previous = zoid->previous_stel_state;

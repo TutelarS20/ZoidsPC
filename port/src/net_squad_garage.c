@@ -65,6 +65,7 @@ unsigned long long squad_face(unsigned seat, ZoidsNetLoadout *model)
 
 void squad_stop(void)
 {
+    squad_native_end();
     zoids_preview_request(-1);
     port_squad_hud_publish(NULL, 0, -1);
     memset(&team, 0, sizeof team);
@@ -126,8 +127,31 @@ static void select_arena(void)
     ZoidsNetArena arena;
     team.next = 0;
     team.blocked = !squad_arena(&team.progress, &arena) || !zoids_lobby_set_arena(&arena);
-    if (!team.blocked) team.record = arena.arena_record_id;
+    if (!team.blocked) {
+        team.record = arena.arena_record_id;
+        if (team.shop.route_locked == ROUTE_SELECTED) squad_native_route(&arena);
+    }
     port_log("SQUAD: stage=%u record=%u blocked=%d\n", team.progress.stage, team.record, team.blocked);
+}
+
+int squad_host_from_farm(void)
+{
+    if (net_zoids_session() || team.active) return 0;
+    squad_stop();
+    if (!squad_native_begin(&team.progress)) return 0;
+    team.active = team.host = team.exists = 1;
+    team.slot = SQUAD_NATIVE_SLOT;
+    team.shop.revision = 1;
+    team.shop.route_locked = ROUTE_RESUMED;
+    const ZoidsNetCatalog catalog = {valid_build, valid_config};
+    if (!zoids_squad_open(1, NULL, &catalog)) {
+        squad_stop();
+        return 0;
+    }
+    net_menu_session_limit(zoids_campaign_native_records()[0].owned_zoid_count);
+    select_arena();
+    port_log("FARM ROOM: Battle open stage=%u bp=%u\n", team.progress.stage, team.progress.bp);
+    return 1;
 }
 
 int squad_start(int host, const PortOnlineLobbyActions *action)
@@ -149,6 +173,12 @@ int squad_start(int host, const PortOnlineLobbyActions *action)
         zoids_native_initial_flags(team.progress.flags);
         team.progress.bp = squad_catalog()->money;
     }
+    unsigned models = 0;
+    if (host) {
+        for (unsigned id = 0; id < STOCK_MODELS; ++id)
+            models += stock_has_model(&team.progress.stock, id);
+        if (models < 2) { squad_stop(); return 0; }
+    }
     team.shop.revision = host ? 1 : 0;
     team.slot = slot;
     const ZoidsNetCatalog catalog = {valid_build, valid_config};
@@ -156,6 +186,7 @@ int squad_start(int host, const PortOnlineLobbyActions *action)
         squad_stop();
         return 0;
     }
+    if (host) net_menu_session_limit(models);
     if (host && SDL_getenv("ZOIDS_SQUAD_TRACE")) squad_trace_campaign(&team.progress);
     if (host) select_arena();
     return 1;
@@ -163,7 +194,8 @@ int squad_start(int host, const PortOnlineLobbyActions *action)
 
 static void save_progress(void)
 {
-    team.save_failed = !squad_save(team.slot, &team.progress, !team.exists);
+    team.save_failed = team.slot == SQUAD_NATIVE_SLOT ? !squad_native_commit(&team.progress)
+                                                     : !squad_save(team.slot, &team.progress, !team.exists);
     if (!team.save_failed) team.exists = 1;
 }
 
@@ -253,6 +285,7 @@ void squad_tick(void)
         SquadProfile *p = &team.profiles[local];
         if (!p->generation && team.shop.revision) squad_profile_edit(p, local, SQUAD_INITIALIZE, 0);
         if (team.host) shop_reconcile(&team.shop, account());
+        if (!team.active) return;
         sync_local_model(local);
         // A host picking a route in a new lobby must not skip guest entry.
         if (!team.entered && team.shop.bound && p->generation &&
@@ -296,11 +329,11 @@ void squad_members(PortSquadMember *members)
     }
 }
 
-int squad_next_run(void)
+int squad_return_ready(unsigned stage, int new_run)
 {
-    // Return can arrive before the host's stage-zero stock and unlock flags.
-    if (team.progress.stage != 0) return 0;
-    team.entered = 0;
+    // LobbyReturned can precede the stock packet carrying stage, BP and flags.
+    if (team.progress.stage != stage) return 0;
+    if (new_run) team.entered = 0;
     return 1;
 }
 
@@ -335,9 +368,9 @@ int squad_entry_confirm(unsigned pilot, unsigned route)
     if (team.host && !team.shop.route_locked) {
         team.progress.variant = route ? route - 1 :
             squad_auto_variant(&team.progress, zoids_native_variant(pilot), SDL_rand_bits());
+        team.shop.route_locked = ROUTE_SELECTED;
         select_arena();
         team.progress.run_started = 1;
-        team.shop.route_locked = ROUTE_SELECTED;
         ++team.shop.revision;
     }
     team.entered = 1;
@@ -358,13 +391,16 @@ int squad_farm_refresh(GameSaveRecord *save, unsigned *revision)
     ZoidsNetArena arena;
     if (!squad_arena(&team.progress, &arena)) return 0;
     squad_project_farm(save, &team.progress, &team.profiles[seat], seat, &arena);
+    squad_apply_catalog(&team.shop, &team.progress, save);
     *revision = team.shop.revision;
     if (SDL_getenv("ZOIDS_SQUAD_TRACE")) {
         uint8_t wire[STOCK_BYTES];
         stock_encode(&team.progress.stock, wire);
-        port_log("SQUAD: FARM stage=%u bp=%u rev=%u stock=%08x buy=%u flags=%08x\n", team.progress.stage,
+        port_log("SQUAD: FARM stage=%u bp=%u rev=%u stock=%08x buy=%u flags=%08x catalog=%08x record=%u difficulty=%u\n", team.progress.stage,
                  team.progress.bp, *revision, SDL_crc32(0, wire, sizeof wire), (uint8_t)save->zoid_list_count,
-                 SDL_crc32(0, team.progress.flags, sizeof team.progress.flags));
+                 SDL_crc32(0, team.progress.flags, sizeof team.progress.flags),
+                 SDL_crc32(0, team.shop.catalog, sizeof team.shop.catalog), arena.arena_record_id,
+                 (unsigned)save->system_flags[ZOIDS_BATTLE_DIFFICULTY_FLAG]);
     }
     return 1;
 }

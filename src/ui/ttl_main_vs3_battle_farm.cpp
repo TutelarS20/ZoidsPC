@@ -29,6 +29,8 @@ extern "C" {
 #include "ttl_main_vs3_internal.h"
 #include "../../port/src/net_zoids_campaign.h"
 #include "../../port/src/net_squad_garage.h"
+#include "../../port/src/net_internal.h"
+#include "../../port/src/net_zoids_preview.h"
 #include "../../port/game/ttl_main_garage_portraits_internal.h"
 
 extern void OSReport(const char *format, ...);
@@ -113,6 +115,7 @@ char *GetMenuMsgAdr(s16 msg);
 void menu_sDispSaveLoadMenuSet(s16 mode);
 s32 ttlMemCardChkStartNew(void);
 s32 ttlMenuBatSaveLoad(s32 mode);
+s32 ttlMenuSaveBattleFarm(const GameSaveRecord *flags);
 void eyeCamPos(void);
 void menu_sDispBattleFarmStageDown(s32 dir);
 s16 TEA_menufnc0(s16 *a, s16 *b, s16 n, s16 m, s32 f1, s32 f2);
@@ -157,6 +160,56 @@ static void reload_online_farm_zoid(bool mount)
     }
 }
 
+static void restore_offline_farm()
+{
+    zoids_campaign_stop();
+    GameMode.game_type = 1;
+    GameMode.field_28 = IveSave[0].map_no;
+    menuZoidBattleModeSingleTeam = IveSave[0].single_team;
+    menufarmmh[1] = menufarmmn[1] = 2;
+    menufarmmh[5] = menufarmmn[5] = port_system_count(0, 0);
+    reload_online_farm_zoid(true);
+    menuSortPartsHave();
+    OSReport("FARM ROOM: Battle offline stage=%d bp=%d\n", IveSave[0].stage, IveSave[0].money);
+}
+
+const char *port_farm_room_message;
+
+static bool host_battle_room()
+{
+    const bool enough = IveSave[0].owned_zoid_count >= 2;
+    const bool started = enough && squad_host_from_farm();
+    const char *error = !enough ? "NEED TWO OWNED ZOIDS  /  B BACK" :
+                        !started ? "CANNOT OPEN ROOM  /  B BACK" : nullptr;
+    static const char *const seats[] = {"WAITING FOR PLAYERS  /  B CANCEL",
+        "2 PLAYERS  /  A START  /  B CANCEL", "3 PLAYERS  /  A START  /  B CANCEL",
+        "4 PLAYERS  /  A START  /  B CANCEL"};
+    OSReport("FARM ROOM: waiting started=%d\n", started);
+    bool joined = false;
+    for (;;) {
+        sPadAll();
+        if (sPad1->field_5E) break;
+        port_farm_room_message = error;
+        if (!error) {
+            zoids_lobby_tick();
+            if (!net_zoids_session()) error = "ROOM CLOSED  /  B BACK";
+            else if (squad_farm_ready()) { joined = true; break; }
+            else if (zoids_lobby_state() == ZOIDS_STATE_CONNECTING) {
+                const unsigned guests = zoids_squad_connected();
+                port_farm_room_message = seats[guests];
+                if (guests && sPad1->pressed_a) zoids_squad_launch();
+            } else port_farm_room_message = "SYNCHRONIZING  /  B CANCEL";
+        }
+        menu_sDispBattleFarm();
+    }
+    port_farm_room_message = nullptr;
+    if (started && !joined) {
+        zoids_campaign_stop();
+    }
+    OSReport("FARM ROOM: joined=%d\n", joined);
+    return joined;
+}
+
 // Consume CONFIG input before either FARM loop processes A or B.
 int vs3_farm_system_input(int online, void (*message)(void), void (*display)(void))
 {
@@ -167,7 +220,9 @@ int vs3_farm_system_input(int online, void (*message)(void), void (*display)(voi
     const int row = TEA_menufnc0(&menufarmsl[5], &menufarmst[5], menufarmmn[5], menufarmmh[5], 0, 1);
     menufarmcl[5] = port_system_action(row, online);
     const bool config = menufarmcl[5] == PORT_SYSTEM_CONFIG;
-    if (config)
+    if (menufarmcl[5] == PORT_SYSTEM_ROOM)
+        strcpy(menudispwinstr, online ? "Close the room and continue offline." : "Invite players into this game.");
+    else if (config)
         strcpy(menudispwinstr, "Adjust audio, display, controls and game settings.");
     else
         message();
@@ -222,7 +277,8 @@ static void leave_online_farm()
 
 s32 menufncZoidBattle_BattleMenu_vs3(void)
 {
-    const bool online = zoids_campaign_native_active();
+    bool online = zoids_campaign_native_active();
+    bool native_room = squad_native_host();
     s32 u0 = 0;
     s32 u1 = 0;
     s32 u2 = -240;
@@ -292,7 +348,7 @@ s32 menufncZoidBattle_BattleMenu_vs3(void)
     menufarmcl[i] = 0;
     menufarmsl[i] = 0;
     menufarmst[i] = 0;
-    menufarmmh[i] = menufarmmn[i] = port_system_count(online);
+    menufarmmh[i] = menufarmmn[i] = port_system_count(online, 0);
     menubackanm[0].state = 1;
     menubackanm[0].cur = 1;
     menubackanm[0].old = 0;
@@ -326,6 +382,11 @@ s32 menufncZoidBattle_BattleMenu_vs3(void)
         sPadAll();
         if (online) {
             zoids_campaign_tick();
+            if (native_room && !squad_native_host()) {
+                restore_offline_farm();
+                online = native_room = false;
+                continue;
+            }
             if (zoids_lobby_state() != ZOIDS_STATE_LOBBY) {
                 if (zoids_lobby_state() != ZOIDS_STATE_PREPARING) {
                     zoids_campaign_native_close();
@@ -493,8 +554,7 @@ s32 menufncZoidBattle_BattleMenu_vs3(void)
                     while (menudispslwindow[0].anim != 2)
                         menu_sDispBattleFarm();
                     menumode = 5;
-                    if (online)
-                        menufarmcl[5] = menufarmsl[5] = menufarmst[5] = 0;
+                    menufarmcl[5] = menufarmsl[5] = menufarmst[5] = 0;
                     menu_sDispSaveLoadMenuSet(menufarmcl[menumode]);
                     menuSetTitleButton(11);
                     menu_sDispBattleFarm();
@@ -517,6 +577,29 @@ s32 menufncZoidBattle_BattleMenu_vs3(void)
                         }
                         if (sPad1->pressed_a) {
                             SeRet();
+                            if (!online && menufarmcl[5] == PORT_SYSTEM_ROOM) {
+                                if (host_battle_room()) {
+                                    if (!zoids_campaign_native_open()) {
+                                        zoids_campaign_stop();
+                                        break;
+                                    }
+                                    zoids_preview_request(-1);
+                                    online = native_room = true;
+                                    menufarmmh[1] = menufarmmn[1] = 1;
+                                    menufarmmh[5] = menufarmmn[5] = port_system_count(1, 0);
+                                    menuZoidBattleModeSingleTeam = 0;
+                                    reload_online_farm_zoid(true);
+                                    menuSortPartsHave();
+                                }
+                                break;
+                            }
+                            if (native_room) {
+                                const bool save = menufarmcl[5] == 0;
+                                if (!save && !confirm_online_exit()) continue;
+                                restore_offline_farm();
+                                online = native_room = false;
+                                if (!save) break;
+                            }
                             if (online) {
                                 if (menufarmcl[5] == 0) {
                                     save_online_farm();
@@ -538,7 +621,7 @@ s32 menufncZoidBattle_BattleMenu_vs3(void)
                                     continue;
                                 }
                                 IveSave[0].field_1C87 = 1;
-                                ret = ttlMenuBatSaveLoad(1);
+                                ret = ttlMenuSaveBattleFarm(&IveSaveFlagBak);
                                 memcpy(&IveSaveFlag, &IveSaveFlagBak, sizeof(GameSaveRecord));
                                 menuSetTitle(menufarmcl[0] + 2);
                                 menu_sDispSetButton();

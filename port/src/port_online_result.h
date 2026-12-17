@@ -24,7 +24,7 @@ PortOnlineResult port_online_result_view(void);
 int port_zoids_result_active(void);
 int port_zoids_result_orbit(void);
 void port_zoids_check_host_end(void);
-int port_zoids_online_end(void);
+int port_zoids_online_end(unsigned alive, int rivals_alive);
 void port_zoids_filter_dead_pad(int identity, PortPad *pad);
 void zoids_battle_debug_kill_enemies(void);
 void zoids_tally_step(PortOnlineResult *view, unsigned frame, int skip);

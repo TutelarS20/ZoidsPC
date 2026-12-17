@@ -42,16 +42,19 @@ def check_mismatch(scratch):
         raise RuntimeError(f"Expected incompatible disc rejection: {bad.stdout[-2000:]!r}")
 
 
-def coop_mission(disc):
-    logs = [deque(maxlen=250), deque(maxlen=250)]
+def coop_mission(disc, headless=False):
+    # Startup prints thousands of asset lines before the first mission frame.
+    # Keep the handshake, roster and samples independently of that output.
+    logs = [[], []]
     processes = []
     lock = threading.Lock()
 
     def read(i, proc):
         for line in proc.stdout:
             text = line.decode(errors="replace").strip()
-            with lock:
-                logs[i].append(text)
+            if "LAN:" in text or "FATAL" in text:
+                with lock:
+                    logs[i].append(text)
             print(f"{proc.pid} {text}", flush=True)
 
     try:
@@ -60,7 +63,7 @@ def coop_mission(disc):
                 p = subprocess.Popen(
                     [BUILD / "zoids_bl.exe", "--desktop", "2", "--game", "vs3",
                      "--disc", disc.resolve(), "--save", Path(scratch) / str(i),
-                     "--mute", "--coop-mission", "21",
+                     "--mute", *(["--headless"] if headless else []), "--coop-mission", "21",
                      # Existing --input debug hook. Start after startup/menu
                      # reads so this only drives the mission combat scene.
                      "--input", "A@300+1000000,Y@300+1000000", *role],
@@ -83,20 +86,14 @@ def coop_mission(disc):
                         r"LAN: mission (?:host|replica) tick=(\d+) zoids=(\d+) shots=(\d+)",
                         text) for text in joined_logs]
                     host, client = reports
-                    equal_alive = any(h[1] == c[1] for h in host for c in client)
-                    if host and client and equal_alive:
+                    common = set(host).intersection(client)
+                    matched = [row for row in common if int(row[1]) > 0 and int(row[2]) > 0]
+                    if matched:
                         if any("FATAL" in text or "peer timed out" in text
                                for text in joined_logs):
                             raise RuntimeError(f"Fatal/timeout in logs: {joined_logs}")
-                        if not any(int(r[1]) > 0 for r in client) or not any(
-                            int(r[2]) > 0 for r in client
-                        ):
-                            # Keep waiting for a visible pose/projectile sample.
-                            time.sleep(.2)
-                            continue
-                        matched = next(h[1] for h in host for c in client
-                                      if h[1] == c[1])
-                        print(f"COOP M021 PASS: matched_live_zoids={matched}",
+                        tick, alive, shots = matched[0]
+                        print(f"COOP M021 PASS: tick={tick} matched_live_zoids={alive} shots={shots}",
                               flush=True)
                         return
                 if any("FATAL" in text or "peer timed out" in text for text in joined_logs):
@@ -159,7 +156,7 @@ def assert_ready_toggle(role, rows):
         raise RuntimeError(f"{role} prepared without two stable Ready states: {got}")
 
 
-def zoids_lobby(disc, flight_rule=False, unready=False, save_fixture=None):
+def zoids_lobby(disc, flight_rule=False, unready=False, save_fixture=None, headless=False):
     expected = ["Connecting", "Connected", "Proposal", "Config", "Ready", "Prepare",
                 "Loaded", "Start", "Result", "AckResult", "ReturnLobby",
                 "AckReturn", "LobbyReturned"]
@@ -183,7 +180,7 @@ def zoids_lobby(disc, flight_rule=False, unready=False, save_fixture=None):
                         [BUILD / "zoids_bl.exe", "--mute", "--desktop", "2",
                          "--game", "vs3", "--campaign", "vs3", "--disc", root.resolve(),
                          "--save", test_save(scratch, f"save-{role[0]}", save_fixture), "--dbg", debug,
-                         "--zoids-lobby-debug", *role],
+                         *(["--headless"] if headless else []), "--zoids-lobby-debug", *role],
                         cwd=BUILD, stdout=log, stderr=subprocess.STDOUT))
             deadline = time.monotonic() + 75
             for p in processes:
@@ -604,7 +601,10 @@ def zoids_battle(disc, arena, join_shot=None, kill_enemies=False, pad_timeout=Fa
 
 
 def main():
+    global BUILD
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", type=Path, default=BUILD)
+    parser.add_argument("--headless", action="store_true", help="Run without game windows")
     parser.add_argument("--disc", type=Path, default=ROOT.parent / "data-vs3")
     parser.add_argument("--save-fixture", type=Path, help="copy a backup into each duel/lobby/battle save")
     parser.add_argument("--loss", action="store_true", help="drop every 7th data packet, duplicate every 11th")
@@ -638,6 +638,9 @@ def main():
                         help="with --zoids-battle, capture the join window as a BMP "
                              "(debug TCP port from ZOIDS_TEST_PORT_BASE, otherwise automatic)")
     args = parser.parse_args()
+    BUILD = args.build.resolve()
+    if args.headless and args.join_shot:
+        parser.error("--headless cannot capture --join-shot")
     if args.save_fixture:
         args.save_fixture = args.save_fixture.resolve()
         if not args.save_fixture.is_dir() or "save-vs3" in map(str.lower, args.save_fixture.parts):
@@ -665,7 +668,7 @@ def main():
     if args.zoids_lobby:
         if args.coop_mission or args.mismatch or args.disconnect or args.zoids_battle:
             parser.error("--zoids-lobby cannot be combined with mission/mismatch/disconnect modes")
-        zoids_lobby(args.disc, args.zoids_flight_rule, args.zoids_unready, args.save_fixture)
+        zoids_lobby(args.disc, args.zoids_flight_rule, args.zoids_unready, args.save_fixture, args.headless)
         return
     if args.zoids_battle:
         if args.coop_mission or args.mismatch or args.disconnect:
@@ -677,7 +680,7 @@ def main():
                       "defeat" if args.kill_both_humans else None)
         return
     if args.coop_mission:
-        coop_mission(args.disc)
+        coop_mission(args.disc, args.headless)
         return
     processes = []
     tails = [deque(maxlen=35), deque(maxlen=35)]
@@ -716,7 +719,7 @@ def main():
                 p = subprocess.Popen(
                     [BUILD / "zoids_bl.exe", "--desktop", "2", "--game", "vs3",
                      "--disc", args.disc.resolve(), "--save", test_save(scratch, str(i), args.save_fixture),
-                     "--mute", "--windowed", "--window", "640x480",
+                     "--mute", *(["--headless"] if args.headless else ["--windowed", "--window", "640x480"]),
                      "--dbg", "enemy_near=120,battle_time=10,zb_trail_log=1" +
                      (",lan_drop_every=7,lan_duplicate_every=11" if args.loss else ""),
                      "--input", "A@350+25/30,Y@540+2/240" if i else "", *role],

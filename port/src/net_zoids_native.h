@@ -15,6 +15,7 @@ int zoids_custom_loadout(unsigned model, unsigned pilot, const uint16_t *parts, 
 int zoids_factory_loadout(unsigned model, unsigned pilot, ZoidsNetLoadout *out);
 void zoids_native_initial_flags(s8 *flags);
 const GameSaveRecord *zoids_native_catalog(const s8 *flags);
+void zoids_native_init_unit(GameSaveRecord *record, s16 slot, s16 model);
 void zoids_native_default_parts(GameSaveRecord *save, s16 slot, s16 zoid);
 int zoids_native_variant(s16 pilot);
 int zoids_native_loadout(const GameSaveRecord *save, unsigned player, ZoidsNetLoadout *loadout);

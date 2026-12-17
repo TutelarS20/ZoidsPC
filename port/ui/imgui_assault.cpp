@@ -174,7 +174,12 @@ void as_battle_loading(ImDrawList *dl, const LayoutTransform &lt, Uint32 now,
                          state == PORT_LOAD_WAIT_PEER ? "YOU'RE READY  /  WAITING FOR PARTNER" :
                          "BOTH PLAYERS READY";
     const auto boot = port_frame_boot_progress();
-    if (boot.phase != PORT_BOOT_NONE) {
+    if (boot.phase == PORT_BOOT_STORY) {
+        const char *message = boot.done < 0 ? "READY  /  WAITING FOR PARTNER" :
+            !boot.done ? "MISSION MODE  /  WAITING FOR HOST" :
+            boot.done == 1 ? "MISSION CLEAR  /  WAITING FOR HOST" : "MISSION FAILED  /  WAITING FOR HOST";
+        draw_box_text(dl, font_main, 32, message, lt, 252, 572, 940, 48, AlignH::Left, ink);
+    } else if (boot.phase != PORT_BOOT_NONE) {
         const float part = boot.total > 0 ? opacity(float(boot.done) / boot.total) : 0.f;
         const float progress = boot.phase == PORT_BOOT_PAINT ? .45f * part :
                                boot.phase == PORT_BOOT_DATA ? .45f + .05f * part : .5f + .5f * part;

@@ -8,6 +8,7 @@ extern "C" {
 
 extern ZoidState Zoid[];
 extern u32 vsyncN;
+extern u32 battle_sim_tick;
 extern void ZoidSetAnim(ZoidState *zoid, s32 anim);
 extern void setAnimRate(HSD_JObj *joint, f32 rate);
 extern f32 sLenPoint3dR(f32 *point);
@@ -1165,7 +1166,7 @@ extern "C++" void sZoidTarget_vs3(ZoidState *zoid);
 extern s32 HSD_Randi(s32 maximum);
 static void zdCoObjSpark1_vs3(ZoidState *zoid, u8 *part, u32 phase)
 {
-    if (vsyncN % 20 != phase) return;
+    if (battle_sim_tick % 20 != phase) return;
     s32 hp = *(s32 *)(part + CO_OFF(0x68));
     s32 maxhp = *(s32 *)(part + CO_OFF(0x6c));
     HSD_JObj *joint = *(HSD_JObj **)part;

@@ -4,9 +4,14 @@ extern "C" {
 #pragma dont_inline on
 #pragma bool off
 #include "types.h"
+#include "aobj.h"
+extern void port_log(const char *, ...);
+extern int port_dbg_int(const char *);
 #include "joint.h"
 #include "model_archive.h"
 #include "../../port/game/net_zoids_visual.h"
+#include "../../port/game/net_zoids_armament.h"
+#include "../../port/game/net_zoids_vfx.h"
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_game.h"
 #include "../zoid/zoid_vs3.h"
@@ -176,7 +181,7 @@ typedef struct Missile2 {
 
 extern WeaponState3 sWeapon[100];
 extern Missile2 missileStart[200];
-extern s32 vsyncN;
+extern u32 battle_sim_tick;
 extern Lsr2 sLsr[11];
 extern Lsr1_3 sLsr1[400];
 extern PartData3 Tea_partsdat[];
@@ -752,6 +757,124 @@ static HSD_JObj *replica_weapon_model(const WeaponState3 &weapon)
     return weapon.archive->models[weapon.model];
 }
 
+extern void SetAnimArc2(ModelArchive *archive, s32 model, s32 animation);
+
+static void capture_ribbon(const WeaponState3 &w, ZbRibbon &r)
+{
+    for (int j = 1; j < 13; ++j) {
+        const auto *p = w.trace_joints[j];
+        if (!p) continue;
+        for (int k = 0; k < 3; ++k) {
+            float d = (p->matrix[k][3] - w.trace_joints[0]->matrix[k][3]) * 64.f;
+            r.delta[j-1][k] = d >= 32767 ? 32767 : d <= -32768 ? -32768 :
+                              d > 0 ? (short)(d + .5f) : d < 0 ? (short)(d - .5f) : 0;
+        }
+    }
+}
+
+static void present_ribbon(WeaponState3 &w, const ZbRibbon &r)
+{
+    // Attach to the interpolated mount. Repeating a snapshot must not run
+    // the native history filter again or pull every point toward the head.
+    for (int j = 1; j < 13; ++j) {
+        auto *p = w.trace_joints[j];
+        if (!p) continue;
+        for (int k = 0; k < 3; ++k)
+            p->matrix[k][3] = w.trace_joints[0]->matrix[k][3] + r.delta[j-1][k] / 64.f;
+        sGlobal2Local(p);
+    }
+}
+
+void zb_capture_weapons(ZbArmament *out, ZbRibbons *trails)
+{
+    unsigned count = 0;
+    for (int owner = 0; owner < 16; ++owner) {
+        auto &z = Zoid[owner];
+        if (!z.joint) continue;
+        for (int point = 0; point < 30; ++point) {
+            const unsigned index = z.weapon_slots[point].weapon;
+            if (index >= 100) continue;
+            auto &w = sWeapon[index];
+            HSD_JObj *joint = replica_weapon_model(w);
+            if (!joint || w.owner != &z || w.mount_joint != z.weapon_slots[point].joint ||
+                (unsigned)w.animation > 4 || w.type >= 450 || count >= 100) continue;
+            auto &sample = out->weapons[count++];
+            sample.address = (owner << 8) | (point << 3) | w.animation;
+            sample.part = w.type;
+            if (w.trace_joints[0] && w.trace_joints[1]) {
+                auto &r = trails->rows[trails->count++];
+                r = {};
+                r.address = owner * 30 + point;
+                r.part = w.type;
+                capture_ribbon(w, r);
+            }
+            HSD_AObj *anim = (HSD_AObj *)getAnimAobj(joint);
+            const float frame = anim ? anim->current_frame : 0.f;
+            sample.frame16 = frame >= 4095.f ? 65520 : frame > 0 ? (u16)(frame * 16.f + .5f) : 0;
+        }
+    }
+}
+
+void zb_present_weapons(const ZbArmament *in, const ZbRibbons *trails)
+{
+    for (const auto &sample : in->weapons) {
+        if (!sample.part) continue;
+        auto &z = Zoid[sample.owner()];
+        const auto &slot = z.weapon_slots[sample.point()];
+        if (!z.joint || (unsigned)slot.weapon >= 100) continue;
+        auto &w = sWeapon[slot.weapon];
+        HSD_JObj *joint = replica_weapon_model(w);
+        if (!joint || w.owner != &z || w.mount_joint != slot.joint || w.type != sample.part) continue;
+        // Seek only. Native weapon updates would fire again and consume ammo.
+        if ((unsigned)w.animation != sample.clip()) {
+            SetAnimArc2(w.archive, w.model, sample.clip());
+            w.animation = sample.clip();
+        }
+        if (getAnimAobj(joint)) zb_sample_pose_animation(joint, sample.frame16 / 16.f);
+        weapon_follow_mount(&w, joint);
+        const int target = (int)in->units[sample.owner()].target() - 1;
+        if (Tea_partsdat[w.type].flags & 0x100) sWeaponTargetColli(&w);
+        else {
+            HSD_JObj *aim = nullptr;
+            if (target >= 0 && Zoid[target].joint && !z.death_started)
+                aim = Zoid[target].camera_joint ? (HSD_JObj *)Zoid[target].camera_joint : Zoid[target].joint;
+            sWeaponTarget(&w, aim);
+        }
+        HSD_JObjSetMtxDirty(joint);
+        sMakeMatrix(joint);
+        if (w.trace_joints[0] && trails) {
+            for (unsigned j = 0; j < trails->count; ++j) {
+                const auto &r = trails->rows[j];
+                if (r.address != sample.owner() * 30 + sample.point() || r.part != sample.part) continue;
+                present_ribbon(w, r);
+                sMakeMatrix(joint);
+                break;
+            }
+        }
+    }
+}
+
+void zb_trace_mounts(unsigned tick, unsigned trail_tick)
+{
+    for (int i = 0; i < 100; ++i) {
+        auto &w = sWeapon[i];
+        HSD_JObj *joint = replica_weapon_model(w);
+        if (!joint || !w.owner) continue;
+        HSD_AObj *anim = (HSD_AObj *)getAnimAobj(joint);
+        if (trail_tick && port_dbg_int("sim_trace") >= 5 && w.trace_joints[0] && w.trace_joints[1]) {
+            for (int j = 0; j < 13; ++j) {
+                if (!w.trace_joints[j]) continue;
+                const auto &p = w.trace_joints[j]->matrix;
+                const auto &head = w.trace_joints[0]->matrix;
+                port_log("SIM ribbon %u %d %d %d %.9g %.9g %.9g\n", trail_tick, w.owner->index, i, j,
+                         p[0][3] - head[0][3], p[1][3] - head[1][3], p[2][3] - head[2][3]);
+            }
+        }
+        port_log("SIM mount %u %d %d %d %d %.9g\n", tick, w.owner->index, i, w.type,
+                 w.animation, anim ? anim->current_frame : -1.f);
+    }
+}
+
 void zb_present_weapon_mounts(void)
 {
     for (auto &weapon : sWeapon) {
@@ -882,14 +1005,14 @@ void sWeaponSearchSightCam_vs3(WeaponState3 *weapon, ZoidState *zoid)
         ZoidState *target = marker->target;
         Missile2 *missile = (Missile2 *)marker->source;
         if (!marker->locked) {
-            if (!(vsyncN & 0x3e0))
+            if (!(battle_sim_tick & 0x3e0))
                 marker->joint = 0;
         } else if (target && !target->death_started) {
-            if (!(vsyncN & 0x1e0) &&
+            if (!(battle_sim_tick & 0x1e0) &&
                 (!zoid->camera || !sCameraPt2d(zoid->camera, (Vec3 *)target->position, pt)))
                 marker->joint = 0;
         } else if (marker->object_index && grdObjAliveN(marker->object_index)) {
-            if (!(vsyncN & 0x1e0) &&
+            if (!(battle_sim_tick & 0x1e0) &&
                 (!zoid->camera || !sCameraJobjPt2d(zoid->camera,
                     grdObjGetJObj(marker->object_index), pt)))
                 marker->joint = 0;

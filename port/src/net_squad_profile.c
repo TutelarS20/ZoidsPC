@@ -7,6 +7,7 @@
 #include "net_zoids_wire.h"
 #include "net_zoids_native.h"
 #include "net_squad_profile.h"
+#include "net_squad_shop.h"
 #include "net_zoids_pilots.h"
 #include "net_squad_stock.h"
 #include "../../include/zoids_battle_starters.h"
@@ -136,6 +137,7 @@ int squad_profile_edit(SquadProfile *p, unsigned seat, SquadEdit edit, unsigned 
         }
     }
     if (next.model != p->model) memset(next.colors, 0, sizeof next.colors);
+    if (!seat && edit == SQUAD_INITIALIZE) squad_native_profile(&next);
     ++next.generation;
     if (!install(p, seat, &next)) return 0;
     if (edit != SQUAD_INITIALIZE) save_preferences(p);

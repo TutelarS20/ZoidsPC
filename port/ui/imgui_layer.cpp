@@ -391,7 +391,7 @@ void imgui_publish_threat(int direction, Uint32 tick) {
 void imgui_publish_pause(const PortPause &value, Uint32 tick) {
     if (!layer.initialized) return;
     SDL_LockMutex(layer.mutex);
-    layer.battle.pause = {value, tick ? tick : 1u};
+    layer.battle.pause = {value, tick};
     SDL_UnlockMutex(layer.mutex);
 }
 

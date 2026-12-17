@@ -1,6 +1,7 @@
 /* Attempt-tagged snapshot sender (C++ overload of the legacy entry). */
 void port_net_mission_send(unsigned int attempt, unsigned int tick);
 
+#include "battle_commands.h"
 #include "net_remote_pad_timeout.h"
 #include "net_remote_pad_debug.h"
 #include "../src/port_online_result.h"
@@ -17,11 +18,15 @@ int port_net_mission_reply_rx(const u8 *data, int length);
 void port_net_mission_send(u32 tick);
 void mission_host_control(u32 tick, u32 applied, u32 timer, int start);
 void mission_host_poll(u16 pressed);
+void zb_step_cloak(void);
+void zb_debug_defense(unsigned tick);
+void zb_debug_pressure(unsigned tick);
 void zoids_pause_pad(PortPad *out);
 
 /* Little-endian IEEE binary32 (Windows x64). Only fixed width
    scalars, never engine structs. These size checks cover the full layout. */
-struct Sample { u32 seq; PortPad pad; };
+using Sample = BattleSample;
+static BattleCommands commands;
 struct Input { u32 round; Sample recent[4]; };
 struct Pilot { float pos[3], heading; int health; NetEquipment equipment; };
 struct State { u32 round, tick, ack; Pilot pilot[4]; int timer, start, end, winner; NetShot shots[NET_SHOTS]; };
@@ -54,6 +59,15 @@ static void zb_reset_input(u32 attempt)
 
 void port_net_zoids_reset_step(void) { zb_reset_input(0); }
 
+u32 port_net_zoids_flush_pause(u32 attempt)
+{
+    // Normal snapshots cover even ticks. Do not advance time, capture a
+    // fictitious final tick or resend effects already sent on even ticks.
+    if (attempt != zb_reset_attempt) return 0;
+    if (zb_tick & 1) port_net_zoids_send(attempt, zb_tick, 0);
+    return zb_tick;
+}
+
 void port_net_zoids_send_final_frame(void)
 {
     ZoidsNetPrepare attempt;
@@ -69,7 +83,7 @@ extern "C" int port_net_zoids_message(unsigned sender, int kind, const u8 *data,
     if (!net_zoids_arena_active()) return 0;
     if (sender == ZOIDS_HOST)
         return port_net_zoids_receive(kind, data, length);
-    if (kind != ZOIDS_MSG_INPUT || length != (int)sizeof(ZbInputWire)) return 0;
+    if (zoids_lobby_player() != ZOIDS_HOST || kind != ZOIDS_MSG_INPUT || length != (int)sizeof(ZbInputWire)) return 0;
     ZoidsNetPrepare prepare = {};
     ZbInputWire wire;
     memcpy(&wire, data, sizeof wire);
@@ -95,9 +109,17 @@ void mission_reset_input(u32 attempt)
     mission_input_attempt = attempt;
 }
 
+void net_story_reset_rounds(void)
+{
+    round_id = active = 0;
+    for (Sample &sample : history) sample = {};
+}
+
 void net_new_round(void)
 {
     ++round_id;
+    commands = {};
+    for (auto &sample : history) sample = {};
     reported_shot_fx = false;
     sequence = applied = tick = 0;
     age = blend = active = 0;
@@ -108,6 +130,15 @@ void net_new_round(void)
 static void report(const char *role, const State &s)
 {
     static int bullet_seen[130], winner;
+    if (port_dbg_int("sim_trace")) {
+        // State is zero-initialized by the host. Hash the same wire bytes
+        // before interpolation, never pointers or local presentation data.
+        unsigned hash = 2166136261u;
+        const auto *bytes = (const u8 *)&s;
+        for (unsigned i = 0; i < sizeof s; ++i) hash = (hash ^ bytes[i]) * 16777619u;
+        OSReport("SIM %s round=%u tick=%u ack=%u state=%08x timer=%d win=%d\n",
+                 role, s.round, s.tick, s.ack, hash, s.timer, s.winner);
+    }
     if (s.shots[0].id && s.shots[0].bullet > 0 && s.shots[0].bullet < 130 &&
         !bullet_seen[s.shots[0].bullet]++)
         OSReport("LAN: %s projectile=%d tick=%u\n", role,s.shots[0].bullet,s.tick);
@@ -121,7 +152,7 @@ static void report(const char *role, const State &s)
 
 int net_step_pad(int channel, PortPad *pad)
 {
-    if (!active) return 0;
+    if (!active || (net_story_role() && !net_role())) return 0;
     const unsigned count = net_zoids_arena_active() ? zoids_lobby_player_count() : 2;
     if ((unsigned)channel >= count) return 0;
     *pad = pads[channel];
@@ -230,6 +261,7 @@ int port_net_before_step(void)
     }
     const int role = net_role();
     if (!role) return 0;
+    if (net_story_role() == NET_HOST && !applied) net_story_offer();
     const int mission_online = net_mission() == 21 && role != NET_OFF &&
                                GameMode.game_type == 4 && GameMode.map == 21;
     if (mission_online && net_mission_flow_enabled())
@@ -250,22 +282,27 @@ int port_net_before_step(void)
     } else {
         pads[0] = local;
     }
-    Sample pending = {};
+    bool announce_round = false;
     for (int i = 0; i < 32; ++i) {
-        union { Input input; State state; } msg;
+        union { Input input; State state; u8 payload[1152]; } msg;
         int kind = 0;
         int n = net_receive_message((u8 *)&msg, sizeof msg, &kind);
         if (!n) break;
-        if (net_mission() && role == NET_JOIN) {
-            if (kind == 5 || kind == 6)
+        if (net_mission_active() && role == NET_JOIN) {
+            if (net_story_role() && kind == 3 && net_story_result((const u8 *)&msg, n))
+                return 1;
+            if (kind == 5 || kind == 6 || kind == NET_STORY_FX || kind == NET_STORY_TRAILS)
                 port_net_mission_receive(kind, (const u8 *)&msg, n);
             continue; /* Mission clients ignore combat State packets. */
         }
         if (kind != 3) continue;
-        if (role == NET_HOST && n == sizeof(Input) && msg.input.round == round_id) {
-            for (const Sample &s : msg.input.recent)
-                if (s.seq > applied && (!pending.seq || s.seq < pending.seq))
-                    pending = s;
+        if (role == NET_HOST && n == sizeof(Input)) {
+            if (msg.input.round == round_id) {
+                for (const Sample &s : msg.input.recent) commands.offer(s);
+            } else if (!applied && !net_mission_active() && round_id > 1 &&
+                       msg.input.round == round_id - 1) {
+                announce_round = true;
+            }
         } else if (role == NET_JOIN && n == sizeof(State)) {
             if (msg.state.round == round_id+1) {
                 active = 0;
@@ -278,6 +315,7 @@ int port_net_before_step(void)
                 return 1;
             }
             if (msg.state.round != round_id || msg.state.tick <= last.tick ||
+                msg.state.ack < last.ack ||
                 msg.state.ack > sequence) continue;
             if (msg.state.start < 0 || msg.state.start > 2 ||
                 msg.state.end < 0 || msg.state.end > 13 ||
@@ -288,27 +326,37 @@ int port_net_before_step(void)
             report("replica", last);
         }
     }
+    const Sample pending = commands.take();
+    // Classic clients leave the results on observing the next epoch.
+    // Repeat the notice on stale input until the peer switches rounds.
+    // Tick zero cannot enter the interpolation history.
+    if (announce_round && !pending.seq) {
+        State notice = {};
+        notice.round = round_id;
+        net_send((const u8 *)&notice, sizeof notice);
+    }
     if (pending.seq) {
         pads[1] = pending.pad;
-        pads[1].buttons &= 0xfff;
         applied = pending.seq;
         age = 0;
     } else if (role == NET_HOST && ++age > 5) pads[1] = {};
     return 0;
 }
 
-/* The original result filter advances in draw calls. Only the host may
-   leave the arena. Seeing any snapshot of its next round releases the peer. */
-void port_net_replica_result(void)
+int port_net_waiting_for_input(void)
 {
-    if (net_role() == NET_JOIN && last.end >= 4) gameEndF = 5;
+    return net_role() == NET_HOST && !applied &&
+           (net_story_role() || !net_mission_active());
 }
 
 int port_net_replica_step(void)
 {
-    if (net_mission()) return net_role() == NET_JOIN ? port_net_mission_replica_step() : 0;
-    if (net_role() == NET_HOST && !applied) return 1;
+    active = 0;
     if (net_role() != NET_JOIN) return 0;
+    if (net_mission_active()) {
+        port_net_mission_replica_step();
+        return 1;
+    }
     if (!last.tick) return 1;
     /* Render one snapshot interval behind, without extrapolating the rival. */
     u32 interval = last.tick - previous.tick;
@@ -367,6 +415,27 @@ void port_net_after_step(void)
     active = 0;
     if (net_zoids_arena_active() && zoids_lobby_player() == 0) {
         ++zb_tick;
+        zb_step_cloak();
+#ifdef ENABLE_DEBUG_MENU
+        if (zoids_battle_debug_active() && port_dbg_int("weapon_probe") == 6)
+            zb_debug_defense(zb_tick);
+        if (zoids_battle_debug_active() && port_dbg_int("net_pressure"))
+            zb_debug_pressure(zb_tick);
+        // Exercise the native low-HP EX gate without waiting for incoming fire.
+        if (zb_tick == 302 && zoids_battle_debug_active() && port_dbg_int("weapon_probe")) {
+            Zoid[0].health = Zoid[0].max_health / 4;
+            // Place the two B005 CPU targets in front of the first two pilots.
+            for (int i = 0; i < 2; ++i) {
+                // Keep the shield pilot clear and isolate the cloak from friendly fire.
+                if ((!i && port_dbg_int("weapon_probe") == 6) ||
+                    (i && port_dbg_int("weapon_probe") == 2 && zoids_lobby_player_count() == 4)) continue;
+                auto &target = Zoid[3 + i * 2];
+                if (!target.joint || !Zoid[i].joint) continue;
+                target.position[0] = Zoid[i].position[0] - 18.f;
+                target.position[2] = Zoid[i].position[2];
+            }
+        }
+#endif
         squad_trace_host(zb_tick);
         if (!(zb_tick & 1)) {
             ZoidsNetPrepare attempt = {};
@@ -392,8 +461,9 @@ void port_net_after_step(void)
         }
         return;
     }
+    if (net_story_role() == NET_HOST && net_role()) zb_step_cloak();
     if (net_role() != NET_HOST || (++tick % 2)) return;
-    if (net_mission()) {
+    if (net_mission_active()) {
         port_net_mission_send(tick);
         return;
     }

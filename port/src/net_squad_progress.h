@@ -3,7 +3,7 @@
 #include "net_squad_stock.h"
 typedef struct SquadProgress {
     unsigned stage, bp;
-    unsigned ranked, rank_sum, variant;
+    unsigned ranked, rank_sum, variant, difficulty;
     int run_started;
     int8_t flags[ZOIDS_CAMPAIGN_FLAG_BYTES];
     SquadStock stock;

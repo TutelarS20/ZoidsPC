@@ -365,8 +365,7 @@ void s1pWeapon_vs3(WeaponCamera *camera, ZoidState *zoid, HSD_JObj *joint)
     if (hud && (sel < 0 || sel >= 20 || !zoid->weapon_mounts[sel].active))
         return;
 #ifdef ZOIDS_PORT64
-    if (net_mission() == 21 && net_role() != NET_OFF &&
-        GameMode.game_type == 4) {
+    if (net_mission_active()) {
         /* Fail closed until the official per-role HUD view is wired (10f). */
         if (sel < -1 || sel >= 20)
             return;
@@ -432,8 +431,7 @@ void s1pWeapon_vs3(WeaponCamera *camera, ZoidState *zoid, HSD_JObj *joint)
             HSD_JObjDisp(dst, 0, 7, 0);
 #ifdef ZOIDS_PORT64
         if (hud) bullet = hud->ammo;
-        else if (net_mission() == 21 && net_role() != NET_OFF &&
-            GameMode.game_type == 4 &&
+        else if (net_mission_active() &&
             net_role() == NET_JOIN)
             bullet = 0; /* Unknown until the official HUD view is available. */
         else
@@ -458,8 +456,7 @@ void s1pWeapon_vs3(WeaponCamera *camera, ZoidState *zoid, HSD_JObj *joint)
         }
 #ifdef ZOIDS_PORT64
         if (hud) bullet = hud->ammo;
-        else if (net_mission() == 21 && net_role() != NET_OFF &&
-            GameMode.game_type == 4 &&
+        else if (net_mission_active() &&
             net_role() == NET_JOIN)
             bullet = 0;
         else
@@ -492,8 +489,7 @@ void s1pWeapon_vs3(WeaponCamera *camera, ZoidState *zoid, HSD_JObj *joint)
                 port_hud_out->weapon = 1;
                 port_hud_out->lock =
 #ifdef ZOIDS_PORT64
-                    (net_mission() == 21 && net_role() != NET_OFF &&
-                     GameMode.game_type == 4 &&
+                    (net_mission_active() &&
                      net_role() == NET_JOIN) ? 0 :
 #endif
                     count < 0 ? 0 : count > 99 ? 99 : count;
@@ -695,15 +691,13 @@ void s1pWp1TgtStraight_vs3(WeaponCamera *camera, StraightWeapon *weapon, f32 dis
     ZoidState *owner = weapon->owner;
     ZoidState *target = 0;
     HSD_JObj *target_joint = 0;
-    if (net_mission() == 21 && net_role() != NET_OFF &&
-        GameMode.game_type == 4) {
+    if (net_mission_active()) {
         target_joint = mission_target_joint(owner);
     } else if (owner && owner->target_pending && owner->target_slot < 16) {
         target = &Zoid[owner->target_slot];
         target_joint = target->camera_joint;
     }
-    if (!(net_mission() == 21 && net_role() != NET_OFF &&
-          GameMode.game_type == 4) &&
+    if (!net_mission_active() &&
         owner && zoid_vs3(owner)->b_1e87)
         target_joint = grdObjGetJObj(zoid_vs3(owner)->object_index_1e89);
     // VS3: unsure: weapon's VS III-only locked-Zoid pointer has no shared port field.
@@ -742,8 +736,7 @@ void s1pWp1TgtParabola_vs3(WeaponCamera *camera, ParabolaWeapon *weapon, f32 dis
         return;
     HSD_JObj *target_joint = 0;
     ZoidState *owner = weapon->owner;
-    if (net_mission() == 21 && net_role() != NET_OFF &&
-        GameMode.game_type == 4) {
+    if (net_mission_active()) {
         target_joint = mission_target_joint(owner);
     } else if (owner != 0) {
         if (owner->target_pending && owner->target_slot < 16)
@@ -751,8 +744,7 @@ void s1pWp1TgtParabola_vs3(WeaponCamera *camera, ParabolaWeapon *weapon, f32 dis
         if (zoid_vs3(owner)->b_1e87)
             target_joint = grdObjGetJObj(zoid_vs3(owner)->object_index_1e89);
     }
-    if (!(net_mission() == 21 && net_role() != NET_OFF &&
-          GameMode.game_type == 4) && target_joint != 0) {
+    if (!net_mission_active() && target_joint != 0) {
         f32 x = target_joint->matrix[0][3] - weapon->archive->models[0]->matrix[0][3];
         f32 z = target_joint->matrix[2][3] - weapon->archive->models[0]->matrix[2][3];
         volatile f32 root;

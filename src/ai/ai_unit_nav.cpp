@@ -191,7 +191,7 @@ s16 aiEnemySearch_ReturnDistance(s32 index)
     s32 tgt = 0;
     s32 z = 0;
     s32 mode = 0;
-    s16 rnd = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 100);
+    s16 rnd = (s16)((ai_random_sample()) % 100);
 
     z = z;
     z = z;
@@ -452,18 +452,18 @@ void aiActOrbitChk(s32 index)
 
 void aiZoidRun(s16 index)
 {
-    s16 rnd1 = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 20 + 90);
+    s16 rnd1 = (s16)((ai_random_sample()) % 20 + 90);
     s16 zero = 0;
     s16 copy = index;
     s16 motion = 0;
     s16 count = 0;
     s32 p1 = 0;
     s32 p2 = 0;
-    s16 rnd2 = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 110);
+    s16 rnd2 = (s16)((ai_random_sample()) % 110);
     s16 unused = 0; (void)unused;
-    f32 scale = (f32)((((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 40 + 80) / 100);
-    s16 rx = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 3000 - 1500);
-    s16 rz = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 6251 / 2 - 1500);
+    f32 scale = (f32)(((ai_random_sample()) % 40 + 80) / 100);
+    s16 rx = (s16)((ai_random_sample()) % 3000 - 1500);
+    s16 rz = (s16)((ai_random_sample()) % 6251 / 2 - 1500);
     s16 len = 0;
     s16 slot = 0;
     s16 ang = 0;
@@ -583,18 +583,18 @@ void aiZoidRun(s16 index)
 
 void aiZoidRun_ResetCommand(s16 index)
 {
-    s16 rnd1 = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 20 + 90);
+    s16 rnd1 = (s16)((ai_random_sample()) % 20 + 90);
     s16 zero = 0;
     s16 copy = index;
     s16 motion = 0;
     s32 p1 = 0;
     s32 p2 = 0;
     s16 len = 0;
-    s16 rnd2 = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 110);
+    s16 rnd2 = (s16)((ai_random_sample()) % 110);
     s16 unused = 0; (void)unused;
-    f32 scale = (f32)((((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 40 + 80) / 100);
-    s16 rx = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 3000 - 1500);
-    s16 rz = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 6251 / 2 - 1500);
+    f32 scale = (f32)(((ai_random_sample()) % 40 + 80) / 100);
+    s16 rx = (s16)((ai_random_sample()) % 3000 - 1500);
+    s16 rz = (s16)((ai_random_sample()) % 6251 / 2 - 1500);
     s16 slot = 0;
     s16 count = 0;
     s16 ang = 0;
@@ -1220,8 +1220,8 @@ void aiZoidStep(s16 index, s16 deg)
     if (PORT_IS_VS3) { aiZoidStep_vs3(index, deg); return; }
 #endif
     s16 five = 5;
-    s16 rnd = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 20 + 90);
-    (((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 360);
+    s16 rnd = (s16)((ai_random_sample()) % 20 + 90);
+    ((ai_random_sample()) % 360);
     s16 a1;
     s16 ang;
     s32 dist;

@@ -1,3 +1,4 @@
+#include "../../src/game/battle_simulation.h"
 extern "C" {
 #include "../../src/game/main_unit_internal.h"
 #include "../src/net_zoids_campaign.h"
@@ -79,7 +80,12 @@ void zoids_battle_debug_kill_enemies(void)
     for (unsigned slot = 0; slot < ZOIDS_NET_MAX_SLOTS; ++slot) {
         auto &z = Zoid[slot];
         if (!z.joint || z.death_started || z.health <= 0) continue;
-        if (kill_human) {
+        if (kill_human && !online) {
+            // Offline Battle has no lobby controller assignments. Only the
+            // leader is human, even when a CPU partner shares the team.
+            if (slot != ZOIDS_LEADER_SLOT || port_debug_kill_human == ZOIDS_JOIN ||
+                staged_victory) continue;
+        } else if (kill_human) {
             const int target = kill_both_humans ? -1 :
                 (staged_victory ? (tick < 10 * ZOIDS_RESULT_TICKS_PER_SECOND
                                    ? ZOIDS_JOIN : ZOIDS_CPU) :
@@ -115,7 +121,7 @@ void port_zoids_check_host_end(void)
         else if (squad_campaign_active()) squad_campaign_result(&pending_result);
         return;
     }
-    if (gameTime > 0 && battle_frame_timer_running()) --gameTime;
+    gameTime = battle::remaining(gameTime, gameTime > 0 && battle_frame_timer_running());
     const unsigned remaining = gameTime < 0 ? ZOIDS_NET_NO_TIME_LIMIT : (unsigned)gameTime;
     inject_campaign_test_deaths();
     const int native = calcEnd();
@@ -148,20 +154,15 @@ void port_zoids_check_host_end(void)
         ? kDefeatPlayTicks : ZOIDS_DEFEAT_DELAY_FRAMES;
 }
 
-int port_zoids_online_end(void)
+int port_zoids_online_end(unsigned alive, int rivals_alive)
 {
-    if (!net_zoids_arena_active()) return ZOIDS_NATIVE_ONGOING;
-    ZoidsOnlineEndState state = {};
-    for (unsigned i = 0; i < ZOIDS_NET_MAX_SLOTS; ++i) {
-        const auto &z = Zoid[i];
-        const int controller = zoids_roster_controller_for_slot(i);
-        const int alive = z.joint && !z.death_started;
-        if (controller == ZOIDS_HOST) state.host_alive |= alive;
-        else if (zoids_roster_identity_for_slot(i) > 0) state.join_alive |= alive;
-        else if (zoids_battle_native_opponent(z.joint != 0, z.slot,
-                                              Zoid[ZOIDS_LEADER_SLOT].slot,
-                                              z.death_started, z.field_1F58))
-            state.rivals_alive = 1;
+    ZoidsOnlineEndState state = {0, 0, rivals_alive};
+    const unsigned count = zoids_lobby_player_count();
+    for (unsigned player = 0; player < count; ++player) {
+        const int slot = zoids_roster_slot_for_identity(player);
+        if (slot < 0 || slot >= ZOIDS_NET_MAX_SLOTS || !(alive & (1u << slot))) continue;
+        if (player == ZOIDS_HOST) state.host_alive = 1;
+        else state.join_alive = 1;
     }
     return zoids_online_end_rule(state);
 }
@@ -277,8 +278,10 @@ void port_zoids_result_clear(void)
         port_main_menu_publish_online(&closed);
         campaign_rank = 0;
     }
-    if (campaign_rank && squad_campaign_active()) {
-        while (zoids_lobby_state() == ZOIDS_STATE_LOBBY && !squad_next_run()) {
+    if ((campaign_rank || next_preview >= 0) && squad_campaign_active()) {
+        const unsigned stage = campaign_rank ? 0u : (unsigned)next_preview;
+        while (zoids_lobby_state() == ZOIDS_STATE_LOBBY &&
+               !squad_return_ready(stage, campaign_rank != 0)) {
             zoids_lobby_tick();
             HSD_VIWaitXFBFlush();
         }

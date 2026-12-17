@@ -23,6 +23,8 @@ extern "C" {
 #define TTL_JOBJ_TRANS_Y(j) ((j)->translation.y)
 #include "../../port/src/port_ui_game.h"
 #include "../../port/src/port_game.h"
+#include "../../port/src/net_internal.h"
+#include "../../port/game/net_story_farm.h"
 #include "../../port/src/mod/mod_api.h"
 #include "../../port/src/port_main_menu.h"
 #include "../../port/src/port_debug.h"
@@ -162,6 +164,40 @@ extern s32 ZoidInitC(ZoidState *zoid, s32 type, s32 color);
 
 #ifdef ZOIDS_PORT64
 // VS3: unsure: save/load retains the port's host backend and mapped save records.
+static bool confirm_mission_launch()
+{
+    if (!net_story_role()) {
+        menudispyesnopoint = 1;
+        menudispyesnoflag = 1;
+        do {
+            sPadAll();
+            menudispyesnopoint = menuYesNo(menudispyesnopoint, GetMenuMsgAdr(0x48), lit_574);
+            menu_sDispMisFarm();
+        } while (!sPad1->pressed_a);
+        SeRet();
+        menudispyesnoflag = 0;
+        return menudispyesnopoint != 0;
+    }
+    if (!story_farm_set_ready(true)) {
+        SeCancel();
+        return false;
+    }
+    while (!story_farm_peer_ready()) {
+        sPadAll();
+        if (!story_farm_tick()) {
+            GameMode.game_type = 9;
+            return false;
+        }
+        menu_sDispMisFarm();
+        if (!story_farm_peer_ready() && (sPad1->field_5E || sPad1->pressed_a)) {
+            story_farm_set_ready(false);
+            SeCancel();
+            return false;
+        }
+    }
+    return true;
+}
+
 s32 menufncMission_Menu_vs3(void)
 {
     s32 u0 = 0;
@@ -177,6 +213,7 @@ s32 menufncMission_Menu_vs3(void)
     s32 ret = 0;
     s32 blackTm = 0;
     const s16 hubTitle = PORT_IS_VS3 ? 10 : 0;
+    int system_menu = port_story_system(net_story_role());
     s16 bgm = GameMode.field_2C + 22;
     s32 x0;
     s32 x1;
@@ -214,6 +251,7 @@ s32 menufncMission_Menu_vs3(void)
             break;
     }
     IveSave[0].owned_zoid_count = i;
+    story_farm_open();
     menuSetTitle(hubTitle);
     TEA_setvsync();
     menufarmmode = 0;
@@ -289,6 +327,10 @@ s32 menufncMission_Menu_vs3(void)
         bgm = bgm;
         x0 = x0;
         x1 = x1;
+        if (GameMode.game_type == 9 || !story_farm_tick()) {
+            GameMode.game_type = 9;
+            return 9999;
+        }
         if (++blackTm > 5) VISetBlack(0);
         sPadAll();
         sPad2->field_47 = 0;
@@ -367,18 +409,7 @@ s32 menufncMission_Menu_vs3(void)
                         SeRet();
                         continue;
                     }
-                    menudispyesnopoint = 1;
-                    menudispyesnoflag = 1;
-                    do {
-                        sPadAll();
-                        menudispyesnopoint = menuYesNo(menudispyesnopoint, GetMenuMsgAdr(0x48), lit_574);
-                        menu_sDispMisFarm();
-                    } while (!sPad1->pressed_a);
-                    puts("SE RET ");
-                    SeRet();
-                    menudispyesnoflag = 0;
-                    if (menudispyesnopoint == 0)
-                        continue;
+                    if (!confirm_mission_launch()) continue;
                     if ((u8)menuZoidBattleModeSingleTeam == 1)
                         sCamNN2 = 2;
                     else
@@ -444,14 +475,19 @@ s32 menufncMission_Menu_vs3(void)
                         menu_sDispMisFarm();
                     menumode = 5;
                     menufarmcl[menumode] = menufarmsl[menumode] = menufarmst[menumode] = 0;
-                    menufarmmh[5] = menufarmmn[5] = port_system_count(0);
+                    menufarmmh[5] = menufarmmn[5] = port_system_count(system_menu, 1);
                     menu_sDispSaveLoadMenuSet(menufarmcl[menumode]);
                     menuSetTitleButton(11);
                     menu_sDispMisFarm();
                     for (;;) {
                         menuDetailMode = 0;
                         sPadAll();
-                        if (vs3_farm_system_input(0, ttl_misfarm_msgsetparam, menu_sDispMisFarm))
+                        if (!story_farm_tick()) {
+                            port_farm_config_close();
+                            GameMode.game_type = 9;
+                            return 9999;
+                        }
+                        if (vs3_farm_system_input(system_menu, ttl_misfarm_msgsetparam, menu_sDispMisFarm))
                             continue;
                         if (sPad1->field_5E) {
                             SeCancel();
@@ -459,6 +495,11 @@ s32 menufncMission_Menu_vs3(void)
                         }
                         if (sPad1->pressed_a) {
                             SeRet();
+                            if (menufarmcl[5] == PORT_SYSTEM_ROOM) {
+                                if (net_story_role() == NET_HOST) net_story_close_room();
+                                system_menu = port_story_system(net_story_role());
+                                break;
+                            }
                             if (menufarmcl[menumode] != 2) {
                                 menu_SlotOn[0] = TEA_mcChkSlotNoMsg(0);
                                 if (menu_SlotOn[0] == 0) {
@@ -752,7 +793,9 @@ s32 menufncZoidMission_MenuEntry_vs3(void)
     x = IveSave[0].field_1600;
     menuZoidBattleModeSingleTeam = 0;
     menuZoidBattleStage = -2;
-    ttl_HaveSortHuman(0);
+    // The VS II sorter discards VS III pilots above ID 71. Keep the
+    // mission script's roster and order on both online seats.
+    if (!net_story_role()) ttl_HaveSortHuman(0);
     for (i = 0; i < IveSave[0].person_count; i++) {
         if (IveSave[0].field_1600 == IveSave[0].persons[i]) {
             menufarmcl[5] = (s16)i;
@@ -812,7 +855,7 @@ s32 menufncZoidMission_MenuEntry_vs3(void)
         // Mission has no shop. X converts one owned chassis and uses the
         // normal selection/lift path to remount the same paint and equipment.
         bool swapped = false;
-        if (menumode == 7 && sPad1->field_60) {
+        if (!net_story_role() && menumode == 7 && sPad1->field_60) {
             int slot = menufarmcl[7];
             if (slot >= 0 && slot < IveSave[0].owned_zoid_count && slot < 30) {
                 auto &id = IveSave[0].owned_zoids[slot];

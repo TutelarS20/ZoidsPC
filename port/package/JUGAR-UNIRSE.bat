@@ -2,8 +2,9 @@
 setlocal
 rem Edit this path if your extracted VS III data is elsewhere.
 set "DATOS=%~dp0data-vs3"
+if not exist "%DATOS%\." if exist "%~dp0..\..\data-vs3\." set "DATOS=%~dp0..\..\data-vs3"
 set "MISSION="
-if /I "%~1"=="coop" set "MISSION=--coop-mission 21"
+if /I "%~1"=="coop" set "MISSION=--coop-story"
 
 if not exist "%DATOS%\." (
     echo No se encuentra la carpeta de datos:
@@ -28,8 +29,8 @@ if not defined IP (
     pause
     exit /b 1
 )
-if defined MISSION echo AVISO: coop M021 es experimental.
+if defined MISSION echo Mission Mode cooperativo para dos jugadores. El anfitrion elige la historia.
 echo.
 echo Uniendose al anfitrion...
-zoids_bl.exe --game vs3 --windowed --join %IP% --disc "%DATOS%" --save .\save-lan %MISSION%
+zoids_bl.exe --direct --game vs3 --windowed --join "%IP%" --disc "%DATOS%" --save .\save-lan %MISSION%
 endlocal

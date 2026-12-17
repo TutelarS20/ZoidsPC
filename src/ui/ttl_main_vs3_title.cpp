@@ -27,6 +27,7 @@ extern "C" {
 #include "../../port/src/port_debug.h"
 #include "../../port/src/net_zoids_campaign.h"
 #include "../../port/src/net_squad_garage.h"
+#include "../../port/src/net_internal.h"
 #include "../zoid/zoid_vs3.h"
 #include "ttl_main_vs3_internal.h"
 
@@ -176,16 +177,56 @@ int port_menu_take_classic_return(void)
     return 1;
 }
 
-static void update_online_menu(void)
+struct StoryLobby {
+    bool pending = false;
+    const char *error = nullptr;
+    PortMainMenuChoice host_choice{};
+
+    void start(const PortOnlineLobbyActions &action)
+    {
+        const bool host = action.action == PORT_ONLINE_STORY_HOST;
+        host_choice = action.story;
+        pending = true;
+        if (!net_story_connect(host ? nullptr : action.ipv4, action.story.campaign))
+            error = "COULD NOT OPEN CONNECTION";
+    }
+
+    const char *tick(PortOnlineLobbySnapshot &view, PortMainMenuChoice &choice)
+    {
+        int status = error ? 0 : net_story_poll();
+        if (status > 0) {
+            pending = false;
+            view.story_connected = 1;
+            if (net_story_role() == NET_HOST) choice = host_choice;
+            OSReport("STORY: menu connected role=%d\n", net_story_role());
+            return nullptr;
+        }
+        if (status < 0) error = status == -1 ? "INCOMPATIBLE GAME DATA" : "HOST DID NOT RESPOND";
+        if (error) {
+            view.state = PORT_ONLINE_LOBBY_ERROR;
+            return error;
+        }
+        view.state = PORT_ONLINE_LOBBY_CONNECTING;
+        return net_story_role() == NET_HOST ? "WAITING FOR PLAYER 2" : "CONNECTING TO HOST";
+    }
+};
+
+static void update_online_menu(PortMainMenuChoice &choice)
 {
     static PortOnlineLobbySnapshot online;
+    static StoryLobby story;
     enum SquadMenu { Inactive, Hosting, Joining, Failed };
     static SquadMenu squad = Inactive;
     if ((squad == Hosting || squad == Joining) && !squad_campaign_active()) squad = Inactive;
     static const char *const counts[] = {"CO-OP / 1 OF 4", "CO-OP / 2 OF 4", "CO-OP / 3 OF 4", "CO-OP / 4 OF 4"};
     PortOnlineLobbyActions action = {};
     if (port_main_menu_take_online_action(&action)) {
-        if (action.action == PORT_ONLINE_SQUAD_SLOTS) {
+        if (action.action == PORT_ONLINE_STORY_HOST || action.action == PORT_ONLINE_STORY_JOIN) {
+            story.start(action);
+        } else if (action.action == PORT_ONLINE_LOBBY_CANCEL && story.pending) {
+            net_story_disconnect();
+            story = {};
+        } else if (action.action == PORT_ONLINE_SQUAD_SLOTS) {
             for (int i = 0; i < ZOIDS_ONLINE_SLOTS; ++i) squad_slot(i, &online.slots[i]);
         } else if (action.action == PORT_ONLINE_SQUAD_LAUNCH) {
             zoids_squad_launch();
@@ -202,7 +243,10 @@ static void update_online_menu(void)
     online.state = PORT_ONLINE_LOBBY_ROLE_SELECT;
     online.can_launch = 0;
     const char *message = "CO-OP / 2-4 PLAYERS / NORMAL";
-    if (squad != Inactive) {
+    online.story_connected = !story.pending && net_story_role() != NET_OFF;
+    if (story.pending) {
+        message = story.tick(online, choice);
+    } else if (squad != Inactive) {
         if (squad != Failed) zoids_lobby_tick();
         if (zoids_lobby_state() == ZOIDS_STATE_PREPARING) return;
         if (squad == Failed || !net_zoids_session()) {
@@ -268,7 +312,12 @@ extern "C" int port_menu_scene_input(void)
     }
     PortMainMenuChoice choice;
     menu_input(saves, save_info, choice);
-    update_online_menu();
+    update_online_menu(choice);
+    if (net_story_role() == NET_JOIN && net_story_paired()) {
+        __atomic_store_n(&scene_battle_override, 0, __ATOMIC_RELAXED);
+        initialized = 0;
+        return 1;
+    }
     if (zoids_squad_active() && zoids_lobby_state() == ZOIDS_STATE_PREPARING) {
         initialized = 0;
         return 1;
@@ -908,6 +957,13 @@ main_choices:
                 r = menufncPushStartMain_vs3();
             }
             if (r == 1) {
+                if (!sceneOrigin && !net_story_role()) {
+                    port_main_menu_open_mode(1);
+                    __atomic_store_n(&scene_battle_override, 1, __ATOMIC_RELAXED);
+                    GameMode.game_type = 9;
+                    ret = 9999;
+                    goto done;
+                }
                 /* mission: new game / load game */
                 while (1) {
                     GameMode.game_type = 4;
@@ -1066,7 +1122,7 @@ main_choices:
         }
         if (menumode == 3) {
             if (!sceneOrigin) {
-                port_main_menu_open_battle();
+                port_main_menu_open_mode(0);
                 __atomic_store_n(&scene_battle_override, 1, __ATOMIC_RELAXED);
                 GameMode.game_type = 9;
                 ret = 9999;

@@ -670,9 +670,7 @@ void sDispPartnerAnim(void *arg)
     if (gameEndF > 3)
         return;
 #ifdef ZOIDS_PORT64
-    if (net_mission() == 21 && net_role() != NET_OFF &&
-        GameMode.game_type == 4 &&
-        *(s32 *)((u8 *)&GameMode + 0x18) == 21) {
+    if (net_mission_active()) {
         const s32 local_role = net_role();
         const s32 local_slot = port_net_mission_player_zoid(local_role);
         const s32 partner_slot =
@@ -734,9 +732,7 @@ void sDispPartnerAnim(void *arg)
         switch (dspPartnerMsgA) {
         case 1:
 #ifdef ZOIDS_PORT64
-            if (!(net_mission() == 21 && net_role() != NET_OFF &&
-                  GameMode.game_type == 4 &&
-                  *(s32 *)((u8 *)&GameMode + 0x18) == 21) &&
+            if (!net_mission_active() &&
                 dspPartnerMsgV != -1 && dspPartnerMsgM != -1) {
 #else
             if (dspPartnerMsgV != -1 && dspPartnerMsgM != -1) {
@@ -788,9 +784,7 @@ void sDispPartner(DispCamera *enable)
     if (gameEndF > 3)
         return;
 #ifdef ZOIDS_PORT64
-    if (net_mission() == 21 && net_role() != NET_OFF &&
-        GameMode.game_type == 4 &&
-        *(s32 *)((u8 *)&GameMode + 0x18) == 21) {
+    if (net_mission_active()) {
         const s32 local_role = net_role();
         const s32 local_slot = port_net_mission_player_zoid(local_role);
         const s32 partner_slot =
@@ -998,12 +992,32 @@ void sDispFilter(DispCamera *camera, ZoidState *zoid)
     sDispGameFilter(index, mode);
 }
 
+// VS III advances the visual animation once per step, even when a draw
+// is skipped. A replica can first see the fade halfway through a round end.
+void sDispResultStep_vs3(int previous, int phase, int rate)
+{
+    if (phase < 2 || phase > 6 || !dspFilter || !dspFilter->models[0]) return;
+    if (phase < 4 && previous < 2) {
+        SetAnimArc2(dspFilter, 0, 0);
+        --rate;
+    } else if (phase >= 4 && previous < 4) {
+        SetAnimArc2(dspFilter, 0, 1);
+    }
+    while (rate-- > 0) jobjAnim(dspFilter->models[0]);
+}
+
 void sDispFilterG(void)
 {
     if (dspFilter == (void *)0)
         return;
     if (dspFilter->models[0] == (void *)0)
         return;
+#ifdef ZOIDS_PORT64
+    if (PORT_IS_VS3) {
+        if (gameEndF >= 2) jobjDispAll(dspFilter->models[0]);
+        return;
+    }
+#endif
     switch (gameEndF) {
     case 0:
     case 1:

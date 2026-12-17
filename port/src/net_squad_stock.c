@@ -23,15 +23,13 @@ int stock_has_model(const SquadStock *stock, unsigned model)
     return stock_is_starter(model) != !!(stock->fleet[model / 8] & (1u << (model % 8)));
 }
 
-// A larger returning party can borrow a starter for a missing seat.
-// A loan is visible only while assigned and never has a resale value.
+// Battle seats always require distinct owned models, including returning parties.
 int stock_in_hangar(const SquadStock *stock, unsigned model)
 {
-    return stock_has_model(stock, model) ||
-           (stock_is_starter(model) && stock_owner(stock, model) >= 0);
+    return stock_has_model(stock, model);
 }
 
-void stock_assign_models(const SquadStock *stock, SquadKit players[STOCK_SEATS])
+int stock_assign_models(const SquadStock *stock, SquadKit players[STOCK_SEATS])
 {
     uint8_t taken[STOCK_MODELS] = {0};
     for (unsigned i = 0; i < STOCK_SEATS; ++i) {
@@ -46,15 +44,11 @@ void stock_assign_models(const SquadStock *stock, SquadKit players[STOCK_SEATS])
         if (players[i].model != STOCK_MODELS) continue;
         unsigned model = 0;
         while (model < STOCK_MODELS && (taken[model] || !stock_has_model(stock, model))) ++model;
-        if (model == STOCK_MODELS) {
-            _Static_assert(STOCK_STARTERS >= STOCK_SEATS, "one starter per seat");
-            unsigned j = 0;
-            while (taken[starters[j]]) ++j;
-            model = starters[j];
-        }
+        if (model == STOCK_MODELS) return 0;
         taken[model] = 1;
         players[i].model = model;
     }
+    return 1;
 }
 
 static unsigned fleet_size(const SquadStock *stock)

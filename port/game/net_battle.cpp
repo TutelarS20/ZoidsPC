@@ -64,6 +64,10 @@ int port_net_prepare_vs(void)
         zoids_lobby_cancel();
         return 0;
     }
+    if (net_story_role() == NET_JOIN) {
+        net_story_wait();
+        return 1;
+    }
     if (!net_role()) return 0;
     if (net_mission()) {
         port_campaign = PORT_CAMPAIGN_BL;

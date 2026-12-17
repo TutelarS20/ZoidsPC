@@ -17,6 +17,8 @@
 #include "net_zoids_round.h"
 #include "net_zoids_pause.h"
 
+extern uint32_t port_net_zoids_flush_pause(uint32_t attempt);
+extern void port_net_zoids_repeat_pose(unsigned player, uint32_t attempt, uint32_t tick);
 extern int port_net_zoids_message(unsigned sender, int kind, const uint8_t *data, int length);
 
 enum {
@@ -465,6 +467,13 @@ void zoids_lobby_send_frame(unsigned player, const uint8_t *data, int length)
             net_menu_session_send_to(i, data, length, ZOIDS_MSG_FRAME);
 }
 
+void zoids_lobby_send_trails(unsigned player, const uint8_t *data, int length)
+{
+    for (unsigned i = 0; i < lobby.party.links; ++i)
+        if (lobby.party.remote[i] == player)
+            net_menu_session_send_to(i, data, length, ZOIDS_MSG_TRAILS);
+}
+
 unsigned zoids_lobby_player_count(void) { return lobby.party.players; }
 static int all_started(void) { return lobby.party.links && lobby.start_ack == lobby.party.remote_mask; }
 int zoids_lobby_player(void) { return net_zoids_session() ? lobby.player : -1; }
@@ -474,7 +483,14 @@ int net_zoids_session(void)
 }
 
 int net_zoids_arena_active(void) { return lobby.state == ZOIDS_STATE_ARENA_ACTIVE; }
+int zoids_battle_difficulty(int native_difficulty)
+{
+    return net_zoids_arena_active() ? lobby.config.difficulty : native_difficulty;
+}
 int zoids_lobby_paused(void) { return net_zoids_arena_active() && zoids_pause_active(&lobby.pause); }
+uint32_t zoids_pause_tick(void) { return lobby.pause.tick; }
+int zoids_pause_applied(void) { return lobby.pause.applied; }
+void zoids_pause_mark_applied(void) { lobby.pause.applied = 1; }
 int zoids_lobby_host_can_step(void) { return !lobby.player && all_started() && net_zoids_arena_active() && !zoids_lobby_paused(); }
 
 static void write_attempt(uint8_t *wire, const ZoidsNetPrepare *attempt)
@@ -672,7 +688,7 @@ static int accept(unsigned sender, int kind, const uint8_t *wire, int length)
         return squad_receive(sender, kind, wire, length);
     if (zoids_squad_active() && kind == ZOIDS_MSG_PROPOSAL) return 0;
     if ((kind == ZOIDS_MSG_INPUT || kind == ZOIDS_MSG_FRAME ||
-         kind == ZOIDS_MSG_SHOTS) && net_zoids_arena_active())
+         kind == ZOIDS_MSG_TRAILS || kind == ZOIDS_MSG_SHOTS) && net_zoids_arena_active())
         return port_net_zoids_message(sender, kind, wire, length);
     if (kind == ZOIDS_MSG_VFX && lobby.player != ZOIDS_HOST &&
         (net_zoids_arena_active() || lobby.state == ZOIDS_STATE_RESULT))
@@ -702,8 +718,13 @@ static int accept(unsigned sender, int kind, const uint8_t *wire, int length)
     }
     switch (kind) {
     case ZOIDS_MSG_PAUSE:
-        return net_zoids_arena_active() &&
-               zoids_pause_receive(&lobby.pause, sender, lobby.party.players, wire + ZOIDS_WIRE_ATTEMPT);
+        if (!net_zoids_arena_active() ||
+            !zoids_pause_receive(&lobby.pause, sender, lobby.party.players, wire + ZOIDS_WIRE_ATTEMPT))
+            return 0;
+        // A paused peer echoes zero until it has applied this exact step.
+        if (!lobby.player && lobby.pause.tick && !zoids_get32(wire + ZOIDS_WIRE_ATTEMPT + 5))
+            port_net_zoids_repeat_pose(sender, lobby.attempt.attempt_id, lobby.pause.tick);
+        return 1;
     case ZOIDS_MSG_PREPARE:
         return lobby.state == ZOIDS_STATE_PREPARING;
     case ZOIDS_MSG_LOADED:
@@ -791,6 +812,8 @@ static void retransmit(void)
             write_attempt(wire, &lobby.attempt);
             zoids_put32(wire + ZOIDS_WIRE_ATTEMPT, lobby.pause.generation);
             wire[ZOIDS_WIRE_ATTEMPT + 4] = lobby.player ? lobby.pause.request : lobby.pause.votes;
+            zoids_put32(wire + ZOIDS_WIRE_ATTEMPT + 5,
+                        lobby.player && !lobby.pause.applied ? 0 : lobby.pause.tick);
             net_menu_session_send(wire, ZOIDS_WIRE_PAUSE, ZOIDS_MSG_PAUSE);
         }
         break;
@@ -1016,6 +1039,10 @@ void zoids_lobby_tick(void)
     }
     if (net_zoids_arena_active() && (lobby.player || all_started())) {
         zoids_pause_poll(&lobby.pause, lobby.player, lobby.party.players);
+        // A remote resume and local pause can occur in the same poll.
+        // Bind each new paused generation to its last simulated step.
+        if (!lobby.player && before.generation != lobby.pause.generation && zoids_lobby_paused())
+            lobby.pause.tick = port_net_zoids_flush_pause(lobby.attempt.attempt_id);
         if (before.generation != lobby.pause.generation || before.votes != lobby.pause.votes ||
             before.request != lobby.pause.request) {
             lobby.retry = 0;

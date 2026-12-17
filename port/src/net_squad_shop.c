@@ -32,8 +32,18 @@ void shop_reconcile(SquadShop *shop, SquadAccount a)
         SDL_strlcpy(players[i].name, p->name, STOCK_NAME);
     }
     if (!shop->bound) {
-        stock_assign_models(stock, players);
+        if (!stock_assign_models(stock, players)) {
+            zoids_lobby_cancel();
+            return;
+        }
         stock_rebind(stock, players);
+        if (a.slot == SQUAD_NATIVE_SLOT) {
+            for (unsigned i = 0; i < zoids_lobby_player_count(); ++i)
+                if (!squad_native_bind(stock, i)) {
+                    zoids_lobby_cancel();
+                    return;
+                }
+        }
         shop->bound = 1;
         ++shop->revision;
         for (unsigned i = 0; i < zoids_lobby_player_count(); ++i)
@@ -58,13 +68,48 @@ static int valid_revision(unsigned action, unsigned revision, unsigned current)
 
 static int in_catalog(const SquadProgress *progress, unsigned model)
 {
-    const GameSaveRecord *catalog = zoids_native_catalog(progress->flags);
+    const GameSaveRecord *catalog = squad_sale_catalog(progress);
     for (unsigned i = 0; i < (uint8_t)catalog->zoid_list_count; ++i)
         if (catalog->zoid_list[i] == (int)model) return 1;
     return 0;
 }
 
-// Only the host mutates the account. Commit to disk before acknowledging a purchase.
+// Both peers sort the same host-authorized IDs. Offline unlocks can differ
+// even with matching campaign flags (for example, the player's loaded card).
+static void encode_catalog(uint8_t *wire, const SquadProgress *p)
+{
+    const GameSaveRecord *save = squad_sale_catalog(p);
+    memset(wire, 0, SQUAD_CATALOG_BYTES);
+    for (unsigned i = 0; i < (uint8_t)save->zoid_list_count; ++i) {
+        unsigned id = save->zoid_list[i];
+        if (id < STOCK_MODELS) wire[id / 8] |= 1u << (id % 8);
+    }
+    for (unsigned id = 0; id < STOCK_PARTS; ++id)
+        if (save->shop_flag[id] && zoids_store_price(id, 0) > 0)
+            wire[STOCK_FLEET_BYTES + id / 8] |= 1u << (id % 8);
+}
+
+void squad_apply_catalog(SquadShop *shop, const SquadProgress *p, GameSaveRecord *save)
+{
+    if (!zoids_lobby_player()) encode_catalog(shop->catalog, p);
+    unsigned count = 0;
+    memset(save->zoid_list, -1, sizeof save->zoid_list);
+    memset(save->zoid_got, 0, sizeof save->zoid_got);
+    for (unsigned id = 0; id < STOCK_MODELS && count < UINT8_MAX; ++id) {
+        if (!(shop->catalog[id / 8] & (1u << (id % 8)))) continue;
+        save->zoid_list[count] = id;
+        save->zoid_got[count++] = 1;
+    }
+    save->field_1A0F = count;
+    save->zoid_list_count = (s8)count;
+    save->shop_count = 0;
+    for (unsigned id = 0; id < STOCK_PARTS; ++id) {
+        save->shop_flag[id] = !!(shop->catalog[STOCK_FLEET_BYTES + id / 8] & (1u << (id % 8)));
+        save->shop_count += save->shop_flag[id];
+    }
+}
+
+// Only the host mutates the account. Validate the native record before acknowledging a purchase.
 static int transact(SquadShop *shop, SquadAccount a, unsigned seat, const uint8_t *order)
 {
     const unsigned point = order[13], id = zoids_get16(order + 14), action = order[12];
@@ -77,13 +122,23 @@ static int transact(SquadShop *shop, SquadAccount a, unsigned seat, const uint8_
     if (action == STOCK_SELECT) {
         if (!stock_has_model(&a.progress->stock, id)) return STOCK_INVALID;
         if (model == id) return STOCK_OK;
-        int status = stock_select(&a.progress->stock, seat, id);
+        SquadStock updated = a.progress->stock;
+        if (a.slot == SQUAD_NATIVE_SLOT && stock_has_model(&updated, model)) {
+            for (unsigned j = 0; j < STOCK_POINTS; ++j) {
+                unsigned part = updated.kit[seat].part[j];
+                if (part && updated.owned[part]) --updated.owned[part];
+            }
+        }
+        int status = stock_select(&updated, seat, id);
         if (status != STOCK_OK) return status;
+        if (a.slot == SQUAD_NATIVE_SLOT && !squad_native_bind(&updated, seat)) return STOCK_FULL;
+        a.progress->stock = updated;
         ++shop->revision;
         port_log("SQUAD: selected seat=%u model=%u rev=%u\n", seat, id, shop->revision);
         return STOCK_OK;
     }
     if (action == STOCK_SAVE) {
+        if (a.slot == SQUAD_NATIVE_SLOT) return squad_native_commit(a.progress) ? STOCK_OK : STOCK_SAVE_ERROR;
         if (!squad_save(a.slot, a.progress, !*a.exists)) return STOCK_SAVE_ERROR;
         *a.exists = 1;
         return STOCK_OK;
@@ -97,7 +152,7 @@ static int transact(SquadShop *shop, SquadAccount a, unsigned seat, const uint8_
         const int price = zoids_model_price(id, action == STOCK_SELL_ZOID);
         result = stock_trade(&next.stock, &next.bp, action, id, price);
     } else {
-        if (action == STOCK_BUY && (id >= STOCK_PARTS || !zoids_native_catalog(next.flags)->shop_flag[id]))
+        if (action == STOCK_BUY && (id >= STOCK_PARTS || !squad_sale_catalog(&next)->shop_flag[id]))
             return STOCK_INVALID;
         const int trade = action == STOCK_BUY || action == STOCK_SELL_PART;
         const int price = trade ? zoids_store_price(id, action == STOCK_SELL_PART)
@@ -108,7 +163,9 @@ static int transact(SquadShop *shop, SquadAccount a, unsigned seat, const uint8_
     if (result != STOCK_OK) return result;
     ZoidsNetLoadout check;
     if (!zoids_custom_loadout(model, player->pilot, next.stock.kit[seat].part, player->colors, &check)) return STOCK_INVALID;
-    if (!squad_save(a.slot, &next, !*a.exists)) return STOCK_SAVE_ERROR;
+    if (a.slot == SQUAD_NATIVE_SLOT) {
+        if (!squad_native_commit(&next)) return STOCK_INVALID;
+    } else if (!squad_save(a.slot, &next, !*a.exists)) return STOCK_SAVE_ERROR;
     *a.exists = 1;
     *a.progress = next;
     ++shop->revision;
@@ -135,7 +192,9 @@ void shop_send(const SquadShop *shop, SquadAccount a, int host)
         if (shop->pending) net_menu_session_send(shop->order, SQUAD_ORDER_BYTES, ZOIDS_MSG_SQUAD_ORDER);
         return;
     }
+    _Static_assert((int)SQUAD_STOCK_BYTES <= (int)ZOIDS_NET_MAX_PAYLOAD, "Squad stock exceeds packet size");
     uint8_t data[SQUAD_STOCK_BYTES];
+    encode_catalog(data + SQUAD_STOCK_CATALOG, a.progress);
     zoids_put32(data, shop->revision);
     zoids_put32(data + 4, a.progress->bp);
     for (unsigned i = 0; i < STOCK_SEATS; ++i) {
@@ -146,6 +205,7 @@ void shop_send(const SquadShop *shop, SquadAccount a, int host)
     memcpy(data + SQUAD_STOCK_FLAGS, a.progress->flags, sizeof a.progress->flags);
     data[SQUAD_STOCK_STAGE] = a.progress->stage;
     data[SQUAD_STOCK_VARIANT] = a.progress->variant;
+    data[SQUAD_STOCK_DIFFICULTY] = a.progress->difficulty;
     data[SQUAD_STOCK_BOUND] = shop->bound;
     data[SQUAD_STOCK_LOCKED] = shop->route_locked;
     net_menu_session_send(data, sizeof data, ZOIDS_MSG_SQUAD_STOCK);
@@ -164,15 +224,18 @@ int shop_receive(SquadShop *shop, SquadAccount a, unsigned sender, int kind, con
         SquadStock stock;
         if (wire[SQUAD_STOCK_STAGE] >= ZOIDS_BATTLE_STAGES ||
             wire[SQUAD_STOCK_VARIANT] >= ZOIDS_BATTLE_VARIANTS ||
+            wire[SQUAD_STOCK_DIFFICULTY] > ZOIDS_BATTLE_EASY ||
             wire[SQUAD_STOCK_BOUND] > 1 || wire[SQUAD_STOCK_LOCKED] > ROUTE_RESUMED ||
             zoids_get32(wire + 4) > STOCK_MAX_BP || !stock_decode(&stock, wire + 28)) return 0;
         // Stage, BP and equipment belong to the same revision, even on reordered UDP.
+        memcpy(shop->catalog, wire + SQUAD_STOCK_CATALOG, sizeof shop->catalog);
         memcpy(a.progress->flags, wire + SQUAD_STOCK_FLAGS, sizeof a.progress->flags);
         a.progress->stage = wire[SQUAD_STOCK_STAGE];
         const SquadStock old = a.progress->stock;
         a.progress->stock = stock;
         a.progress->bp = zoids_get32(wire + 4);
         a.progress->variant = wire[SQUAD_STOCK_VARIANT];
+        a.progress->difficulty = wire[SQUAD_STOCK_DIFFICULTY];
         const int binding = !shop->bound && wire[SQUAD_STOCK_BOUND];
         shop->bound = wire[SQUAD_STOCK_BOUND];
         shop->route_locked = wire[SQUAD_STOCK_LOCKED];

@@ -5,6 +5,7 @@ extern "C" {
 #include "game_mode.h"
 #include "../../port/src/port_game.h"
 #include "../../port/src/net_zoids_campaign.h"
+#include "../../port/src/zoids_battle_spec.h"
 extern GameSaveRecord IveSave[9];
 extern void angLimit(f32 *);
 extern f32 sqrtf(f32);
@@ -203,13 +204,11 @@ extern "C" u8 *mgP;
 
 s32 hitCalcEasy_vs3(ZoidState *zoid, s32 damage)
 {
-    const bool online = GameMode.game_type == 1 && net_zoids_arena_active();
-    const bool easy = !online && IveSave[0].system_flags[ZOIDS_BATTLE_DIFFICULTY_FLAG] != 0;
-    if ((GameMode.game_type == 1 || GameMode.game_type == 4) &&
-        easy && zoid &&
-        *((u8 *)&Zoid[0] + ZS_1D88 + 1) == *((u8 *)zoid + ZS_1D88 + 1))
-        return damage / 2;
-    return damage;
+    if (!zoid || (GameMode.game_type != 1 && GameMode.game_type != 4)) return damage;
+    int difficulty = IveSave[0].system_flags[ZOIDS_BATTLE_DIFFICULTY_FLAG] != 0;
+    if (GameMode.game_type == 1) difficulty = zoids_battle_difficulty(difficulty);
+    const bool friendly = *((u8 *)&Zoid[0] + ZS_1D88 + 1) == *((u8 *)zoid + ZS_1D88 + 1);
+    return zoids_battle_native_damage(difficulty, friendly, damage);
 }
 
 f32 sColPtN_vs3(Vec3 *start, Vec3 *end, GroundMask *mask, u16 *polygon)

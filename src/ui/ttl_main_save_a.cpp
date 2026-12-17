@@ -465,7 +465,7 @@ void port_mod_notify_save_skipped(void);
 }
 #endif
 
-s32 ttlMenuBatSaveLoad1P2P(s32 mode, s32 a, s32 b)
+static s32 battleSaveLoad(s32 mode, s32 a, s32 b, const GameSaveRecord *farmFlags)
 {
 #ifdef PORT_GAME_API
     if (mode == 1 && port_mod_save_protected()) {
@@ -634,6 +634,18 @@ s32 ttlMenuBatSaveLoad1P2P(s32 mode, s32 a, s32 b)
                 if (TEA_mcSaveFile0(slot, menuSLPos[0] + ((s16)x23 << 2) + 2, 0) != 0) {
                     memcpy(&IveSave[menuSLPos[0] + 5], &IveSave[0], sizeof(GameSaveRecord));
                     ttlMenuSaveDataSetFileName(-1, 0);
+                    // The selector reloaded sector 1 before writing the slot.
+                    // Merge Battle clears only after the slot write succeeded.
+                    if (farmFlags) {
+                        const auto &earned = farmFlags->system_flags;
+                        auto &flags = IveSaveFlag.system_flags;
+                        flags[0] |= earned[0];
+                        if (flags[0] && flags[3]) flags[8] = 1;
+                        for (int i = 0; i < 5; ++i) {
+                            flags[10 + i] |= earned[10 + i];
+                            flags[30 + i] |= earned[30 + i];
+                        }
+                    }
                     if (TEA_mcSaveFile0(slot, 1, -1) == 0) {
                         TEA_mcMsg(0, 0x437);
                         return 0;
@@ -811,6 +823,16 @@ finish:
 #define lit_3098 "MemCard SaveTrueEnd \x90l\x95\xa8=%d:%s Zd=%d:%s\n"
 #undef lit_3099
 #define lit_3099 "MemCard LoadTrueEnd \x90l\x95\xa8=%d:%s Zd=%d:%s\n"
+
+s32 ttlMenuBatSaveLoad1P2P(s32 mode, s32 a, s32 b)
+{
+    return battleSaveLoad(mode, a, b, nullptr);
+}
+
+s32 ttlMenuSaveBattleFarm(const GameSaveRecord *flags)
+{
+    return battleSaveLoad(1, 1, 1, flags);
+}
 
 s32 ttlMenuBatSaveLoad(s32 mode)
 {

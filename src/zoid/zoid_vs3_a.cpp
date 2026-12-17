@@ -454,8 +454,12 @@ void zdLoadOption2_vs3(ZoidState *zoid, s32 part)
 
 static void zdLoadOption6_vs3(ZoidState *zoid, s32 part)
 {
-    // VS3: unsure: the VS III-only slot at data offset 0xa0 uses the reserved BL bytes.
-    s16 slot = *(s16 *)Tea_zoiddat[zoid->type].reserved_008C;
+    // Extracted VS III tables may retain the original byte order for this
+    // extra field in the reserved BL bytes. Prefer a valid native point.
+    const u8 *raw = Tea_zoiddat[zoid->type].reserved_008C;
+    u16 slot;
+    __builtin_memcpy(&slot, raw, sizeof slot);
+    if (slot >= 28) slot = (raw[0] << 8) | raw[1];
     if (slot < 28) {
         zoid->option_type = 6;
         zoid->option_energy_max = 2000;

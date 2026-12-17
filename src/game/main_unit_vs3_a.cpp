@@ -1,4 +1,5 @@
 #ifdef ZOIDS_PORT64
+#include "battle_simulation.h"
 extern "C" {
 #pragma readonly_strings on
 #pragma dont_inline on
@@ -8,6 +9,7 @@ extern "C" s32 port_menu_scene_active(void);
 extern "C" void mission_latch_end(u8 result, u8 reason);
 bool battle_frame_timer_running(void);
 #include "game_save.h"
+#include "battle_control.h"
 
 #include "joint.h"
 #include "zoid_collision.h"
@@ -207,6 +209,7 @@ extern void HSD_VISetBlack(s32 n);
 extern void ttlMain(void);
 extern void loadMapInfo(void);
 extern s32 HSD_Randi(s32 n);
+extern "C" u32 battle_sim_tick;
 extern "C" u32 *__hsd_rand_seed_hold;
 extern unsigned long strtoul(const char *text, char **end, int base);
 extern void *rdMapInfo(s32 a, s32 b);
@@ -287,6 +290,7 @@ extern void port_zoid_pose_restore(struct HSD_JObj *root);
 extern int port_zoid_pose_tick(struct HSD_JObj *root, int type);
 extern void port_zoid_dump_tick(struct HSD_JObj *root, int type);
 extern void ZoidAllMat(void);
+extern void angLimit(f32 *angle);
 extern void ZoidAllMove(void);
 extern void grdObjAnim(void);
 extern void grdObjTest(void);
@@ -442,6 +446,7 @@ void mainLoop_vs3(void)
     if (!port_net_prepare_vs()) {
         if (zoids_battle_debug_active()) return;
         ttlMain();
+        net_story_begin();
         /* The real campaign reaches Prepare inside ttlMain (the native
            garage), unlike the CLI fixture which is already online on entry. */
         if (zoids_lobby_state() == ZOIDS_STATE_PREPARING && !port_net_prepare_vs()) {
@@ -553,10 +558,11 @@ void mainLoop_vs3(void)
             /* The online result is authoritative and already latched by the
                host's final simulation tick. Never enter campaign rewards. */
             GameMode.win = 0;
-        } else if (mission_lan)
+        } else if (mission_lan || net_story_role() == NET_JOIN)
             GameMode.win = 0;
         else
             batFlag();
+        net_story_finish();
     }
     if (!zoids_battle_session && GameMode.game_type == 1 &&
         GameMode.map == 9 && winF == 1) {
@@ -729,7 +735,9 @@ c2:
     configGet();
     sReadPre();
     TEA_defstatusload();
-    port_boot_portrait_precache();
+    // Direct Battle tests already have a live lobby and bypass the garage.
+    // A cold portrait cache can otherwise consume the connection timeout.
+    if (!zoids_battle_debug_active()) port_boot_portrait_precache();
     TEA_mcInit();
     if (OSGetSoundMode() == 0) {
         OSReport("mono !!--------------------------\n");
@@ -776,15 +784,19 @@ c2:
 #ifdef ZOIDS_PORT64
 s32 calcEndBattle_vs3(void)
 {
-    if (net_zoids_arena_active()) return port_zoids_online_end();
     ZoidState *first = &Zoid[ZOIDS_LEADER_SLOT];
+    unsigned alive = 0;
     s32 opponent_alive = 0;
-    for (s32 i = 0; i < 16; ++i) {
+    for (s32 i = 0; i < ZOIDS_NET_MAX_SLOTS; ++i) {
         ZoidState *zoid = &Zoid[i];
+        if (zoid->joint && !zoid->death_started) alive |= 1u << i;
         if (zoids_battle_native_opponent(zoid->joint != 0, zoid->slot, first->slot,
                                         zoid->death_started, zoid->field_1F58))
             opponent_alive = 1;
     }
+    // Both profiles use the native team and death-protection rules. Only
+    // the set of allies allowed to keep the battle going differs.
+    if (net_zoids_arena_active()) return port_zoids_online_end(alive, opponent_alive);
     return zoids_battle_native_end(first->death_started, opponent_alive);
 }
 #endif
@@ -872,6 +884,7 @@ s32 calcEndMission_vs3(void)
     f32 dx, dz;
 
     if (port_net_mission_defeat()) return 3;
+    const int kills = first->kills + (net_story_role() && partner ? partner->kills : 0);
     if (first->death_started != 0) return 3;
     switch (mgI.condition) {
     case 3:
@@ -898,7 +911,7 @@ s32 calcEndMission_vs3(void)
         }
         break;
     case 6:
-        if (gameTime == 0 && first->kills < mgI.vs3_required_count) return 3;
+        if (gameTime == 0 && kills < mgI.vs3_required_count) return 3;
         break;
     case 7:
         if (gameTime == 0 && grdObjDead_vs3(mgI.type) < mgI.vs3_required_count) return 3;
@@ -949,7 +962,7 @@ s32 calcEndMission_vs3(void)
         if (AreaIn) return 1;
         break;
     case 4:
-        if (first->kills >= mgI.kills) return 1;
+        if (kills >= mgI.kills) return 1;
         break;
     case 5:
         if (gameTime == 0) return 1;
@@ -1072,14 +1085,59 @@ static void mission_check_host_end(void)
         gameStartF != 0 || gameEndF != 0)
         return;
     const s32 map_result = mission_eval_map();
-    if (gameTime > 0 && battle_frame_timer_running())
-        --gameTime;
+    gameTime = battle::remaining(gameTime, gameTime > 0 && battle_frame_timer_running());
     if (map_result != 0) {
         /* Reason 1 is provisional "map" until sub-step 08. */
         mission_latch_end((u8)map_result, 1);
     } else if (gameTime == 0) {
         mission_latch_end(2, 2);
     }
+}
+
+namespace {
+struct NativeWorld {
+    void distances() { ZoidLen(); }
+    void animate() { ZoidAllAnim(); }
+    void matrices() { ZoidAllMat(); }
+    void move() { ZoidAllMove(); }
+    void terrain() { grdObjAnim(); grdObjTest(); }
+    void missiles() { sMissileMove(); }
+    void targets() { ZoidSearchTop(); }
+    void place() { ZoidAllPutXZ(); }
+    void weapons() { sWeaponAnimAll(); ZoidWeaponActLoop(); sLsrMove(); }
+    void contacts() { ZoidZdCoObjBodyAll(); ZoidCoObjAll(); ZoidZdAll(); }
+    void projectiles() { sWeaponMoveAll(); }
+};
+
+struct BattleView {
+    void before_animation() {
+        if (port_menu_scene_active()) port_zoid_pose_restore((struct HSD_JObj *)Zoid[0].joint);
+    }
+    void after_animation() {
+        if (port_menu_scene_active()) port_scene_motion_tick();
+    }
+    void after_move() {
+        if (port_menu_scene_active()) port_zoid_dump_tick((struct HSD_JObj *)Zoid[0].joint, Zoid[0].type);
+    }
+    void particles() {
+        // Camera-dependent emitters consume a variable number of random
+        // samples. Never let them change the next missile or AI decision.
+        const u32 saved = *__hsd_rand_seed_hold;
+        *__hsd_rand_seed_hold = saved ^ (battle_sim_tick * 0x9e3779b9u);
+        psInterpretParticles(0);
+        psExecGenerator(0);
+        *__hsd_rand_seed_hold = saved;
+    }
+    void finish() {
+        sEffectAnimAll();
+        ZoidAllSmoke();
+        sCameraShadowAll();
+        sDispAnim();
+        // Apply the menu overlay after ground IK writes local channels.
+        if (port_menu_scene_active() && port_zoid_pose_tick((struct HSD_JObj *)Zoid[0].joint, Zoid[0].type))
+            ZoidAllMat();
+    }
+};
 }
 
 void game1_vs3(void)
@@ -1120,10 +1178,9 @@ void game1_vs3(void)
                 sCameraON(camTmp);
             }
         }
-        if (net_zoids_arena_active()) {
-            zb_update_camera_projections();
-            zoids_update_dead_camera();
-        }
+        // Native sight selection needs every cooperative pilot's projection.
+        if (battle_has_coop_roster()) zb_update_camera_projections();
+        if (net_zoids_arena_active()) zoids_update_dead_camera();
     }
     if (gameEndF <= 3) {
         switch (gameStartF) {
@@ -1156,38 +1213,12 @@ void game1_vs3(void)
         zoids_battle_debug_kill_enemies();
         if (offShadow != 0) --offShadow;
         camTmp = sCamera;
-        ZoidLen();
-        if (port_menu_scene_active()) port_zoid_pose_restore((struct HSD_JObj *)Zoid[0].joint);
-        ZoidAllAnim();
-        if (port_menu_scene_active()) port_scene_motion_tick();
-        ZoidAllMat();
-        if (gameStartF != 2) ZoidAllMove();
-        if (port_menu_scene_active()) port_zoid_dump_tick((struct HSD_JObj *)Zoid[0].joint, Zoid[0].type);
-        grdObjAnim();
-        grdObjTest();
-        sMissileMove();
-        psInterpretParticles(0);
-        psExecGenerator(0);
-        ZoidSearchTop();
-        if (gameStartF != 2) ZoidAllPutXZ();
-        ZoidAllMat();
-        sWeaponAnimAll();
-        ZoidWeaponActLoop();
-        sLsrMove();
-        ZoidZdCoObjBodyAll();
-        ZoidCoObjAll();
-        ZoidZdAll();
-        sWeaponMoveAll();
-        sEffectAnimAll();
-        ZoidAllSmoke();
-        sCameraShadowAll();
-        sDispAnim();
-        if (port_menu_scene_active()) {
-            /* Movement/ground IK also writes local channels after ZoidAllAnim.
-               Overlay only after those writers, before the final matrix pass. */
-            if (port_zoid_pose_tick((struct HSD_JObj *)Zoid[0].joint, Zoid[0].type))
-                ZoidAllMat();
-        }
+        NativeWorld world;
+        BattleView view;
+        battle::step_world(world, view, gameStartF);
+        // Normalize even when every viewport clips this unit.
+        for (int slot = 0; slot < 16; ++slot)
+            if (Zoid[slot].joint) angLimit(&Zoid[slot].heading);
         if (net_zoids_arena_active() && zoids_lobby_player() == 0) {
             port_zoids_check_host_end();
         } else if (!port_menu_scene_active() &&

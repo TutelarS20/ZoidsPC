@@ -76,7 +76,7 @@ typedef enum {
     PORT_LOAD_HIDDEN, PORT_LOAD_LOCAL, PORT_LOAD_WAIT_PEER, PORT_LOAD_READY, PORT_LOAD_SOLO
 } PortBattleLoad;
 /* The producer records boot progress with each loading frame. */
-typedef enum { PORT_BOOT_NONE, PORT_BOOT_PAINT, PORT_BOOT_DATA, PORT_BOOT_PORTRAITS } PortBootPhase;
+typedef enum { PORT_BOOT_NONE, PORT_BOOT_PAINT, PORT_BOOT_DATA, PORT_BOOT_PORTRAITS, PORT_BOOT_STORY } PortBootPhase;
 typedef struct { PortBootPhase phase; int done, total; } PortBootProgress;
 void port_boot_progress(PortBootPhase phase, int done, int total);
 PortBootProgress port_frame_boot_progress(void);

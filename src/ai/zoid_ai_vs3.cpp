@@ -24,6 +24,7 @@ extern "C" int port_dbg_int(const char *name);
 #endif
 #ifdef ENABLE_DEBUG_MENU
 extern int port_dbg_menu_ai_disabled(void);
+extern void port_log(const char *, ...);
 #endif
 
 typedef struct ZoidState {
@@ -138,7 +139,9 @@ extern int port_net_mission_player_zoid(int role);
 #endif
 
 typedef struct GameModeZA {
-    u8 pad_00[0x3C];
+    u8 pad_00[4];
+    s32 game_type;
+    u8 pad_08[0x34];
     s32 field_3C;
     u8 pad_40[0x8];
 } GameModeZA;
@@ -454,12 +457,24 @@ void zdExecAI_vs3(ZoidState *zoid)
 #endif
 
 #ifdef ZOIDS_PORT64
-typedef struct GameZoidAIEntry {
-    u8 pad_00[0x5a];
-    s16 control;
-    u8 pad_5c[8];
-} GameZoidAIEntry;
-extern GameZoidAIEntry GameZoid[16];
+#include "../game/battle_control.h"
+static bool cpu_seat[4];
+static unsigned coop_humans;
+
+void battle_set_coop_humans(unsigned slots)
+{
+    coop_humans = slots;
+}
+
+int battle_has_coop_roster(void)
+{
+    return coop_humans != 0;
+}
+
+void battle_set_cpu_seat(unsigned seat, int cpu)
+{
+    if (seat < 4) cpu_seat[seat] = cpu != 0;
+}
 
 static void chkTargetZoid_vs3(ZoidState *zoid)
 {
@@ -475,40 +490,50 @@ static void chkTargetZoid_vs3(ZoidState *zoid)
     }
 }
 
+// Resolve ownership once before the native two-pass decision and execution.
+static s32 assign_cpu_units(bool arena)
+{
+    if (arena || net_mission_active()) {
+        const s32 host = arena ? -1 : port_net_mission_player_zoid(1);
+        const s32 join = arena ? -1 : port_net_mission_player_zoid(2);
+        for (s32 i = 0; i < 16; ++i) {
+            const bool cpu = arena ? !(coop_humans & (1u << i))
+                                   : i != host && i != join;
+            Zoid[i].ai_active = cpu && Zoid[i].joint && !Zoid[i].death_started && Zoid[i].ai;
+        }
+        return 0;
+    }
+    const bool four = GameMode.game_type == 5;
+    s32 first = sCamNN == 1 ? 1 : sCamNN == 4 ? 4 : 2;
+    if (GameMode.field_3C != 0) first = 0;
+    if (port_dbg_int("ai_off") != 0) first = 16;
+    Zoid[0].ai_active = Zoid[1].ai_active = 0;
+    if (four) {
+        first = 4;
+        for (s32 i = 0; i < 4; ++i) Zoid[i].ai_active = cpu_seat[i];
+    }
+    for (s32 i = first; i < 16; ++i)
+        if (Zoid[i].joint && !Zoid[i].death_started) Zoid[i].ai_active = 1;
+    return four ? 0 : first;
+}
+
 void ZoidAI_vs3(void)
 {
-#ifdef ZOIDS_PORT64
-    if (net_zoids_arena_active()) {
-        /* Use accepted controller ownership, not camera or pad heuristics. */
-        const int host = zoids_lobby_player() == 0;
-        for (s32 i = 0; i < 16; ++i) {
-            const int controller = zoids_roster_controller_for_slot((unsigned)i);
-            Zoid[i].ai_active = host && controller == ZOIDS_CPU && Zoid[i].joint &&
-                !Zoid[i].death_started && Zoid[i].ai;
-        }
-        if (host) {
-            for (s32 i = 0; i < 16; ++i)
-                if (Zoid[i].ai_active) {
-                    chkTargetZoid_vs3(&Zoid[i]);
-                    ai(i);
-                    chkTargetZoid_vs3(&Zoid[i]);
-                    zdExecAI(&Zoid[i]);
-                }
-        } else {
-            for (s32 i = 0; i < 16; ++i)
-                if (Zoid[i].ai)
-                    ((AI3 *)Zoid[i].ai)->mode = 0;
-        }
-        return;
-    }
-#endif
+    const bool arena = coop_humans != 0;
     const int logging = port_ai_log_enabled();
     if (logging) {
         if (++ai_log_frame == 1)
             port_ai_log("callers ai_vs3->aiGrapAtck aiFlightProc_vs3->aiGrapAtck aiGrapAtck_vs3->zdAI_IsAtack,zdAI_Atack1 zdAI_Atack1->zdAtack1 range_flags=zdAtk_vs3\n");
     }
 #ifdef ENABLE_DEBUG_MENU
-    if (port_dbg_menu_ai_disabled() != 0) {
+    // Only the host runs AI in a debug arena. Keep normal online rooms unchanged.
+    if ((!arena || (zoids_battle_debug_active() && zoids_lobby_player() == 0)) &&
+        port_dbg_menu_ai_disabled() != 0) {
+        static bool reported;
+        if (arena && !reported && port_dbg_int("sim_trace") >= 3) {
+            port_log("SIM ai disabled\n");
+            reported = true;
+        }
         for (s32 i = 0; i < 16; ++i) {
             Zoid[i].ai_active = 0;
             if (Zoid[i].joint && Zoid[i].ai)
@@ -517,46 +542,12 @@ void ZoidAI_vs3(void)
         return;
     }
 #endif
-    s32 first = sCamNN == 1 ? 1 : 2;
-    bool mission_players = false;
-    if (sCamNN == 4)
-        first = 4;
-#ifdef ZOIDS_PORT64
-    if (net_mission() == 21) {
-        const s32 host = port_net_mission_player_zoid(1);
-        const s32 join = port_net_mission_player_zoid(2);
-        for (s32 i = 0; i < 16; ++i) {
-            const bool human = i == host || i == join;
-            Zoid[i].ai_active = Zoid[i].joint && !Zoid[i].death_started &&
-                !human && Zoid[i].ai;
-        }
-        first = 0;
-        mission_players = true;
-    }
-#endif
-    if (GameMode.field_3C != 0)
-        first = 0;
-    if (port_dbg_int("ai_off") != 0)
-        first = 16;
-    Zoid[0].ai_active = Zoid[1].ai_active = 0;
-    if (((s32 *)&GameMode)[1] == 5) {
-        Zoid[2].ai_active = Zoid[3].ai_active = 0;
-        first = 4;
-        for (s32 i = 0; i < 4; ++i) {
-            Zoid[i].ai_active = GameZoid[i].control;
-        }
-    }
-    if (!mission_players)
-        for (s32 i = first; i < 16; ++i)
-            if (Zoid[i].joint && Zoid[i].death_started == 0) {
-                Zoid[i].ai_active = 1;
-            }
-    if (((s32 *)&GameMode)[1] == 5)
-        first = 0;
+    const s32 first = assign_cpu_units(arena);
     for (s32 i = first; i < 16; ++i)
         if (Zoid[i].joint && Zoid[i].death_started == 0 &&
             Zoid[i].ai_active && Zoid[i].ai)
         {
+            if (arena) chkTargetZoid_vs3(&Zoid[i]);
             if (logging) ai_log_summary(i);
             ai(i);
         }
@@ -591,14 +582,13 @@ s32 zdAI_SearchEnemy_vs3(s32 index)
         return -1;
     ZoidState *zoid = &Zoid[index];
     s32 *list = ((AI3 *)zoid->ai)->nearest_enemies;
-    const bool online_arena = net_zoids_arena_active();
     for (s32 i = 0; i < 16; ++i)
         list[i] = -1;
     s32 count = 0;
     for (s32 i = 0; i < 16; ++i)
         if (Zoid[i].joint && zoid != &Zoid[i] &&
             zoid->slot != Zoid[i].slot &&
-            (!online_arena || !Zoid[i].death_started) &&
+            (!coop_humans || !Zoid[i].death_started) &&
             zoid->target_visibility[i])
             list[count++] = i;
     for (s32 i = 0; i < 16; ++i) {
@@ -613,8 +603,8 @@ s32 zdAI_SearchEnemy_vs3(s32 index)
                 }
             }
     }
-    if (online_arena && count > 1)
-        zoids_prioritize_targets(index, list, count);
+    if (coop_humans && count > 1)
+        battle_prioritize_targets(index, list, count, coop_humans);
     return list[0];
 }
 #endif

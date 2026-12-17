@@ -5,6 +5,7 @@ extern "C" {
 #pragma dont_inline on
 #pragma bool off
 #include "types.h"
+#include "../game/battle_control.h"
 #ifndef MODELARCHIVE_MODELS_OFS /* port64: include/port64/static_desc.h */
 #define MODELARCHIVE_MODELS_OFS 0x3C
 #endif
@@ -942,7 +943,7 @@ s32 menufncZoidVs4pMenu_vs3(void)
     IveSave[0].single_team = menuZoidBattleModeSingleTeam;
     for (i = 0; i < 4; ++i) {
         GameZoid[i].field_5A = (s16)menuvs4team[i];
-        GameZoid[i].field_5E = (s16)menuvs4cpu[i];
+        battle_set_cpu_seat(i, menuvs4cpu[i]);
         menuZoidvs4GoPartsOptSet_GameZoid(i, i, IveSave[i].field_15F4);
     }
     HSD_VISetBlack(1);

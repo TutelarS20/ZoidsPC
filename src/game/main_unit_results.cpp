@@ -1,3 +1,6 @@
+#ifdef ZOIDS_PORT64
+#include "battle_simulation.h"
+#endif
 extern "C" {
 #pragma readonly_strings on
 #pragma dont_inline on
@@ -320,14 +323,11 @@ s32 gameEnd(void)
     s32 result;
 
     result = calcEnd();
-    if (gameStartF == 0) {
-        if (gameTime > 0) {
 #ifdef ZOIDS_PORT64
-            if (battle_frame_timer_running())
+    gameTime = battle::remaining(gameTime, gameStartF == 0 && gameTime > 0 && battle_frame_timer_running());
+#else
+    if (gameStartF == 0 && gameTime > 0) --gameTime;
 #endif
-                gameTime -= 1;
-        }
-    }
     if (gameTime == 0) {
         return 1;
     }

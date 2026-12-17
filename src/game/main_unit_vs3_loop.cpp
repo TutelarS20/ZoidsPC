@@ -1,8 +1,12 @@
+#include "battle_simulation.h"
+#include "../../port/game/battle_session.h"
 extern "C" {
 #pragma readonly_strings on
 #pragma dont_inline on
 #pragma bool off
 #include "main_unit_internal.h"
+#include "battle_control.h"
+#include "../ai/battle_ai.h"
 #include "../../port/src/net_zoids.h"
 #include "../../port/src/net_squad_garage.h"
 #include "../../port/src/port_online_result.h"
@@ -11,11 +15,12 @@ extern "C" {
 #include "../../port/game/net_zoids_load.h"
 #include "../../port/game/net_zoids_visual.h"
 #include "../../port/include/port_host.h"
-int net_mission(void);
-int net_role(void);
+#include "../../port/src/net_internal.h"
+#include "../../port/src/port_debug.h"
 int port_net_mission_player_zoid(int role);
 void port_net_log_mission_weapons(int zoid, const char *source);
-int port_net_zoids_replica_step(u32 attempt);
+void sDispResultStep_vs3(int previous, int phase, int rate);
+u32 battle_sim_tick;
 
 using namespace main_unit_loop_detail;
 #pragma dont_inline off
@@ -137,17 +142,27 @@ void game0_vs3(void)
     s32 i2;
     static s32 bak[1] = {-1};
 
+    battle_sim_tick = 0;
+    gametime = 0;
+    battle_ai_seed(*__hsd_rand_seed_hold);
     const bool zoids_battle_attempt = net_zoids_session() &&
                                       GameMode.game_type == 1;
     const bool mission_lan = net_mission() == 21 && net_role() != 0 &&
                              GameMode.game_type == 4 && GameMode.map == 21;
     const bool mission_flow = mission_lan && net_mission_flow_enabled();
-    const bool mission_join = mission_flow && net_role() == 2;
     const int battle_local_player = zoids_battle_attempt
         ? zoids_lobby_player() : -1;
     ZoidsNetPrepare battle_attempt;
     const bool battle_attempt_valid = zoids_battle_attempt &&
         zoids_lobby_attempt(&battle_attempt, 0);
+    unsigned humans = 0;
+    if (battle_attempt_valid) {
+        for (unsigned slot = 0; slot < ZOIDS_NET_MAX_SLOTS; ++slot)
+            if (zoids_roster_identity_for_slot(slot) >= 0) humans |= 1u << slot;
+    }
+    battle_set_coop_humans(humans);
+    const BattleSession session{zoids_battle_attempt, mission_flow, battle_local_player,
+                                battle_attempt_valid ? battle_attempt.attempt_id : 0};
     if (battle_attempt_valid) port_battle_loading_begin();
     if (mission_flow) mission_arena_begin();
 
@@ -208,7 +223,7 @@ void game0_vs3(void)
             Zoid[i].slot = i & 1;
     }
 #ifdef ZOIDS_PORT64
-    if (net_mission() == 21) {
+    if (net_mission_active()) {
         int valid = 1;
         const int host_zoid = port_net_mission_player_zoid(1);
         const int join_zoid = port_net_mission_player_zoid(2);
@@ -218,19 +233,21 @@ void game0_vs3(void)
         if (join_zoid >= 0 && join_zoid < 16) Zoid[join_zoid].slot = 0;
         for (i = 0; i < 2; ++i) {
             const int zi = i == 0 ? host_zoid : join_zoid;
+            const char *source = i == 0 ? "GameZoid" :
+                (net_story_role() ? "GameZoid[1]" : "MapUnit[2]");
             ZoidState *player = zi >= 0 && zi < 16 ? &Zoid[zi] : &Zoid[0];
-            if (!player->joint || player->type != 63 || player->slot != 0)
+            if (!player->joint || (net_mission() == 21 && player->type != 63) || player->slot != 0)
                 valid = 0;
             OSReport("LAN: post-init role=%s zoid=%d pad=%d team=%d species=%d source=%s\n",
                      i == 0 ? "host" : "join", zi, i, player->slot,
-                     player->type, i == 0 ? "GameZoid" : "MapUnit[2]");
+                     player->type, source);
             OSReport("LAN: mission human Zoid[%d] role=%s species=%d team=%d\n",
                      zi, i == 0 ? "host" : "join", player->type, player->slot);
-            port_net_log_mission_weapons(zi, i == 0 ? "GameZoid" : "MapUnit[2]");
+            port_net_log_mission_weapons(zi, source);
         }
         for (i = 3; i < 16; i += 2)
             if (Zoid[i].joint && Zoid[i].slot != 1) valid = 0;
-        if (!valid) port_fatal("LAN: M021 players/genes not uniquely allied");
+        if (!valid) port_fatal("LAN: mission players/genes not uniquely allied");
     }
 #endif
     for (i = 0; i < 16; i++) {
@@ -268,13 +285,17 @@ void game0_vs3(void)
     sCameraPurge();
     if (GameMode.game_type == 5) {
         sCamNN = 4;
-    } else if (net_mission() == 21) {
+    } else {
+        sCamNN = (net_mission_active() || GameMode.game_type == 2) ? 2 : 1;
+    }
+    if (zoids_battle_attempt) {
+        zoids_bind_attempt_cameras();
+    } else if (net_mission_active()) {
+        sCamNS2 = 0;
         /* Both co-op pilots need an independent, full-screen camera.  The
            camera count is a render layout here, not a human/AI roster. */
-        const s32 camera_count = sCamNN;
         sCameraSetNormal(&sCamera[0]);
         sCameraSetNormal(&sCamera[1]);
-        sCamNN = camera_count;
         sCamera[0].lights = Sky->lights;
         sCamera[1].lights = Sky->lights;
         sCameraTargetZoid(&sCamera[0], &Zoid[port_net_mission_player_zoid(1)]);
@@ -286,14 +307,6 @@ void game0_vs3(void)
                  port_net_mission_player_zoid(2),
                  *(s32 *)((u8 *)&Zoid[port_net_mission_player_zoid(2)] + 0x21D8));
         sDispLoadParts(2, 0);
-        sCamNN = 2;
-    } else if (GameMode.game_type == 2) {
-        sCamNN = 2;
-    } else {
-        sCamNN = 1;
-    }
-    if (zoids_battle_attempt) {
-        zoids_bind_attempt_cameras();
     } else if (sCamNN == 4) {
         for (i = 0; i < 4; ++i) {
             sCameraSetQuat(&sCamera[i], i);
@@ -419,7 +432,6 @@ void game0_vs3(void)
     GameMode.win = 0;
     gameEndF = 0;
     GameMode.f30 = 0;
-    gametime = 0;
     bpTm.a = 0;
     bpTm.b = 0;
     AreaIn = 0;
@@ -427,6 +439,11 @@ void game0_vs3(void)
     skip0 = 0;
     bpcnt = 0;
     cnt5 = 0;
+    battle::ResultTransition transition;
+    const bool trace_solo = GameMode.game_type == 1 && !zoids_battle_attempt &&
+                            net_role() == NET_OFF && port_dbg_int("solo_trace");
+    int traced_pause = 0;
+    int previous_filter = 0;
     prevbp = 0;
     gameContinueTm = 660;
     IntSePrologue();
@@ -434,6 +451,9 @@ void game0_vs3(void)
     OSReport(lit_1318);
     if (mission_flow) mission_arena_ready();
     bool loading = battle_attempt_valid && zoids_commit_attempt_roster(&battle_attempt);
+    // Draw count and viewport count differ per machine. Keep render RNG
+    // consumption out of the next authoritative tick.
+    u32 world_seed = *__hsd_rand_seed_hold;
     unsigned warmup_frames = 0;
     long long previous_intro_frame = 0;
     if (zoids_battle_attempt && !loading) {
@@ -460,127 +480,90 @@ void game0_vs3(void)
             port_battle_visual_begin_frame(seed);
         }
 #endif
-        if (zoids_battle_attempt) {
-            const bool was_paused = zoids_lobby_paused();
-            // Resume packets can arrive together with the first new pose.
-            const ZbHud *frozen = was_paused ? zb_join_hud() : nullptr;
-            const int frozen_timer = frozen ? (int)frozen->timer : gameTime;
-            zoids_lobby_tick();
-            if (squad_campaign_active()) squad_hud_tick();
-            if (loading)
-                port_battle_loading_update(net_zoids_arena_active() ? PORT_LOAD_READY : PORT_LOAD_WAIT_PEER);
-            if (was_paused != !!zoids_lobby_paused()) {
-                const ZbHud *hud = zb_join_hud();
-                OSReport("ZOIDS BATTLE: pause=%d timer=%d\n", zoids_lobby_paused(),
-                         was_paused ? frozen_timer : (hud ? (int)hud->timer : gameTime));
-            }
-            if (zoids_take_return(0, 0) || !net_zoids_session() ||
-                zoids_lobby_error() != ZOIDS_END_NORMAL)
-                break;
-            if (zoids_lobby_get_result(0, 0)) {
-                /* The result phase is presentation-only: keep pumping the
-                   lobby and drawing the frozen arena, but never call game1. */
-                sPadAll();
-                if (battle_local_player > 0) zb_present_result_vfx(battle_attempt.attempt_id);
-                else zb_update_effects();
-                port_zoids_result_step();
-            } else if (zoids_lobby_paused()) {
-                /* Keep drawing and pumping the lobby while both simulations are frozen. */
-            } else if (zoids_lobby_host_can_step()) {
-                port_net_before_step();
-                sPadAll();
-                camTmp = sCamera;
-                game1();
-                if (gameStartF == 0) ++gametime;
-                port_net_after_step();
-            } else if (net_zoids_arena_active() && battle_local_player > 0) {
-                port_net_before_step();
-                port_net_zoids_replica_step(battle_attempt.attempt_id);
-            }
-            /* Join and a host awaiting Start only present; neither simulates. */
-        } else if (mission_flow) {
-            port_net_before_step(); /* Control/Reply even during wait and result. */
-            if (mission_take_arena_exit()) break; /* shared teardown below */
-
-            const PortMissionArena arena = mission_arena_view();
-            if (mission_join) {
-                if (arena.attempt) {
-                    gameTime = arena.timer;
-                    gameStartF = arena.phase == MISSION_INICIO ? 1 : 0;
-                }
-                port_net_mission_replica_step();
-            } else if (arena.host_can_step) {
-                sPadAll();
-                camTmp = sCamera;
-                game1();
-                if (gameStartF == 0) ++gametime;
-                port_net_after_step();
-            }
-        } else {
-#ifdef ZOIDS_PORT64
-        if (port_net_before_step()) break;
-#endif
-        sPadAll();
-        if (port_menu_scene_active() && port_menu_scene_input())
-            break;
+        const BattleAction action = session.poll(loading);
+        if (action == BattleAction::Exit) break;
+        const bool standard = session.standard();
+        const bool simulate = action == BattleAction::Host || action == BattleAction::Local;
+        // Sample once, then commit exactly one tick or present a replica.
+        if (standard || simulate) {
+            sPadAll();
+            if (standard && port_menu_scene_active() && port_menu_scene_input()) break;
 #if defined(ENABLE_DEBUG_MENU) || defined(ENABLE_ENHANCED_SKY)
-        port_dbg_menu_battle_begin_frame();
+            if (standard) port_dbg_menu_battle_begin_frame();
 #endif
-        camTmp = sCamera;
-#ifdef ZOIDS_PORT64
-        if (!port_net_replica_step())
-#endif
-        game1();
-#ifdef ZOIDS_PORT64
-        const int mission_replica = net_mission() && net_role() == 2;
-#else
-        const int mission_replica = 0;
-#endif
-        if (!mission_replica) {
-        if (bak[0] != gameEndF) {
-            OSReport(lit_1319, gameEndF);
-        }
-        bak[0] = gameEndF;
-        if (gameEndF == 0 && gameStartF == 0) {
-            gametime++;
-        } else {
-            Zoid[0].rumble_timer = 0;
-            Zoid[1].rumble_timer = 0;
-            *(u8 *)(sPad1 + 0x84) = 0;
-            *(u8 *)(sPad2 + 0x84) = 0;
-        }
-        if (gameEndF == 5) {
-            Tbl7 tbl = *(const Tbl7 *)lit_1047;
-            tbl.v[5] = 900;
-            cnt5++;
-            if (cnt5 > tbl.v[GameMode.game_type]) {
-                gameEndF = 6;
+            camTmp = sCamera;
+            if (simulate) {
+                ++battle_sim_tick;
+                if (GameMode.game_type == 2) zb_update_camera_projections();
+                const u32 view_seed = *__hsd_rand_seed_hold;
+                *__hsd_rand_seed_hold = world_seed;
+                game1();
+                world_seed = *__hsd_rand_seed_hold;
+                *__hsd_rand_seed_hold = view_seed;
+                if (battle::playing(gameStartF, gameEndF)) {
+                    ++gametime;
+                    if (trace_solo && gametime % 60 == 0)
+                        OSReport("SOLO: tick=%d timer=%d hp=%d\n", gametime, gameTime, Zoid[0].health);
+                }
+            } else if (action == BattleAction::Present) {
+                port_net_replica_step();
             }
-            if (GameMode.game_type == 2 || GameMode.game_type == 3 || GameMode.game_type == 4 || GameMode.game_type == 5) {
-                if (cnt5 > 120) {
-                    j = 0;
-                    if (GameMode.game_type == 5 && (sPad2[0x5d] || sPad3[0x5d] || sPad4[0x5d])) gameEndF = 6;
-                    if (*(s8 *)(sPad1 + 0x5d) != 0) {
-                        gameEndF = 6;
-                    }
-                    if (GameMode.game_type == 2) {
-                        if (*(s8 *)(sPad2 + 0x5d) != 0) {
+        }
+        // Classic VS mirrors the result animation. Only authority owns the clock.
+        if (standard && (simulate || (action == BattleAction::Present && !net_mission_active()))) {
+            if (bak[0] != gameEndF) {
+                OSReport(lit_1319, gameEndF);
+            }
+            bak[0] = gameEndF;
+            if (!battle::playing(gameStartF, gameEndF)) {
+                Zoid[0].rumble_timer = 0;
+                Zoid[1].rumble_timer = 0;
+                *(u8 *)(sPad1 + 0x84) = 0;
+                *(u8 *)(sPad2 + 0x84) = 0;
+            }
+            if (simulate && gameEndF == 5) {
+                Tbl7 tbl = *(const Tbl7 *)lit_1047;
+                tbl.v[5] = 900;
+                cnt5++;
+                if (cnt5 > tbl.v[GameMode.game_type]) {
+                    gameEndF = 6;
+                }
+                if (GameMode.game_type == 2 || GameMode.game_type == 3 || GameMode.game_type == 4 || GameMode.game_type == 5) {
+                    if (cnt5 > 120) {
+                        j = 0;
+                        if (GameMode.game_type == 5 && (sPad2[0x5d] || sPad3[0x5d] || sPad4[0x5d])) gameEndF = 6;
+                        if (*(s8 *)(sPad1 + 0x5d) != 0) {
                             gameEndF = 6;
+                        }
+                        if (GameMode.game_type == 2) {
+                            if (*(s8 *)(sPad2 + 0x5d) != 0) {
+                                gameEndF = 6;
+                            }
                         }
                     }
                 }
             }
+            if (simulate && gameEndF == 4) {
+                winF = gameWin();
+                if (trace_solo) OSReport("SOLO: result=%d timer=%d\n", winF, gameTime);
+                gameEndF = 5;
+                voiceSet(winF);
+                motWinSet_vs3();
+            }
         }
-        if (gameEndF == 4) {
-            winF = gameWin();
-            gameEndF = 5;
-            voiceSet(winF);
-            motWinSet_vs3();
+        if (action == BattleAction::Host) {
+            // Classic LAN only draws one camera. Populate every pilot's
+            // sight projection for the next tick, even on skipped draws.
+            if (standard) zb_update_camera_projections();
+            port_net_after_step();
         }
-#ifdef ZOIDS_PORT64
-        port_net_after_step();
-#endif
-        }
+        // Keep the snapshot boundary unchanged. Only authority advances
+        // the result clock; replicas animate the phase received from it.
+        if (standard && (simulate || action == BattleAction::Present)) {
+            if (simulate)
+                gameEndF = transition.before_draw(gameEndF, GameMode.game_type);
+            sDispResultStep_vs3(previous_filter, gameEndF, transition.rate(GameMode.game_type));
+            previous_filter = gameEndF;
         }
         HSD_PerfSetCPUTime();
         camTmp = sCamera;
@@ -813,6 +796,10 @@ void game0_vs3(void)
                     SeOn(0x6c);
                 }
             }
+            if (trace_solo && traced_pause != pause) {
+                traced_pause = pause;
+                OSReport("SOLO: pause=%d tick=%d timer=%d hp=%d\n", pause, gametime, gameTime, Zoid[0].health);
+            }
             if (pause != 0) {
                 HSD_AudioSFXKeyOffAll();
                 sDispPauseProc();
@@ -840,10 +827,8 @@ void game0_vs3(void)
         }
         if (mission_flow || zoids_battle_attempt)
             continue; /* Skip legacy end, BP and Continue. */
-        (void)(tick + 1);
-#ifdef ZOIDS_PORT64
-        port_net_replica_result();
-#endif
+        if (simulate)
+            gameEndF = transition.after_draw(gameEndF, GameMode.game_type);
         i = gameEndF + (j = 0);
         if (gameEndF == 12) {
             break;

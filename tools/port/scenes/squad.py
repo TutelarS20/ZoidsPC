@@ -4,6 +4,7 @@ This test deliberately eliminates the CPUs with a debug flag to reach the next g
 Pass --load with an earlier squad test save to exercise the LOAD route on a copy.
 """
 import argparse
+import hashlib
 import concurrent.futures
 from pathlib import Path
 import re
@@ -16,6 +17,7 @@ import time
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import common
 from common import Game, SCRATCH, add_common_args
 
 
@@ -322,6 +324,48 @@ def check_routes(log):
     print("40 Normal records and cumulative unlocks", routes, flush=True)
 
 
+def pause_retry(games, each, save, stage, bp):
+    def files():
+        return [{p.name: p.read_bytes() for p in (g.work / "save").glob("*.sav")} for g in games]
+
+    host = games[0]
+    menus = each(lambda g: wait_log(g, "Menu CamPos"))
+    stock = verify_farm(menus, stage, bp)
+    roster = None
+    before = files()
+    for attempt in (1, 2):
+        each(lambda g: press(g, "DOWN DOWN DOWN DOWN A"))
+        logs = each(lambda g: wait_log(g, "reveal player=", occurrence=attempt))
+        for seat, log in enumerate(logs):
+            assert log.count(f"reveal player={seat} ") == attempt
+            assert len(set(re.findall(r"ZOIDS PREVIEW: end B(\d+)", log))) == 1
+            assert "result panel" not in log and "RetryAgreed" not in log
+            current = re.findall(r"ZOIDS BATTLE: roster (slot=[^\r\n]+)", log.rsplit("LobbyReturned", 1)[-1])
+            if roster is None:
+                roster = current
+            assert len(current) >= len(games) and current == roster, current
+        time.sleep(3)
+        if attempt == 2:
+            assert files() == before
+            print("Farm retry PASS", len(games), progress(save), stock, flush=True)
+            return
+        assert files() == before
+        press(games[1], "START")
+        each(lambda g: wait_log(g, "pause=1 timer="))
+        each(lambda g: press(g, "X") if g is not host else None)
+        time.sleep(1)
+        each(lambda g: g.shot(g.work / "vote.bmp"))
+        assert "PauseRetry" not in wait_log(host, "pause=1 timer=")
+        press(host, "X")
+        each(lambda g: wait_log(g, "LobbyReturned"))
+        menus = each(lambda g: wait_log(g, "Menu CamPos", occurrence=2))
+        assert menus[0].count("host PauseRetry ") == 1
+        assert verify_farm([log.rsplit("LobbyReturned", 1)[-1] for log in menus], stage, bp) == stock
+        assert files() == before and progress(save) == (stage, bp)
+        time.sleep(3)
+        each(lambda g: g.shot(g.work / "return.bmp"))
+
+
 def run(games, args):
     load, shop, fleet = args.load, args.shop, args.fleet
     full, defeat, entry = args.full, args.defeat, args.entry
@@ -335,6 +379,9 @@ def run(games, args):
         legacy = load.read_bytes()[:4] == b"ZBC2"
         source = save.with_name("zoids-battle-online-1.sav") if legacy else save
         shutil.copyfile(load, source)
+        if args.pause_retry:
+            for guest in games[1:]:
+                shutil.copyfile(load, guest.work / "save/zoids-battle-squad-2.sav")
         stage, bp = progress(source)
         stage %= 10
         previous = source.read_bytes()
@@ -388,6 +435,11 @@ def run(games, args):
         for i in range(5):
             host.shot(host.work / f"garage{i}.bmp")
         host.shot(host.work / "garage.bmp")
+        if args.pause_retry:
+            pause_retry(games, each, save, stage, bp)
+            assert load.read_bytes() == previous
+            print("Source SHA256", hashlib.sha256(previous).hexdigest())
+            return
         if entry:
             return exercise_entry(games, each)
         if simultaneous:
@@ -487,13 +539,25 @@ def main():
     scenario.add_argument("--defeat", action="store_true", help="Verify the same stage after a team loss")
     scenario.add_argument("--full", action="store_true", help="Play through the final stage in one session")
     scenario.add_argument("--entry", action="store_true", help="Switch every Zoid and verify Battle identities")
+    scenario.add_argument("--pause-retry", action="store_true", help="Vote to retry from a copied Squad save")
     parser.add_argument("--load", type=Path)
+    parser.add_argument("--build", type=Path)
+    parser.add_argument("--low-vram", action="store_true", help="Use 480p and disable HD textures and effects")
+    parser.add_argument("--game-root", type=Path, help="Directory with data-vs3 and save-vs3")
     parser.add_argument("--route", type=int, choices=range(1, 5), help="Override the host pilot on a new run")
     parser.add_argument("--check-routes", action="store_true", help="Check all 40 native records on isolated progress")
     parser.add_argument("--simultaneous", action="store_true", help="Race two rounds of four purchases")
     parser.add_argument("--shop", action="store_true", help="Test a guest purchase using a funded save")
     parser.add_argument("--fleet", action="store_true", help="Test guest purchase and resale of a Zoid")
     args = parser.parse_args()
+    if args.build:
+        common.EXE = args.build.resolve() / "zoids_bl.exe"
+    if args.game_root:
+        common.DISC = args.game_root.resolve() / "data-vs3"
+        common.SAVE_SRC = args.game_root.resolve() / "save-vs3/card_a"
+    if args.pause_retry and (not args.load or args.load.read_bytes()[:4] != b"Z4P6" or
+                             args.shop or args.fleet or args.simultaneous):
+        parser.error("--pause-retry needs --load with a Z4P6 save and no shop tests")
     if args.simultaneous and (args.players != 4 or args.load or args.entry):
         parser.error("--simultaneous needs a fresh four-player session")
     if args.entry and args.load:
@@ -504,8 +568,9 @@ def main():
         parser.error("--shop and --fleet need --load with available BP")
     options = argparse.ArgumentParser()
     add_common_args(options)
-    SCRATCH.mkdir(parents=True, exist_ok=True)
-    folder = Path(tempfile.mkdtemp(prefix=f"campaign{args.players}-", dir=SCRATCH))
+    scratch = args.build.resolve() if args.build else SCRATCH
+    scratch.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix=f"campaign{args.players}-", dir=scratch))
     print(folder, flush=True)
     if args.entry:
         # Give a full room one spare model (Shield Liger) in an isolated Z4P5 save.
@@ -517,7 +582,7 @@ def main():
         port = str(sock.getsockname()[1])
     debug = "--debug-kill-both-humans" if args.defeat else "--debug-kill-enemies=5"
     games = []
-    low_vram = args.full or args.fleet or args.simultaneous
+    low_vram = args.low_vram or args.pause_retry or args.full or args.fleet or args.simultaneous
     try:
         for i in range(args.players):
             ini = f"[online]\nlast_host_ipv4=127.0.0.1\n[squad]\nname=Pilot{i}\nfinish={i+2}"
@@ -527,12 +592,12 @@ def main():
                 # Local renderers share one GPU across scene changes.
                 ini = "hd_textures=0\nshadow_mode=0\npost_fx=0\nbloom=0\ngarage_fx=0\n" + ini
             opt = options.parse_args(["--port", "0", "--ini-extra", ini, "--render-scale", "480p" if low_vram else "720p",
-                                      "--work", str(folder / str(i)), "--dbg", "battle_time=15"])
-            env = {"ZOIDS_LAN_PORT": port, "ZOIDS_MENU_SCENE": "1", "ZOIDS_PAINT_TRACE": "1", "ZOIDS_SQUAD_TRACE": "1"}
+                                      "--work", str(folder / str(i)), "--dbg", "battle_time=120" if args.pause_retry else "battle_time=15"])
+            env = {"ZOIDS_LEGACY_SQUAD_TEST": "1", "ZOIDS_LAN_PORT": port, "ZOIDS_MENU_SCENE": "1", "ZOIDS_PAINT_TRACE": "1", "ZOIDS_SQUAD_TRACE": "1"}
             if args.check_routes and not i:
                 env["ZOIDS_CHECK_ROUTES"] = "1"
             g = Game("squad", opt, env,
-                     menu_scene=1, game_args=[] if i else [debug])
+                     menu_scene=1, game_args=[] if i or args.pause_retry else [debug])
             games.append(g)
             g.start()
         run(games, args)

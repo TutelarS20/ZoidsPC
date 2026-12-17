@@ -1,11 +1,13 @@
 extern "C" {
 #include "../../src/zoid/zoid_internal.h"
+#include "../../src/game/battle_control.h"
 #include "../src/net_internal.h"
 #include "../src/net_rules.h"
 #include "../src/paint_style.h"
 #include "../src/net_zoids_party.h"
 #include "../src/net_squad_garage.h"
 #include "net_battle_internal.h"
+#include "../src/net_zoids_wire.h"
 typedef struct MissionZoidInfo {
     s32 type;
     s16 additional_parts[3];
@@ -37,6 +39,63 @@ static void zoids_fill_entry(GameZoidV2 &entry, const ZoidsNetLoadout &loadout)
     for (int i = 0; i < 3; ++i) entry.additional_parts[i] = loadout.additional[i];
 }
 
+static GameZoidV2 saved_partner;
+
+void story_restore_roster(void) { GameZoid[1] = saved_partner; }
+
+/* Preserve native even ally slots and odd enemy slots. Use the existing
+   validated battle loadout codec instead of sending game memory. */
+int story_encode_roster(u8 *out, int capacity, unsigned attempt, const ZoidsNetLoadout &guest)
+{
+    if (capacity < 17 || GameZoid[0].type < 0) return 0;
+    saved_partner = GameZoid[1];
+    zoids_fill_entry(GameZoid[1], guest);
+    int n = 17;
+    for (int i = 0; i < 17; ++i) out[i] = !!mgI.units[i].enabled;
+    for (int i = 0; i < 5; ++i) {
+        if (n >= capacity) return 0;
+        const GameZoidV2 &entry = GameZoid[i];
+        if (entry.type < 0) { out[n++] = 0; continue; }
+        ZoidsNetProposal proposal = {};
+        auto &l = proposal.loadout;
+        l.zoid_id = entry.type;
+        l.pilot_id = entry.person < 0 ? 0 : entry.person;
+        l.color = entry.color < 0 ? 0 : entry.color;
+        l.option_id = entry.option < 0 ? ZOIDS_NET_NO_OPTION : entry.option;
+        l.mount_count = 28;
+        for (int j = 0; j < 28; ++j) {
+            l.mounts[j].part_id = entry.weapons[j];
+            l.mounts[j].color_id = entry.weapon_colors[j];
+        }
+        for (int j = 0; j < 3; ++j) l.additional[j] = entry.additional_parts[j];
+        int size = (int)zoids_proposal_encode(&proposal, attempt, out + n + 1, capacity - n - 1);
+        if (!size || size > 255) return 0;
+        out[n++] = (u8)size;
+        n += size;
+    }
+    return n;
+}
+
+int story_decode_roster(const u8 *in, int length, unsigned attempt)
+{
+    int n = 17;
+    for (int i = 0; i < 16; ++i) GameZoid[i].type = -1;
+    for (int i = 0; i < 5; ++i) {
+        if (n >= length) return 0;
+        int size = in[n++];
+        if (!size && i >= 2) continue;
+        ZoidsNetProposal proposal = {};
+        unsigned generation;
+        if (size > length - n || !zoids_proposal_decode(&proposal, &generation, in + n, size) ||
+            generation != attempt || proposal.loadout.mount_count != 28) return 0;
+        zoids_fill_entry(GameZoid[i], proposal.loadout);
+        n += size;
+    }
+    for (int i = 0; i < 17; ++i)
+        if (mgI.units[i].kind == 1) mgI.units[i].enabled = !!in[i];
+    return n == length;
+}
+
 int zoids_roster_identity_for_slot(unsigned slot)
 {
     return slot < ZOIDS_NET_MAX_SLOTS ? ownership.player[slot] : -1;
@@ -55,7 +114,7 @@ int port_net_paint_owner(int slot)
         return player == zoids_lobby_player() ? 0 : PAINT_OWNER_REMOTE;
     }
     if (net_role() != NET_OFF)
-        return slot == (net_role() == NET_JOIN ? 1 : 0) ? 0 : ZOIDS_CPU;
+        return slot == port_net_mission_player_zoid(net_role()) ? 0 : ZOIDS_CPU;
     return -1;
 }
 
@@ -110,6 +169,7 @@ int zoids_prepare_roster(const BattleConfig *config)
 
 int port_net_mission_player_zoid(int role)
 {
+    if (net_story_role() && role == NET_JOIN) return 2;
     return role == NET_HOST ? mission_players[0] :
            role == NET_JOIN ? mission_players[1] : -1;
 }
@@ -149,9 +209,9 @@ void net_prepare_roster(void)
             entry.weapons[0] = NET_CANNON;
             entry.weapons[1] = NET_MISSILE;
         }
-        /* pad_5A is also GameZoidAIEntry.control at offset 0x5a:
-           team 0 is human, team 1 is AI when game_type is 5. */
-        *(s16 *)entry.pad_5A = !net_mission() && net_coop() && i >= 2 ? 1 : 0;
+        const bool rival = !net_mission() && net_coop() && i >= 2;
+        *(s16 *)entry.pad_5A = rival ? 1 : 0;
+        if (!net_mission() && net_coop()) battle_set_cpu_seat(i, rival);
         entry.option = -1;
         for (int i = 0; i < 3; ++i) entry.additional_parts[i] = -1;
     }

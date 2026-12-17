@@ -1,6 +1,19 @@
 extern "C" {
 #include "ai_unit_internal.h"
 #ifdef ZOIDS_PORT64
+#include "battle_ai.h"
+extern s32 gametime;
+static unsigned ai_seed;
+void battle_ai_seed(unsigned seed) { ai_seed = seed; }
+unsigned battle_ai_seconds(void) { return (unsigned)gametime / 60; }
+unsigned battle_ai_random(void)
+{
+    // Same generator as HSD_Randi, private to gameplay decisions.
+    ai_seed = ai_seed * 214013u + 2531011u;
+    return ai_seed >> 16;
+}
+#endif
+#ifdef ZOIDS_PORT64
 extern s32 sWeaponGetNumber(ZoidState *zoid, s32 mount);
 extern s32 sWeaponGetMountBullet(ZoidState *zoid, s32 mount);
 
@@ -291,8 +304,16 @@ void aiPrologue(s32 index)
     aiDat[index].f3E = Tea_zoiddat[zoid->type].f6C6;
     aiDat[index].fD2 = zoid->option_type;
     zdAI_Look(index);
-    aiDat[index].fCC = OSGetTime() / (__OSBusClock / 4);
-    aiDat[index].fD0 = OSGetTime() / (__OSBusClock / 4) - aiDat[index].fCC;
+#ifdef ZOIDS_PORT64
+    if (PORT_IS_VS3) {
+        aiDat[index].fCC = battle_ai_seconds();
+        aiDat[index].fD0 = 0;
+    } else
+#endif
+    {
+        aiDat[index].fCC = OSGetTime() / (__OSBusClock / 4);
+        aiDat[index].fD0 = OSGetTime() / (__OSBusClock / 4) - aiDat[index].fCC;
+    }
     aiDat[index].fAA = -1;
     aiDat[index].fBC = 1;
     aiDat[index].f84 = 0;

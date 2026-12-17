@@ -126,7 +126,12 @@ static void config_codec(void)
     for (unsigned players = 2; players <= ZOIDS_PARTY_CAPACITY; ++players) {
         BattleConfig squad = {.schema = ZOIDS_SQUAD_SCHEMA, .revision = 1, .player_count = players};
         assert(zoids_config_apply_arena(&squad, &a));
-        assert(!zoids_config_validate(&squad)); // Easy is offline only.
+        assert(squad.difficulty == ZOIDS_BATTLE_EASY);
+        size_t easy_size = zoids_config_encode(&squad, bytes, sizeof bytes);
+        assert(easy_size && zoids_config_decode(&decoded, bytes, easy_size));
+        assert(zoids_config_matches_arena(&decoded, &a));
+        bytes[ZOIDS_WIRE_CONFIG_DIFFICULTY] = ZOIDS_BATTLE_EASY + 1;
+        assert(!zoids_config_decode(&decoded, bytes, easy_size));
         squad.difficulty = ZOIDS_BATTLE_NORMAL;
         size_t size = zoids_config_encode(&squad, bytes, sizeof bytes);
         assert(size && zoids_config_decode(&decoded, bytes, size));

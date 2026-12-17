@@ -852,11 +852,19 @@ void zb_update_camera_projections(void)
         auto *cobj = camera.cobj;
         if (!cobj) continue;
         f32 p[4][4];
-        C_MTXPerspective(p, HSD_CObjGetFov(cobj), 4.0f / 3.0f,
+        // Duel aiming uses the native split layout even when a LAN
+        // viewport was expanded to full screen for presentation.
+        const bool duel = GameMode[1] == 2;
+        const float aspect = duel ? (sCamNS ? 0.665f : 2.66f) : 4.0f / 3.0f;
+        C_MTXPerspective(p, HSD_CObjGetFov(cobj), aspect,
                          HSD_CObjGetNear(cobj), HSD_CObjGetFar(cobj));
         HSD_CObjGetViewingMtx(cobj, camera.view);
         const f32 projection[] = { 0.f, p[0][0], p[0][2], p[1][1], p[1][2], p[2][2], p[2][3] };
-        const f32 viewport[] = { 0.f, 0.f, 640.f, 480.f, 0.f, 1.f };
+        const float width = duel && sCamNS ? 320.f : 640.f;
+        const float height = duel && !sCamNS ? 240.f : 480.f;
+        const f32 viewport[] = { width * (duel && sCamNS ? i : 0),
+                                 height * (duel && !sCamNS ? i : 0),
+                                 width, height, 0.f, 1.f };
         __builtin_memcpy(camera.projection, projection, sizeof projection);
         __builtin_memcpy(camera.viewport, viewport, sizeof viewport);
     }

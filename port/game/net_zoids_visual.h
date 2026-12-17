@@ -3,6 +3,19 @@
 
 /* Value-only presentation data for the menu profile. No game pointers, pool
    indexes or engine struct layouts cross the wire. */
+// At 60 Hz a 24-step outage spans the entire remote input lifetime.
+// Treat it as a fresh sample instead of playing through old motion.
+static inline bool zb_snapshot_expired(unsigned tick, unsigned current)
+{
+    return current > tick && current - tick >= 24;
+}
+
+// A missed freeze also breaks continuity, even for a short gap.
+static inline bool zb_can_interpolate(unsigned previous, unsigned current, unsigned freeze)
+{
+    return previous && previous >= freeze && current > previous && !zb_snapshot_expired(previous, current);
+}
+
 struct ZbMotion {
     int clip;                  // -1: no animation resource bound
     float frame, height, pitch;
@@ -34,6 +47,8 @@ bool zb_record_sight(int x, int y, int model);
 bool zb_capturing_sights(void);
 void zb_capture_weapon_hud(int slot, ZbHud *out);
 void zb_present_weapon_mounts(void);
+void zb_trace_mounts(unsigned tick, unsigned trail_tick);
+void zb_trace_actions(unsigned tick);
 int zb_weapon_distances(int slot, float *body_to_model, float *mount_to_model);
 int zb_local_voice_slot(void);
 bool zb_route_friendly_hit(unsigned slot);

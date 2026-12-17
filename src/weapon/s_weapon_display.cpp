@@ -337,7 +337,14 @@ void sWeaponSearchSight(WeaponState3 *weapon)
     ZoidState *zoid = weapon->owner;
 
     if (zoid != (void *)0 && zoid->joint != (void *)0) {
-        if (((u32)vsyncN & 31) == zoid->index && zoid->enemy_smoke_timer == 0) {
+        // Target acquisition affects combat. Paused frames must not shift its slot.
+#ifdef ZOIDS_PORT64
+        extern u32 battle_sim_tick;
+        const u32 tick = PORT_IS_VS3 ? battle_sim_tick : (u32)vsyncN;
+#else
+        const u32 tick = (u32)vsyncN;
+#endif
+        if ((tick & 31) == zoid->index && zoid->enemy_smoke_timer == 0) {
             sWeaponSearchSightCam(weapon, zoid);
         }
     }

@@ -350,7 +350,11 @@ static u8 *prmTblGet_vs3(s32 id)
 s32 chkMapFly_vs3(s32 slot)
 {
     if (!mgP || !static_cast<u8 *>(mgP)[0x321d] || slot < 0) return 0;
-    const s32 id = *reinterpret_cast<s16 *>(IveSave + slot * SAVE_REC_SIZE + 0x15f6);
+    // zoid_slot indexes the owned list, not the model parameter table.
+    if (slot >= 9) return 0;
+    const auto &save = reinterpret_cast<const GameSaveRecord *>(IveSave)[slot];
+    if (save.zoid_slot < 0 || save.zoid_slot >= 30) return 0;
+    const s32 id = save.owned_zoids[save.zoid_slot];
     u8 *param = prmTblGet_vs3(id);
     return param && *reinterpret_cast<s32 *>(param + 0xf8) == 3;
 }

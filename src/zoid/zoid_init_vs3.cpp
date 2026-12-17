@@ -1330,7 +1330,17 @@ void ZoidInitAll_vs3(void)
         *(s32 *)((u8 *)Zoid[2].anim_data + 0xf8) == 3)
         Zoid[2].field_20A0 = Zoid[2].person + 500;
 #ifdef ZOIDS_PORT64
-    if (GameMode.game_type == 4 && GameMode.map == 21) {
+    if (net_story_role() && net_role() && Zoid[2].joint) {
+        bool positioned = false;
+        for (int j = 0; j < 17; ++j)
+            if (mgI.units[j].kind == 4) positioned = true;
+        if (!positioned) {
+            for (int k = 0; k < 3; ++k) Zoid[2].position[k] = Zoid[0].position[k];
+            Zoid[2].position[0] += 35.f;
+            Zoid[2].heading = Zoid[0].heading;
+        }
+    }
+    if (mission_lan) {
         /* LAN roles occupy 0/1; materialized mission genes remain rival team,
            regardless of the normal odd-index gene assignment above. */
         for (i = 0; i < 16; ++i) {

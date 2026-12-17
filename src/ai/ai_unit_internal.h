@@ -478,6 +478,16 @@ extern u32 __OSBusClock;
 #ifndef ZOIDS_PORT64
 __asm__(".set __OSBusClock, 0x800000F8"); /* port64: a real variable in the port layer */
 #endif
+#ifdef ZOIDS_PORT64
+#include "battle_ai.h"
+#endif
+static inline s64 ai_random_sample(void)
+{
+#ifdef ZOIDS_PORT64
+    if (PORT_IS_VS3) return battle_ai_random();
+#endif
+    return (OSGetTime() * 8) / ((__OSBusClock / 4) / 125000);
+}
 extern void aiZoidJump(s16 index);
 extern void aiZoidStep(s16 index, s16 a);
 extern void zdAI_Run(s32 index, s32 degrees);

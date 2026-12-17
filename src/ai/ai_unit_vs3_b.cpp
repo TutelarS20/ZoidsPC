@@ -420,7 +420,7 @@ extern TeaAi Tea_aidat[];
 extern TeaPart Tea_partsdat[];
 extern TeaBullet Tea_bulletdat[];
 extern s32 zdAI_WeaponGetID(s32 index);
-extern s64 OSGetTime(void);
+#include "battle_ai.h"
 extern u32 __OSBusClock;
 extern void aiZoidJump(s16 index);
 extern void aiZoidStep(s16 index, s16 a);
@@ -809,8 +809,6 @@ void aiZoidRunMode_vs3(s16 index, s16 a, s16 b, s16 c)
 void aiZoidStep_vs3(s16 index, s16 deg)
 {
     // The original reads the clock twice even though the results are unused.
-    (void)OSGetTime();
-    (void)OSGetTime();
     if (aiDat[index].f7A > 0) return;
     if (Tea_aidat[index].fCE == 1) {
         aiDat[index].f7A = Tea_aidat[index].f5C;
@@ -914,7 +912,7 @@ s32 aiActSuspend_FarWep_vs3(s16 index)
                 zdAI_RunAng(index, aiDat[index].f36);
             aiWepAtck(index);
             result = 1;
-            if ((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000) % 100 == 0)
+            if ((s32)battle_ai_random() % 100 == 0)
                 return 1;
         }
         aiWepAtck(index);
@@ -969,7 +967,7 @@ s32 aiActSuspend_EnemyAtck_vs3(s16 index)
     s32 result = 0;
     s16 mine = 0;
     s16 ang = aiDat[index].f3A;
-    s16 rnd = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 360);
+    s16 rnd = (s16)(((s32)battle_ai_random()) % 360);
 
     if (aiDat[index].f6C == 0) {
         return 0;
@@ -1330,8 +1328,7 @@ void aiWepChangeManual_vs3(s16 index)
     for (s16 i = 0; i < count; ++i)
         if (Tea_aidat[index].f66[i] <= aiDat[index].fD0) best = i;
     if (best == -1 || best == count - 1) {
-        aiDat[index].fCC = (u32)(OSGetTime() / (__OSBusClock / 4));
-        aiDat[index].fD0 = (s16)(OSGetTime() / (__OSBusClock / 4) - aiDat[index].fCC);
+        aiDat[index].fCC = battle_ai_seconds();
         aiDat[index].fD0 = 0;
         best = 0;
     }
@@ -1349,7 +1346,7 @@ void aiWepChangeManual_vs3(s16 index)
 #ifdef ZOIDS_PORT64
 void aiGrapAtck_vs3(s16 index)
 {
-    s16 rnd = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 51);
+    s16 rnd = (s16)(((s32)battle_ai_random()) % 51);
     const char *reject = 0;
     if (!Tea_aidat[index].f00) reject = "ai_disabled_f00";
     else if (aiDat[index].f64 == 1) reject = "terrain_f64";

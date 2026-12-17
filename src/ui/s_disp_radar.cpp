@@ -4,6 +4,7 @@ extern "C" {
 #pragma dont_inline on
 #pragma bool off
 #include "s_disp_internal.h"
+#include "../game/battle_control.h"
 #ifdef ZOIDS_PORT64
 #include "../../port/game/net_zoids_visual.h"
 #endif
@@ -752,6 +753,8 @@ void s1pWp1TgtParabola(WeaponCamera *camera, ParabolaWeapon *weapon, f32 distanc
 #pragma dont_inline off
 void s1pWp1TgtHome(WeaponCamera *camera, HomeWeapon *weapon)
 {
+    // Drawing a subset of cooperative views must not change missile targets.
+    const bool clear_markers = !zb_capturing_sights() && !battle_has_coop_roster();
     HSD_JObj *normal;
     HSD_JObj *lock;
     HSD_JObj *jobj;
@@ -784,15 +787,15 @@ void s1pWp1TgtHome(WeaponCamera *camera, HomeWeapon *weapon)
         if (target == 0 && source == 0 && marker->field_20 == -1)
             continue;
         if (target != 0 && target->joint != 0 && target->stel_state == 2) {
-            if (!zb_capturing_sights()) marker->joint = 0;
+            if (clear_markers) marker->joint = 0;
             continue;
         }
         if (target != 0 && target->joint != 0 && weapon->owner != 0 && weapon->owner->distances[target->index] > weapon->range) {
-            if (!zb_capturing_sights()) marker->joint = 0;
+            if (clear_markers) marker->joint = 0;
             continue;
         }
         if (sCameraPt2d((CameraState2 *)camera, (Vec3 *)marker, pt) == 0) {
-            if (marker->locked && !zb_capturing_sights()) marker->joint = 0;
+            if (marker->locked && clear_markers) marker->joint = 0;
             continue;
         }
         if (zb_record_sight(pt[0], pt[1], marker->locked ? 1 : 0)) continue;

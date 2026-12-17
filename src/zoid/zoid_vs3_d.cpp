@@ -432,7 +432,6 @@ extern void PSMTXMultVecSR(f32 m[3][4], Vec3 *src, Vec3 *dst);
 extern void PSMTXConcat(f32 a[3][4], f32 b[3][4], f32 ab[3][4]);
 extern f32 angLimitAbs(f32 value, f32 limit);
 extern void ik3dOn(ZoidState *zoid, FootJoint *foot);
-extern void angLimit(f32 *angle);
 extern void HSD_JObjSetFlags(HSD_JObj *joint, u32 flags);
 extern void ZoidCoObjOFF(ZoidState *zoid);
 extern void HSD_JObjClearFlags(HSD_JObj *joint, u32 flags);
@@ -914,6 +913,20 @@ void ZoidAnim_vs3(ZoidState *zoid)
     zdSetXYZ(zoid);
 }
 
+unsigned zb_cloak_alpha(int slot);
+unsigned zb_ally_smoke(int slot);
+void zb_trace_actions(unsigned tick)
+{
+    for (int i = 0; i < 16; ++i) {
+        const auto &z = Zoid[i];
+        if (!z.joint) continue;
+        port_log("SIM action %u %d %d %d %d %d %d %d %d %d %d %d %u %u\n", tick, i, z.action,
+                 z.current_animation, z.weapon_mount, z.option_type, z.option_use_state,
+                 z.booster_on, z.stel_state, z.enemy_smoke_timer, z.option_energy, z.super_attack_input,
+                 zb_cloak_alpha(i), zb_ally_smoke(i));
+    }
+}
+
 int zb_capture_motion(int slot, ZbMotion *out)
 {
     const ZoidState &z = Zoid[slot];
@@ -1201,7 +1214,6 @@ void ZoidAllDisp3_vs3(void)
         s32 lod = camTmp->lod_flag;
         ZoidControlData *control = (ZoidControlData *)zoid->anim_data;
         if (zdClip(lod, view, zoid, &point)) continue;
-        angLimit(&zoid->heading);
         zdSetXYZ(zoid);
         bool near = camTmp->zoid_distance[i] < (sCamNN == 4 ? 200.0f : (f32)control->detail_distance);
         port_paint_set_instance_ex(i, zoid->name, PORT_PAINT_OWNER(i, zoid),
@@ -1225,7 +1237,6 @@ void ZoidAllDisp_vs3(void)
         s32 lod = camTmp->lod_flag;
         ZoidControlData *control = (ZoidControlData *)zoid->anim_data;
         if (zdClip(lod, view, zoid, &point)) continue;
-        angLimit(&zoid->heading);
         bool near = camTmp->zoid_distance[i] < (sCamNN == 4 ? 200.0f : (f32)control->detail_distance);
         port_paint_set_instance_ex(i, zoid->name, PORT_PAINT_OWNER(i, zoid),
                                    zoid->max_health > 0 ? (float)zoid->health/zoid->max_health : 1.f);

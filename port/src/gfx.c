@@ -847,6 +847,22 @@ int port_gfx_init(GfxDevice *device)
         gpu = NULL;
         return 0;
     }
+    /* The first HUD and weapon effects appear after the countdown. Compile
+       their Vulkan pipelines here, before replay can block the game thread.
+       These use the regular shaders even when paint preparation is disabled. */
+    if (PORT_IS_VS3 && port_renderer_vulkan()) {
+        const unsigned raw = 1u << 19, mrt = 1u << 21, translucent = 1u << 27;
+        const unsigned glow = port_config_emissive_glow() > 0 ? 1u << 31 : 0;
+        const unsigned blend = 0x26278u;
+        pipeline(0x263f8u); /* alpha-blended HUD, depth compare ALWAYS */
+        pipeline(raw | mrt | translucent | glow | blend);
+        pipeline(raw | mrt | translucent | glow | (blend & ~8u));
+        if (particle_half_enabled()) {
+            const unsigned half = 1u << 29;
+            pipeline(raw | half | blend);
+            pipeline(raw | half | 0x36278u);
+        }
+    }
     /* GX state for opaque and alpha-blended Zoid meshes. World draws use
        raw vertices and MRT, FARM portraits use a separate coverage target.
        Keep these flags in sync with the draw keys in gfx_draw.c. */
@@ -869,7 +885,7 @@ int port_gfx_init(GfxDevice *device)
         for (unsigned i = 0; i < SDL_arraysize(keys); ++i)
             pipeline(keys[i]);
     }
-    port_log("gfx: EFB %ux%u (%.3gx, %.3f wide), 2D %ux%u, depth %s\n", EFB_W, EFB_H, EFB_SCALE, widen, DISP_W, DISP_H,
+    port_log("gfx: EFB %ux%u (%.3gx, %.3f wide), 2D %ux%u, depth %s\n", EFB_W, EFB_H, (double)EFB_SCALE, (double)widen, DISP_W, DISP_H,
              depth_format == SDL_GPU_TEXTUREFORMAT_D32_FLOAT ? "D32F" : "D24");
     return 1;
 }

@@ -15,6 +15,8 @@ enum {
     NET_MISSION_CONTROL = 7,
     NET_MISSION_REPLY = 8,
     NET_MISSION_HUD = 9,
+    NET_STORY_FX = 10,
+    NET_STORY_TRAILS = 11,
     /* Wire payload is strictly smaller than the transport's 1152-byte cap. */
     NET_MISSION_HUD_MAX = 1151
 };
@@ -26,6 +28,24 @@ typedef struct {
     unsigned char reserved[3];
 } NetMissionHudHeader;
 int net_role(void);
+int net_story_role(void);
+void net_story_enable(void);
+int net_story_connect(const char *ip, int campaign);
+int net_story_poll(void);
+int net_story_paired(void);
+int net_story_from_menu(void);
+void net_story_disconnect(void);
+void net_story_close_room(void);
+int net_story_peer_left(const unsigned char *data, int n);
+int net_story_enabled(void);
+void net_story_set_playing(int active);
+int net_mission_active(void);
+void net_story_begin(void);
+void net_story_wait(void);
+void net_story_finish(void);
+int net_story_result(const unsigned char *data, int length);
+void net_story_offer(void);
+void net_story_reset(unsigned attempt);
 int net_coop(void);
 void net_set_coop(int enabled);
 int net_mission(void);
@@ -46,6 +66,7 @@ int net_menu_session_active(void);
 unsigned net_menu_session_player(void);
 unsigned net_menu_session_players(void);
 int net_menu_session_launch(void);
+void net_menu_session_limit(unsigned players);
 unsigned net_menu_session_connected(void);
 int net_menu_session_poll(void);
 int net_menu_session_status(void);

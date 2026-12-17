@@ -119,6 +119,7 @@ int squad_slot(int slot, PortOnlineSaveSlot *out)
 int squad_arena(const SquadProgress *progress, ZoidsNetArena *arena)
 {
     if (!zoids_catalog_arena(progress->stage, progress->variant, arena)) return 0;
-    arena->difficulty = ZOIDS_BATTLE_NORMAL;
+    if (progress->difficulty > ZOIDS_BATTLE_EASY) return 0;
+    arena->difficulty = progress->difficulty;
     return 1;
 }

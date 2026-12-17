@@ -35,7 +35,7 @@ int port_net_spawn_gene(int slot, int gene);
 int port_net_gene_for_zoid(int slot);
 void port_net_retire_zoid(int slot);
 void port_net_revive_zoid(int slot);
-void port_net_replica_result(void);
+int port_net_waiting_for_input(void);
 int port_net_replica_step(void);
 int port_net_draw_camera(int channel);
 void port_net_after_step(void);

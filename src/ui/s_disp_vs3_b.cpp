@@ -56,7 +56,6 @@ extern s32 grdObjAliveN(s32 index);
 void sDisp1pA(DispCamera *camera);
 void sDispScope(ScopeCamera *camera, HSD_JObj *joint);
 void sDispFilterG(void);
-void sDispFilterB(void);
 void sDispBP(void *enable);
 void s1pWeapon(WeaponCamera *camera, ZoidState *zoid, HSD_JObj *joint);
 void s1pOption(WeaponCamera *camera, ZoidState *zoid, HSD_JObj *parent);
@@ -122,8 +121,7 @@ static void sDispFrame_vs3(DispCamera *camera, HSD_JObj *joint)
 }
 static void s1pTargetObj_vs3(CameraState2 *camera, ZoidState *zoid)
 {
-    if (net_mission() == 21 && net_role() != NET_OFF &&
-        GameMode.game_type == 4 &&
+    if (net_mission_active() &&
         !mission_object_lock_valid(zoid))
         return;
     if (!dsp1p || !zoid_vs3(zoid)->b_1e87) return;
@@ -147,12 +145,11 @@ void sDisp1pA_vs3(DispCamera *camera)
     if (!camera) return;
     zoid = camera->zoid;
     const ZbHud *official = zb_join_hud();
-    if (zb_join_visual_active()) {
+    if (zb_join_visual_active() && !net_mission_active()) {
         const int slot = zoids_roster_slot_for_identity(zoids_lobby_player());
         if (!official || slot < 0 || zoid != &Zoid[slot]) return;
     }
-    if (net_mission() == 21 && net_role() != NET_OFF &&
-        GameMode.game_type == 4) {
+    if (net_mission_active()) {
         s32 local_slot = port_net_mission_player_zoid(net_role());
         if (local_slot < 0 || local_slot >= 16 ||
             camera->zoid != &Zoid[local_slot])
@@ -210,8 +207,7 @@ void sDisp1pA_vs3(DispCamera *camera)
                 h.weapon_index = official->selected;
             } else if (port_hud) {
                 /* the port's interface draws the HP bar (the game draws no 3D bar here) */
-                if (!(net_mission() == 21 && net_role() != NET_OFF &&
-                      GameMode.game_type == 4) &&
+                if (!net_mission_active() &&
                     zoid->max_health <= 0) /* as s1pZdHP did */
                     zoid->max_health = 100;
                 h.hp = zoid->health;
@@ -233,8 +229,7 @@ void sDisp1pA_vs3(DispCamera *camera)
                     h.weapon_count = zoid->weapon_mount_count;
                     h.weapon_index = zoid->selected_weapon_mount;
                 }
-            } else if (!(net_mission() == 21 && net_role() != NET_OFF &&
-                         GameMode.game_type == 4))
+            } else if (!net_mission_active())
 #endif
             s1pZdHP(camera, zoid, dsp1p, joint);
             s1pEX(camera, zoid, joint);
@@ -260,7 +255,7 @@ void sDisp1pA_vs3(DispCamera *camera)
             s1pTarget((CameraState2 *)camera, zoid);
             if (!official)
                 s1pTargetObj_vs3((CameraState2 *)camera, zoid);
-            if (!official || (official->hp > 0 && net_zoids_arena_active()))
+            if (!official || official->hp > 0)
                 s1pWpTgt(camera, zoid);
             sDispArea(camera, joint);
 #ifdef ZOIDS_PORT64
@@ -340,6 +335,9 @@ void sDispGameFilter_vs3(s32 index, s32 mode)
 #endif
 
 #ifdef ZOIDS_PORT64
+// Phase 4 can be skipped by rendering or omitted by the replica.
+static s8 result_message_phase;
+
 void sDispMessageMe_vs3(MessageCamera *camera)
 {
     s32 tblA[4] = { 2, 0, 2, 1 };
@@ -349,7 +347,7 @@ void sDispMessageMe_vs3(MessageCamera *camera)
     HSD_JObj *child;
     s32 pick;
     s32 value;
-    static s8 bJa;
+
 
     if (gameEndF >= 4) {
         if (gameEndF == 4)
@@ -370,11 +368,11 @@ void sDispMessageMe_vs3(MessageCamera *camera)
                     if (camera == (MessageCamera *)sCamera)
                         jobjAnim(joint);
                     if (gameEndF == 4) {
-                        bJa = 0;
+                        result_message_phase = 0;
                         return;
                     }
                     if (winF != 0) {
-                        switch (bJa) {
+                        switch (result_message_phase) {
                         case 0:
                             Zoid[0].rumble_timer = 0;
                             Zoid[1].rumble_timer = 0;
@@ -390,28 +388,28 @@ void sDispMessageMe_vs3(MessageCamera *camera)
                                 }
                             }
                             SetAnimArc2(dspMessage, 5, 0);
-                            bJa = 1;
+                            result_message_phase = 1;
                             return;
                         case 1:
                             if (getEndF(joint) != 0) {
                                 SetAnimArc2(dspMessage, 5, 1);
-                                bJa = 2;
+                                result_message_phase = 2;
                             }
                             break;
                         case 2:
                             if (gameEndF == 6)
-                                bJa = 3;
+                                result_message_phase = 3;
                             else
                                 getEndF(joint);
                             break;
                         case 3:
                             SetAnimArc2(dspMessage, 5, 2);
-                            bJa = 4;
+                            result_message_phase = 4;
                             break;
                         case 4:
                             if (getEndF(joint) != 0) {
                                 SetAnimArc2(dspMessage, 5, 3);
-                                bJa = 5;
+                                result_message_phase = 5;
                                 return;
                             }
                             break;
@@ -450,7 +448,7 @@ void sDispMessageMe_vs3(MessageCamera *camera)
                             pick >= 0 && pick <= 2) {
                             struct PortResult r;
                             r.pick = pick;
-                            r.phase = bJa;
+                            r.phase = result_message_phase;
                             port_ui_result(&r);
                         } else
 #endif
@@ -876,14 +874,14 @@ void sDisp_vs3(DispCamera *camera)
     s32 filtered;
     struct HSD_CObj *cobj;
 
+    if (gameEndF < 4) result_message_phase = 0;
     if (camera == (void *)0)
         return;
     cobj = camera->cobj;
     if (cobj == (void *)0)
         return;
 #ifdef ZOIDS_PORT64
-    if (net_mission() == 21 && net_role() != NET_OFF &&
-        GameMode.game_type == 4 &&
+    if (net_mission_active() &&
         net_mission_flow_enabled()) {
         MissionResultView view;
         if (mission_result_view(&view)) {
@@ -936,7 +934,6 @@ void sDisp_vs3(DispCamera *camera)
             sDispFilterG();
         if (gameEndF >= 4)
             sDispMessage(camera);
-        sDispFilterB();
         if (GameMode.game_type == 1) sDispBP(camera);
         if (GameMode.game_type == 4) sDispMissionBP_vs3(camera);
         sDispNext(camera);

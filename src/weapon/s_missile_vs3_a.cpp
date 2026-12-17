@@ -592,7 +592,7 @@ void misProc_vs3(Missile3 *missile)
 #endif
 
 #ifdef ZOIDS_PORT64
-void sMissileSetAnim_vs3(Missile3 *missile, s32 selected)
+static void set_missile_clip(Missile3 *missile, s32 selected, bool emit)
 {
     ModelAnimationTable *table;
 
@@ -613,8 +613,20 @@ void sMissileSetAnim_vs3(Missile3 *missile, s32 selected)
     HSD_JObjReqAnimAll(missile->joint, 0.0f);
     missile->animation = selected;
     setAnimRate(missile->joint, 1.0f);
-    if (selected == 1)
+    if (emit && selected == 1)
         sEffectSet(Tea_bulletdat[missile->bullet].hit_effect, 1, 0, missile->joint, 0);
+}
+
+void sMissileSetAnim_vs3(Missile3 *missile, s32 selected)
+{
+    set_missile_clip(missile, selected, true);
+}
+
+void zb_missile_clip(Missile3 *missile, int selected)
+{
+    // World effects are already sent by the host.
+    if (missile->archive->animations && missile->animation != selected)
+        set_missile_clip(missile, selected, false);
 }
 #endif
 
@@ -668,6 +680,10 @@ void sMissileSet_vs3(MisZoid3 *owner, MisZoid3 *target_zoid, Missile3 *target_mi
     if (missile->kind == 1 || missile->kind == 6)
         mis_vs3_kind_flag[missile - missileStart] = 1;
     missile->zoid_hit = Tea_bulletdat[bullet].zoid_hit;
+#ifdef ZOIDS_PORT64
+    if (port_dbg_int("sim_trace") >= 3)
+        port_log("SIM launch %d %d %d\n", missile->kind, missile->zoid_hit, bullet);
+#endif
     missile->archive = archive;
     missile->joint = CopyJoint2(archive, 0);
     missile->beam_joints[0] = searchJobjJoint(archive, missile->joint, "beem_joint");
@@ -813,6 +829,59 @@ void sMissilePurge_vs3(Missile3 *missile)
 #endif
 
 #ifdef ZOIDS_PORT64
+#ifdef ENABLE_DEBUG_MENU
+// Controlled launches only. The normal movement, collision and damage passes
+// decide whether the crossing shots intercept and whether the shield blocks.
+void zb_debug_pressure(unsigned tick)
+{
+    if (tick != 400 || !Zoid[0].joint) return;
+    // Parallel paths clear of B005 terrain and combatants. Stop at pool capacity.
+    for (int i = 0; i < 200; ++i) {
+        MisMtx path = {{1,0,0,-250.f},{0,1,0,100.f + 5 * (i / 20)},{0,0,1,-100.f + 10 * (i % 20)}};
+        sMissileSet_vs3(&Zoid[0], nullptr, nullptr, -1, path, i % 2 ? 5 : 73, 0);
+    }
+}
+
+void zb_debug_defense(unsigned tick)
+{
+    if (!Zoid[0].joint || !Zoid[3].joint) return;
+    if (tick == 431 || tick == 609) {
+        MisMtx path = {{1,0,0,150},{0,1,0,80},{0,0,1,30}};
+        sMissileSet_vs3(&Zoid[0], nullptr, nullptr, -1, path, 73, 0);
+        path[0][3] += 10.6f; // Opposing shots meet after four movement steps.
+        path[0][0] = path[2][2] = -1;
+        sMissileSet_vs3(&Zoid[3], nullptr, nullptr, -1, path, 5, 0);
+    }
+    if (tick == 500 || tick == 618) {
+        MisMtx path = {{1,0,0,100},{0,1,0,80},{0,0,1,30}};
+        sMissileSet_vs3(&Zoid[0], nullptr, nullptr, -1, path, 5, 0);
+        path[2][3] += 20;
+        sMissileSet_vs3(&Zoid[0], nullptr, nullptr, -1, path, 73, 0);
+    }
+    // Repeat the same incoming trajectory without the shield as a control.
+    static MisMtx unguarded;
+    static bool recorded;
+    if (tick == 302) recorded = false;
+    if (tick == 905 && recorded && !Zoid[0].option_use_state)
+        sMissileSet_vs3(&Zoid[3], nullptr, nullptr, -1, unguarded, 5, 0);
+    if ((tick == 755 || tick == 785) && Zoid[0].option_use_state) {
+        for (auto &w : sWeapon) {
+            if (!w.active || w.owner != &Zoid[0] || !w.drain) continue;
+            for (auto &volume : w.inverses) {
+                if (!volume.joint || HSD_JObjGetScaleX(volume.joint) < .8f) continue;
+                MisMtx world;
+                if (!PSMTXInverse(volume.inverse, world)) continue;
+                MisMtx path = {{1,0,0,world[0][3] - 30.f},{0,1,0,world[1][3]},{0,0,1,world[2][3]}};
+                __builtin_memcpy(unguarded, path, sizeof path);
+                recorded = true;
+                sMissileSet_vs3(&Zoid[3], nullptr, nullptr, -1, path, 5, 0);
+                return;
+            }
+        }
+    }
+}
+#endif
+
 void sMove_vs3(Missile3 *missile)
 {
     Vec3 position;
@@ -985,6 +1054,41 @@ s32 sMissileAtk_vs3(Missile3 *missile, WeaponInverse3 *target)
 #endif
 
 #ifdef ZOIDS_PORT64
+static void trace_missile_damage(const Missile3 *missile, const MisZoid3 *zoid, s32 before)
+{
+    if (port_dbg_int("sim_trace") >= 2)
+        port_log("SIM impact %d %d %d %d %d %.9g %.9g %.9g\n",
+                 (int)(missile - missileStart), missile->bullet, zoid->index, before, zoid->health,
+                 missile->matrix[0][3], missile->matrix[1][3], missile->matrix[2][3]);
+}
+
+static void charge_shield(Missile3 *missile, MisZoid3 *owner)
+{
+    const int before = owner->option_energy;
+    owner->option_energy = before > 200 ? before - 200 : 0;
+    if (port_dbg_int("sim_trace") >= 4)
+        port_log("SIM shield %d %d %d %d %d\n", owner->index, (int)(missile - missileStart),
+                 before, owner->option_energy, owner->health);
+}
+
+// The segment ends at the body contact, not at the projectile's proposed
+// destination. A shield behind the body must not cancel an earlier hit.
+static bool shield_before_body(Missile3 *missile, MisZoid3 *zoid)
+{
+    if (zoid->option_type != 1 || !zoid->option_use_state || missile->owner == zoid)
+        return false;
+    for (auto &w : sWeapon) {
+        if (!w.active || w.owner != zoid || !w.drain) continue;
+        for (auto &volume : w.inverses) {
+            if (!volume.joint || HSD_JObjGetScaleX(volume.joint) < .8f) continue;
+            if (!sMissileAtk(missile, &volume)) continue;
+            charge_shield(missile, zoid);
+            return true;
+        }
+    }
+    return false;
+}
+
 s32 sMissileZoid1_vs3(Missile3 *missile, MisZoid3 *zoid)
 {
     f32 t;
@@ -1045,6 +1149,7 @@ s32 sMissileZoid1_vs3(Missile3 *missile, MisZoid3 *zoid)
         delta = missile->matrix[i][3] - missile->previous[i][3];
         missile->matrix[i][3] = delta * t + missile->previous[i][3];
     }
+    if (!missile->hit && shield_before_body(missile, zoid)) return 1;
     if (missile->hit == 0) {
         missile->hit = 1;
         sMissileSetAnim(missile, 1);
@@ -1081,6 +1186,7 @@ s32 sMissileZoid1_vs3(Missile3 *missile, MisZoid3 *zoid)
             zoid->health_bar_timer = 60;
         if (zoid->health < 0)
             zoid->health = 0;
+        trace_missile_damage(missile, zoid, health);
         if (health != 0 && zoid->health == 0) {
             owner = missile->owner;
             if (owner != 0 && zoid->slot != owner->slot) {
@@ -1167,6 +1273,9 @@ void sMissileMis1_vs3(Missile3 *missile, Missile3 *other)
         sMissileSetAnim(missile, 1);
     }
     if (other->hit == 0) {
+        if (port_dbg_int("sim_trace") >= 4)
+            port_log("SIM intercept %d %d %d %d\n", (int)(missile - missileStart),
+                     (int)(other - missileStart), missile->bullet, other->bullet);
         other->hit = 1;
         sMissileSetAnim(other, 1);
     }
@@ -1270,6 +1379,7 @@ void sMissileZoid1Mine_vs3(Missile3 *missile, MisZoid3 *zoid)
             zoid->health -= missile->damage;
             if (zoid->health < 0)
                 zoid->health = 0;
+            trace_missile_damage(missile, zoid, health);
             if (health != 0 && zoid->health == 0) {
                 killer = missile->owner;
                 if (killer != 0 && zoid->slot != killer->slot) {
@@ -1332,7 +1442,8 @@ void sMissileZoid_vs3(void)
                 if (sMissileZoid1(missile, &Zoid[j]) != 0)
                     break;
             }
-            for (j = 0; j < 100; j++) {
+            // A resolved direct hit must not debit another defensive volume.
+            for (j = 0; !missile->hit && j < 100; j++) {
                 weapon = &sWeapon[j];
                 owner = weapon->owner;
                 if (weapon->active == 0)
@@ -1345,11 +1456,8 @@ void sMissileZoid_vs3(void)
                         continue;
                     if (sMissileAtk(missile, &weapon->inverses[k]) == 0)
                         continue;
-                    if (weapon->drain != 0 && owner != 0 && owner->option_type == 1) {
-                        owner->option_energy -= 200;
-                        if (owner->option_energy < 0)
-                            owner->option_energy = 0;
-                    }
+                    if (weapon->drain && owner && owner->option_type == 1)
+                        charge_shield(missile, owner);
                     break;
                 }
             }

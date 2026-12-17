@@ -6,6 +6,7 @@ extern "C" {
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_game.h"
 #include "s_grd_vs3.h"
+extern u32 battle_sim_tick;
 #include "../../port/include/port_drift.h"
 #endif
 #ifndef MODELARCHIVE_MODELS_OFS /* port64: include/port64/static_desc.h */
@@ -1271,7 +1272,7 @@ static void grdObjRot_vs3(GObj3 *o)
     InfoT_vs3 *info = (InfoT_vs3 *)o->info;
     if (!info || o->anim != 0) return;
     GrdVs3Extra *extra = &grdVs3Extra[o - obj];
-    if ((vsyncN & 63) == 0) {
+    if ((battle_sim_tick & 63) == 0) {
         s32 best = -1;
         f32 bestDistance = 0;
         for (s32 i = 0; i < 16; ++i) {

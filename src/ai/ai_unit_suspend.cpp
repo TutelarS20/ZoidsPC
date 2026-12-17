@@ -80,7 +80,7 @@ s32 aiActSuspend_FarWep(s16 index)
             zdAI_RunAng(index, aiDat[index].f36);
             aiWepAtck(index);
             result = 1;
-            if ((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000) % 100 == 0) {
+            if (ai_random_sample() % 100 == 0) {
                 return result;
             }
         }
@@ -142,7 +142,7 @@ s32 aiActSuspend_EnemyAtck(s16 index)
     s32 result = 0;
     s16 mine = 0;
     s16 ang = aiDat[index].f3A;
-    s16 rnd = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 360);
+    s16 rnd = (s16)((ai_random_sample()) % 360);
 
     if (aiDat[index].f6C == 0) {
         return 0;
@@ -203,7 +203,7 @@ s32 aiActSuspend_ObstaclePrecipice(s16 index, s16 param)
     if (PORT_IS_VS3) return aiActSuspend_ObstaclePrecipice_vs3(index, param);
 #endif
     s32 first = 0;
-    s16 rnd = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 360);
+    s16 rnd = (s16)((ai_random_sample()) % 360);
     s16 copy = param;
     s32 a = 0;
     s32 b = 0;
@@ -240,7 +240,7 @@ s32 aiActSuspend_Obstacle(s16 index, s16 param)
     if (PORT_IS_VS3) return aiActSuspend_Obstacle_vs3(index, param);
 #endif
     s32 result = 0;
-    s16 rnd = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 360);
+    s16 rnd = (s16)((ai_random_sample()) % 360);
     s16 copy = param;
     s32 a = 0;
     s32 b = 0;
@@ -366,7 +366,7 @@ s32 aiActSuspend_SquarelyPerson(s16 index, s16 param)
     s16 rnd;
     s16 copy;
 
-    rnd = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 360);
+    rnd = (s16)((ai_random_sample()) % 360);
     copy = param;
     if (aiDat[index].fC0 == 0) {
         return 0;
@@ -399,7 +399,7 @@ s32 aiActSuspend_SquarelyPerson(s16 index, s16 param)
 s32 aiActSuspend_ZoidStoped(s16 index)
 {
     s32 result = 0;
-    s32 rnd = (s32)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 120 + 120);
+    s32 rnd = (s32)((ai_random_sample()) % 120 + 120);
     s32 a = 0;
     s32 b = 0;
     s32 c = 0;
@@ -452,7 +452,7 @@ s32 aiActSuspend_EnemySupplement(s16 index)
 #endif
     s32 result = 0;
     s32 mode = 0;
-    s16 rnd = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 360);
+    s16 rnd = (s16)((ai_random_sample()) % 360);
 
     result = result;
     result = result;

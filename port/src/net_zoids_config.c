@@ -106,7 +106,6 @@ int zoids_config_validate(const BattleConfig *c)
         !c->revision || !c->arena_fingerprint || c->physical_stage_id > 99 ||
         c->arena_record_id != zoids_battle_record_for_stage(c->campaign_stage, c->arena_variant) ||
         c->difficulty > ZOIDS_BATTLE_EASY ||
-        (c->schema == ZOIDS_SQUAD_SCHEMA && c->difficulty != ZOIDS_BATTLE_NORMAL) ||
         c->roster_count <= players || c->roster_count > players + ZOIDS_NET_MAX_CPU)
         return 0;
     for (unsigned i = 0; i < c->roster_count; ++i) {

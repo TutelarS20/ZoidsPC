@@ -166,10 +166,10 @@ extern "C" void port_ui_result(const PortResult *r)
 
 extern "C" void port_ui_pause(const PortPause *p)
 {
-    if (!opt_lock || !p)
+    if (!opt_lock)
         return;
     Uint32 t = (Uint32)SDL_GetTicks();
-    imgui_publish_pause(*p, t);
+    imgui_publish_pause(p ? *p : PortPause{}, p ? (t ? t : 1u) : 0u);
 }
 
 extern "C" void port_ui_farm(const PortFarm *f)

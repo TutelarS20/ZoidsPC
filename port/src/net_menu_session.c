@@ -186,6 +186,13 @@ static MenuLink *menu_route(NetEndpoint from, int hello)
     return available;
 }
 
+// Keep the Squad wire version even when the offline hangar has only two Zoids.
+void net_menu_session_limit(unsigned players)
+{
+    if (menu.role == NET_HOST && menu.state == MENU_PENDING && players >= 2 &&
+        players <= menu.count) menu.count = players - 1;
+}
+
 int net_menu_session_launch(void)
 {
     if (menu.role != NET_HOST || menu.state != MENU_PENDING ||
@@ -278,6 +285,7 @@ static int menu_payload(int sender, int kind, int len)
     case ZOIDS_MSG_ACK_RESULT: return sender == NET_JOIN && len == ZOIDS_WIRE_RESULT;
     case ZOIDS_MSG_CANCEL: return len == 0;
     case ZOIDS_MSG_INPUT: return sender == NET_JOIN && len > 0 && len <= 128;
+    case ZOIDS_MSG_TRAILS:
     case ZOIDS_MSG_FRAME:
     case ZOIDS_MSG_VFX:
     case ZOIDS_MSG_SHOTS: return sender == NET_HOST && len > 0 && len <= 1152;

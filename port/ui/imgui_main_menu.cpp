@@ -37,7 +37,8 @@ struct Menu {
     Uint32 tab_changed = 0;
     std::string config_before;
     std::string audio_before;
-    bool open_battle = false, classic_battle = false, online_load = false, hosting = false;
+    int open_mode = -1;
+    bool classic_battle = false, online_load = false, hosting = false;
     JoinAddress address;
     bool keypad = false;
     PortOnlineLobbySnapshot online{};
@@ -95,7 +96,8 @@ const char *const *rows(const View &v) {
 int count(const View &v) {
     if (v.page == Online) return 1;
     if (v.page == OnlineIP) return menu.keypad ? IM_ARRAYSIZE(keypad_rows) : IM_ARRAYSIZE(online_ip_rows);
-    if (v.page == BattleChoice || v.page == OnlineSlots) return 4;
+    if (v.page == BattleChoice) return v.mode == 1 || SDL_getenv("ZOIDS_LEGACY_SQUAD_TEST") ? 4 : 3;
+    if (v.page == OnlineSlots) return 4;
     if (v.page == Config) return config_rows(menu.tab);
     if (v.page == Main) return IM_ARRAYSIZE(main_rows);
     if (v.page == Mission && !port_bl_available) return 1;
@@ -149,10 +151,11 @@ const char *row_label(const View &v, int i) {
 const char *breadcrumb(const View &v) {
     if (v.page == Main) return "MAIN MENU";
     if (v.page == Quit) return "QUIT GAME?";
+    if (v.page == BattleChoice && v.mode == 1) return v.campaign ? "MISSION MODE > BATTLE LEGENDS" : "MISSION MODE > VS. III STORY";
     if (v.page == Mission) return "MISSION MODE";
     if (v.page == Versus) return main_rows[v.mode];
     if (v.page == HostChoice) return "ZOIDS BATTLE > HOST";
-    if (v.page == Online) return "ZOIDS BATTLE > ONLINE";
+    if (v.page == Online) return v.mode == 1 ? "MISSION MODE > ONLINE" : "ZOIDS BATTLE > ONLINE";
     if (v.page == OnlineSlots)
         return menu.online_load ? "ZOIDS BATTLE > HOST > LOAD" : "ZOIDS BATTLE > HOST > NEW";
     if (v.page == SaveList) return v.campaign ? "MISSION MODE > BATTLE LEGENDS > LOAD GAME" :
@@ -173,13 +176,13 @@ void change(View v) {
     menu.hover = -1;
 }
 
-void open_join() {
+void open_join(int mode) {
     menu.keypad = false;
     menu.address = {};
     port_ini_load_section(port_config_ini_path(), "[online]", [](const char *key, const char *value, void *) {
         if (!SDL_strcasecmp(key, "last_host_ipv4") && JoinAddress::valid(value)) menu.address.text = value;
     }, nullptr);
-    change({OnlineIP});
+    change({OnlineIP, 0, mode, menu.view.campaign});
 }
 
 void paste_address() {
@@ -200,7 +203,8 @@ int join_action(int row) {
         }
         const PortIniEntry entry{"last_host_ipv4", ip.text.c_str()};
         port_ini_save_section(port_config_ini_path(), "[online]", &entry, 1, port_log);
-        menu.online_action.action = PORT_ONLINE_SQUAD_JOIN;
+        menu.online_action.action = menu.view.mode == 1 ? PORT_ONLINE_STORY_JOIN : PORT_ONLINE_SQUAD_JOIN;
+        menu.online_action.story.campaign = menu.view.campaign;
         SDL_strlcpy(menu.online_action.ipv4, ip.text.c_str(), sizeof menu.online_action.ipv4);
     } else if (menu.keypad) {
         if (row == 1) ip.erase();
@@ -313,7 +317,7 @@ extern "C" void port_main_menu_reset(void) {
     const auto online = menu.online;
     const bool in_lobby = online.state >= PORT_ONLINE_LOBBY_CONNECTING;
     const bool load = menu.online_load, hosting = menu.hosting;
-    const bool battle = menu.open_battle;
+    const int mode = menu.open_mode, lobby_mode = menu.view.mode, campaign = menu.view.campaign;
     const bool classic = menu.classic_battle;
     menu = {};
     if (in_lobby) {
@@ -321,17 +325,17 @@ extern "C" void port_main_menu_reset(void) {
         menu.online_load = load;
         menu.hosting = hosting;
         menu.classic_battle = classic;
-        menu.view.page = Online;
-    } else if (battle) {
-        menu.view.page = BattleChoice;
+        menu.view = {Online, 0, lobby_mode, campaign};
+    } else if (mode >= 0) {
+        menu.view = {mode == 1 ? Mission : BattleChoice, 0, mode};
         menu.classic_battle = true;
     }
     menu.revealed = SDL_GetTicks();
 }
 
-extern "C" void port_main_menu_open_battle(void) {
+extern "C" void port_main_menu_open_mode(int mode) {
     std::lock_guard<std::mutex> guard(lock);
-    menu.open_battle = true;
+    menu.open_mode = mode;
 }
 
 extern "C" void port_main_menu_publish_online(const PortOnlineLobbySnapshot *snapshot) {
@@ -339,7 +343,7 @@ extern "C" void port_main_menu_publish_online(const PortOnlineLobbySnapshot *sna
     const bool connected = menu.online.state < PORT_ONLINE_LOBBY_CONNECTING &&
                            snapshot->state >= PORT_ONLINE_LOBBY_CONNECTING;
     menu.online = *snapshot;
-    if (connected) change({Online});
+    if (connected) change({Online, 0, menu.view.mode, menu.view.campaign});
 }
 
 extern "C" int port_main_menu_take_online_action(PortOnlineLobbyActions *action) {
@@ -386,11 +390,11 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
                 menu.keypad = false;
                 menu.view.cursor = 0;
                 menu.bar = {};
-            } else if (v.page == OnlineIP) change({BattleChoice, 2});
+            } else if (v.page == OnlineIP) change({BattleChoice, 2, v.mode, v.campaign});
             else if (v.page == OnlineSlots) change({HostChoice, !menu.online_load});
             else {
                 menu.online_action.action = PORT_ONLINE_LOBBY_CANCEL;
-                change({BattleChoice, menu.hosting ? 3 : 2});
+                change({BattleChoice, menu.hosting ? 3 : 2, v.mode, v.campaign});
             }
             return 3;
         }
@@ -411,24 +415,35 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
         return 2;
     }
     if (v.page == BattleChoice) {
+        if (back && v.mode == 1) {
+            change({Mission, v.campaign, 1});
+            return 3;
+        }
         if (back) {
             if (menu.classic_battle) {
                 choice->mode = PORT_MAIN_MENU_BACK_TO_CLASSIC;
                 menu.final = true;
                 return 3;
             }
-            change({Main});
+            change({Main, v.mode, v.mode});
             return 3;
         }
         if (step) { v.cursor ^= 2; sound = 1; }
         if (horizontal) { v.cursor = (v.cursor & 2) | (horizontal > 0); sound = 1; }
+        if (v.cursor >= count(v)) v.cursor = 2;
         menu.view = v;
         if (!confirm) return sound;
-        if (v.cursor >= 2) {
-            menu.hosting = v.cursor == 3;
-            menu.online_load = false;
-            if (menu.hosting) change({HostChoice});
-            else open_join();
+        menu.hosting = v.cursor == 3;
+        menu.online_load = false;
+        if (v.cursor == 2) open_join(v.mode);
+        else if (v.mode == 1) {
+            if (menu.hosting) change({NewLoad, 0, 1, v.campaign});
+            else if (v.cursor == 0) {
+                change({SaveList, 0, 1, v.campaign});
+                menu.message = !(menu.saves & (15u << (v.campaign ? 8 : 4)));
+            } else change({NewOptions, 0, 1, v.campaign});
+        } else if (menu.hosting) {
+            change({HostChoice});
         } else if (v.cursor == 0) {
             change({SaveList});
             menu.message = !(menu.saves & 15u);
@@ -509,12 +524,15 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
     if (back) {
         if (v.page == Main) return 0;
         if (v.page == Quit) { change({Main, quit_row}); return 3; }
-        if (v.page == SaveList || v.page == NewOptions)
-            change({v.mode == 0 ? BattleChoice : NewLoad, v.mode == 0 && v.page == NewOptions,
-                    v.mode, v.campaign});
-        else if (v.page == Mission) change({Main, 1, 1, 0});
-        if (v.page == NewLoad && v.mode == 1)
-            change({Mission, v.campaign, 1, v.campaign});
+        if (v.page == SaveList || v.page == NewOptions) {
+            if (v.mode == 1 && (menu.hosting || menu.online.story_connected))
+                change({NewLoad, v.page == SaveList, 1, v.campaign});
+            else change({BattleChoice, v.page == NewOptions, v.mode, v.campaign});
+        } else if (v.page == Mission) {
+            if (menu.classic_battle) { choice->mode = PORT_MAIN_MENU_BACK_TO_CLASSIC; menu.final = true; }
+            else change({Main, 1, 1});
+        } else if (v.page == NewLoad && v.mode == 1)
+            change({BattleChoice, 3, 1, v.campaign});
         else if (v.page == NewLoad || v.page == Versus) change({Main, v.mode, v.mode, 0});
         return 3;
     }
@@ -527,7 +545,7 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
     if (!confirm) return sound;
     if (v.page == Main) {
         if (v.cursor == quit_row) change({Quit});
-        else if (v.cursor == 1) change({Mission, 0, 1, 0});
+        else if (v.cursor == 1) change({Mission, 0, 1});
         else if (v.cursor == 0) change({BattleChoice});
         else if (v.cursor == 2 || v.cursor == 3) change({Versus, 0, v.cursor, 0});
         else if (v.cursor == 6) {
@@ -546,7 +564,8 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
         menu.final = true;
         return 2;
     } else if (v.page == Mission) {
-        change({NewLoad, 0, 1, v.cursor});
+        menu.hosting = false;
+        change({menu.online.story_connected ? NewLoad : BattleChoice, 0, 1, v.cursor});
     } else {
         if (v.page == NewLoad && v.cursor == 1) {
             change({SaveList, 0, v.mode, v.campaign});
@@ -558,21 +577,25 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
             change({NewOptions, 0, v.mode, v.campaign});
             return 2;
         }
-        if (v.page == SaveList) {
-            int mask_shift = v.mode == 0 ? 0 : v.campaign ? 8 : 4;
-            unsigned mask = (menu.saves >> mask_shift) & 15u;
-            if (!(mask & (1u << v.cursor))) {
-                menu.message = true;
-                return 3;
+        if (v.page == SaveList || v.page == NewOptions) {
+            PortMainMenuChoice selected{v.mode, v.campaign, PORT_MAIN_MENU_SELECTOR_NEW, -1, v.cursor};
+            if (v.page == SaveList) {
+                int mask_shift = v.mode == 0 ? 0 : v.campaign ? 8 : 4;
+                unsigned mask = (menu.saves >> mask_shift) & 15u;
+                if (!(mask & (1u << v.cursor))) {
+                    menu.message = true;
+                    return 3;
+                }
+                menu.selected_slot = v.cursor;
+                selected = {v.mode, v.campaign, PORT_MAIN_MENU_SELECTOR_LOAD, v.cursor, 0};
             }
-            menu.selected_slot = v.cursor;
-            *choice = {v.mode, v.campaign, 1, v.cursor, 0};
-            menu.final = true;
-            return 2;
-        }
-        if (v.page == NewOptions) {
-            *choice = {v.mode, v.campaign, PORT_MAIN_MENU_SELECTOR_NEW, -1, v.cursor};
-            menu.final = true;
+            if (v.mode == 1 && menu.hosting) {
+                menu.online_action.action = PORT_ONLINE_STORY_HOST;
+                menu.online_action.story = selected;
+            } else {
+                *choice = selected;
+                menu.final = true;
+            }
             return 2;
         }
         *choice = {v.mode, v.campaign, v.page == Versus ? 1-v.cursor : v.cursor, -1, 0};
@@ -885,7 +908,9 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
                 rect(dl,lt,x0+16,view_top-12,box.width-32,1,scale_alpha(AS_BAR,a*.42f));
         }
         if (grid) {
-            for (int i=0;i<4;++i) {
+            if (count(v) == 3)
+                centered("HOST IN FARM",box.cell_x(3),box.cell_y(3)+4,15,scale_alpha(menu_style::muted,a),font_stats);
+            for (int i=0;i<count(v);++i) {
                 const float x=box.cell_x(i), y=box.cell_y(i);
                 if (!(i%2))
                     centered(i ? "ONLINE" : "SINGLE PLAYER",box.cx-146,y+4,22,
@@ -966,7 +991,9 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
     list(menu.view,w*(1-slide),slide,true);
     dl->PopClipRect();
     if (menu.view.page == Online || menu.view.page == OnlineSlots || menu.view.page == OnlineIP) {
-        if (menu.online.message[0])
+        if (menu.view.page == OnlineIP && menu.view.mode == 1)
+            centered("MISSION MODE / 2 PLAYERS",cx,940,17,color(230,230,230,245),font_stats);
+        else if (menu.online.message[0])
             centered(menu.online.message,cx,940,17,color(230,230,230,245),font_stats);
     }
     if (menu.message)
@@ -981,7 +1008,7 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
     ImGuiIO &io=ImGui::GetIO();
     if (alpha>.95f && slide==1 && !menu.final) {
         if (menu.view.page == BattleChoice) {
-            for (int i = 0; i < 4; ++i) {
+            for (int i = 0; i < count(menu.view); ++i) {
                 const float x=layout.cell_x(i), y=layout.cell_y(i);
                 const auto lo=lt.to_px(x-70,y-5), hi=lt.to_px(x+70,y+39);
                 if (io.MousePos.x >= lo.x && io.MousePos.x < hi.x &&

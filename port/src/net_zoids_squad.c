@@ -2,6 +2,7 @@
 #include "net_zoids_arena.h"
 #include "net_zoids_wire.h"
 #include "zoids_battle_spec.h"
+#include "port_debug.h"
 
 ZoidsNetProposal zoids_squad_preset(unsigned player)
 {
@@ -17,6 +18,38 @@ ZoidsNetProposal zoids_squad_preset(unsigned player)
         build->mounts[i].color_id = -1;
     }
     for (unsigned i = 0; i < 3; ++i) build->additional[i] = -1;
+#ifdef ENABLE_DEBUG_MENU
+    // Isolated Battle/Squad test presets only. Both ends validate the same kit.
+    const int probe = port_dbg_int("weapon_probe");
+    if (probe == 6) {
+        if (!player) build->option_id = 103;
+        if (player == 1) {
+            build->zoid_id = 169;
+            build->mounts[0].part_id = 190;
+            build->mounts[1].part_id = 316;
+        }
+    } else if (probe == 1 || probe == 2) {
+        const unsigned options[] = {277, 399, 103, 398};
+        build->option_id = options[(player + (probe == 2 ? 2 : 0)) % 4];
+    } else if (probe >= 3 && probe <= 5) {
+        // The lobby validates before the factory tables are loaded.
+        static const int kits[][5] = { // model, point, part, point, part
+            {44, 0, 18, 1, 19}, {145, 0, 69, 3, 310},
+            {44, 0, 264, 1, 19}, {169, 0, 190, 1, 316},
+            {275, 2, 55, 4, 57}, {44, 0, 18, 1, 19}
+        };
+        const int *kit = kits[(probe - 3) * 2 + player % 2];
+        build->zoid_id = kit[0];
+        // Model 169 has no fourth palette (b33_D) in the VS III data.
+        if (kit[0] == 169 && player == 3) build->color = 0;
+        build->mount_count = 1 + (kit[1] > kit[3] ? kit[1] : kit[3]);
+        for (unsigned i = 0; i < build->mount_count; ++i) {
+            build->mounts[i].color_id = -1;
+            build->mounts[i].part_id = i == kit[1] ? kit[2] : i == kit[3] ? kit[4] : -1;
+        }
+        if (probe == 3) build->option_id = player % 2 ? 280 : 102;
+    }
+#endif
     return p;
 }
 

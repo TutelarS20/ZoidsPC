@@ -713,7 +713,11 @@ void searchCamBetterOn_vs3(CameraState2 *camera)
 #ifdef ZOIDS_PORT64
 void sCameraON_vs3(CameraState2 *camera)
 {
-    s32 linierCamXZ_mode;
+    sCameraFollow_vs3(camera, 0);
+}
+
+void sCameraFollow_vs3(CameraState2 *camera, int snap)
+{
 
     s32 flag;
     s32 i;
@@ -787,9 +791,14 @@ void sCameraON_vs3(CameraState2 *camera)
             camera->field_1BC = 180;
         if (zoid->current_animation == 8)
             camera->field_1BC = 180;
-        if (camera->field_1BC != 0) {
-            linierCamXZ_mode = 1;
-            linierCamXZ(camera, linierCamXZ_mode);
+        if (snap) {
+            // The previous camera and the recovered mount can be an arena apart.
+            for (i = 0; i < 3; ++i) {
+                camera->eye[i] = (&camera->relative_origin.x)[i];
+                camera->interest[i] = (&camera->focus.x)[i];
+            }
+        } else if (camera->field_1BC != 0) {
+            linierCamXZ(camera, 1);
         }
         if (mount == 20)
             camCockpit(camera, camera->zoid);

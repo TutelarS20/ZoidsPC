@@ -42,7 +42,7 @@ int stock_select(SquadStock *stock, unsigned seat, unsigned model);
 unsigned stock_starter(unsigned seat);
 int stock_is_starter(unsigned model);
 int stock_in_hangar(const SquadStock *stock, unsigned model);
-void stock_assign_models(const SquadStock *stock, SquadKit players[STOCK_SEATS]);
+int stock_assign_models(const SquadStock *stock, SquadKit players[STOCK_SEATS]);
 int stock_has_model(const SquadStock *stock, unsigned model);
 int stock_add_model(SquadStock *stock, unsigned model);
 int stock_trade(SquadStock *stock, unsigned *bp, unsigned action, unsigned model,

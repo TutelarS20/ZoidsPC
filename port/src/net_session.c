@@ -3,6 +3,7 @@
 #include <string.h>
 #include "port.h"
 #include "port_debug.h"
+#include "port_game.h"
 #include "net_internal.h"
 
 /* ZLAN, protocol, kind, client nonce, server nonce, content key. */
@@ -20,10 +21,24 @@ static unsigned int sent;
 static int drop_every, duplicate_every;
 static unsigned char header[HEADER] = {'Z','L','A','N',VERSION};
 
-int net_role(void) { return role; }
+/* The connection survives menus. Expose a combat role only while playing,
+   so the host retains native input and saves during story screens. */
+static int story, playing, from_menu;
+int net_story_from_menu(void) { return from_menu; }
+void net_story_enable(void) { story = 1; }
+int net_story_paired(void) { return story && paired; }
+int net_story_enabled(void) { return story; }
+int net_story_role(void) { return story ? role : NET_OFF; }
+void net_story_set_playing(int active)
+{
+    playing = active;
+    peer_deadline = 0;
+}
+int net_role(void) { return story && !playing ? NET_OFF : role; }
 int net_coop(void) { return coop; }
 void net_set_coop(int enabled) { coop = enabled != 0; }
 int net_mission(void) { return mission; }
+int net_mission_active(void) { return playing || (role && mission); }
 void net_set_mission(int selected) { mission = selected; if (selected) coop = 1; }
 void net_set_solo_debug(int enabled) { solo_debug = enabled != 0; }
 
@@ -32,9 +47,11 @@ int net_start(int selected, const char *ip)
     unsigned int content;
     if (net_menu_session_active() || role != NET_OFF) return 0;
     if (!net_content_id(&content)) return 0;
+    if (story) content ^= 0x53545203u ^ ((unsigned)port_campaign << 24);
     memcpy(header+14, &content, 4);
     if (!net_udp_open(ip, &peer)) return 0;
-    atexit(net_udp_close);
+    static int cleanup_registered;
+    if (!cleanup_registered) cleanup_registered = atexit(net_udp_close) == 0;
     role = selected;
     drop_every = port_dbg_int("lan_drop_every");
     duplicate_every = port_dbg_int("lan_duplicate_every");
@@ -83,7 +100,9 @@ int net_receive_message(unsigned char *payload, int capacity, int *kind)
             paired = 1;
         } else if (paired &&
                    (buf[5] == DATA || buf[5] == MISSION_DATA ||
-                    (buf[5] == MISSION_SHOTS && role == NET_JOIN && mission) ||
+                    (buf[5] == MISSION_SHOTS && role == NET_JOIN && net_mission_active()) ||
+                    (story && playing && role == NET_JOIN &&
+                     (buf[5] == NET_STORY_FX || buf[5] == NET_STORY_TRAILS)) ||
                     (buf[5] == NET_MISSION_CONTROL && role == NET_JOIN && mission == 21) ||
                     (buf[5] == NET_MISSION_REPLY && role == NET_HOST && mission == 21)) &&
                    !memcmp(header+6, buf+6, 8) &&
@@ -101,7 +120,7 @@ int net_receive_message(unsigned char *payload, int capacity, int *kind)
             return n-HEADER;
         }
     }
-    if (capacity > 0 && paired) {
+    if (capacity > 0 && paired && (!story || playing)) {
         Uint64 now = SDL_GetTicks();
         if (mission == 21 && net_mission_flow_enabled() &&
             !mission_flow_deadline_started) {
@@ -151,6 +170,53 @@ int net_receive(unsigned char *payload, int capacity)
     return kind == DATA ? n : 0;
 }
 
+static Uint64 retry, deadline;
+
+static void poll_handshake(void)
+{
+    if (role == NET_JOIN && SDL_GetTicks() >= retry) {
+        control(HELLO);
+        retry = SDL_GetTicks() + 150;
+    }
+    net_receive(NULL, 0);
+}
+
+void net_story_disconnect(void)
+{
+    if (!story) return;
+    net_udp_close();
+    from_menu = story = playing = coop = role = paired = rejected = 0;
+    peer_deadline = retry = deadline = 0;
+    memset(&peer, 0, sizeof peer);
+    memset(header + 5, 0, HEADER - 5);
+}
+
+int net_story_connect(const char *ip, int campaign)
+{
+    if (role || net_menu_session_active()) return 0;
+    from_menu = story = coop = 1;
+    const int previous = port_campaign;
+    port_campaign = campaign;
+    const int ok = net_start(ip ? NET_JOIN : NET_HOST, ip);
+    port_campaign = previous;
+    if (!ok) {
+        net_story_disconnect();
+        return 0;
+    }
+    retry = 0;
+    deadline = SDL_GetTicks() + 60000;
+    return 1;
+}
+
+/* Menu owns the frame loop. Hosts can keep the room open until cancelled. */
+int net_story_poll(void)
+{
+    if (!paired) poll_handshake();
+    if (paired) return 1;
+    if (rejected) return -1;
+    return role == NET_JOIN && SDL_GetTicks() >= deadline ? -2 : 0;
+}
+
 int net_accept(void)
 {
     if (!role) return 1;
@@ -158,13 +224,10 @@ int net_accept(void)
         port_log("LAN: --solo-debug skips peer wait for coop mission entry check only\n");
         return 1;
     }
-    Uint64 deadline = SDL_GetTicks() + 60000, retry = 0;
+    deadline = SDL_GetTicks() + 60000;
+    retry = 0;
     while (!paired && !rejected && SDL_GetTicks() < deadline) {
-        if (role == NET_JOIN && SDL_GetTicks() >= retry) {
-            control(HELLO);
-            retry = SDL_GetTicks() + 150;
-        }
-        net_receive(NULL, 0);
+        poll_handshake();
         SDL_Delay(5);
     }
     port_log("LAN: %s protocol %d: %s\n", role == NET_HOST ? "host" : "join", VERSION,

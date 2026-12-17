@@ -393,7 +393,7 @@ extern void zdAI_SetZoid0(s32 index, s32 target);
 extern s32 aiEnemyRaderSight(s16 index, s16 dist, s16 ang);
 extern s32 aiEnemySupplement_AfterMove(s16 index);
 extern TeaAi Tea_aidat[];
-extern s64 OSGetTime(void);
+#include "battle_ai.h"
 extern u32 __OSBusClock;
 extern void zdAI_Run(s32 index, s32 degrees);
 s32 aiEnemyRaderSight(s16 index, s16 dist, s16 ang);
@@ -637,7 +637,7 @@ void ai_vs3(s32 index)
     s32 suspend = 1;
     ZoidAIState3 *aist;
     ZoidState *zoid;
-    s16 rnd = (s16)(((OSGetTime() * 8) / ((__OSBusClock / 4) / 125000)) % 100);
+    s16 rnd = (s16)(((s32)battle_ai_random()) % 100);
 
     if (index < 0) {
         return;
@@ -691,12 +691,13 @@ void ai_vs3(s32 index)
     if (zoid->health == 0) {
         return;
     }
-    if (aiDat[index].fD0 != (s16)(OSGetTime() / (__OSBusClock / 4) - aiDat[index].fCC)) {
-        aiDat[index].fD0 = OSGetTime() / (__OSBusClock / 4) - aiDat[index].fCC;
+    const u32 now = battle_ai_seconds();
+    if (aiDat[index].fD0 != (s16)(now - aiDat[index].fCC)) {
+        aiDat[index].fD0 = (s16)(now - aiDat[index].fCC);
         if (vcSeekMode == 0 && TEAX(index).fDA > 0 && aiTeaDA(index) < (s32)aiDat[index].fD0) {
             TEA_aitypeload(index, TEAX(index).fD8);
-            aiDat[index].fCC = OSGetTime() / (__OSBusClock / 4);
-            aiDat[index].fD0 = OSGetTime() / (__OSBusClock / 4) - aiDat[index].fCC;
+            aiDat[index].fCC = now;
+            aiDat[index].fD0 = 0;
             aiDat[index].fD8 = 0;
             aiDat[index].fB8 = 0;
             aiDat[index].fBC = 1;
