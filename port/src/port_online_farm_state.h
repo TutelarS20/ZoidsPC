@@ -21,6 +21,7 @@ struct PortOnlineFarmState {
 #ifdef __cplusplus
 extern "C" {
 #endif
+int port_squad_name_valid(const char *name);
 void port_online_farm_publish(struct PortOnlineFarmState *state);
 #ifdef __cplusplus
 }

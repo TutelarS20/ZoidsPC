@@ -29,7 +29,7 @@ static const struct {
                 {"GRAPHITE", {59, 62, 70}}, {"IVORY", {224, 221, 202}}};
 const char *squad_finish(unsigned i) { return finishes[i].name; }
 
-static int valid_name(const char *s)
+int port_squad_name_valid(const char *s)
 {
     if (!*s || !memchr(s, 0, SQUAD_NAME_BYTES)) return 0;
     int visible = 0;
@@ -43,7 +43,7 @@ static int valid_name(const char *s)
 static void preference(const char *key, const char *value, void *ptr)
 {
     SquadProfile *p = ptr;
-    if (!strcmp(key, "name") && SDL_strlen(value) < sizeof p->name && valid_name(value))
+    if (!strcmp(key, "name") && SDL_strlen(value) < sizeof p->name && port_squad_name_valid(value))
         SDL_strlcpy(p->name, value, sizeof p->name);
     if (!strcmp(key, "pilot_id") && zoids_pilot_allowed(squad_catalog(), SDL_atoi(value)))
         p->pilot = SDL_atoi(value);
@@ -90,7 +90,7 @@ static void paint(SquadProfile *p)
 
 static int install(SquadProfile *dst, unsigned seat, SquadProfile *p)
 {
-    if (p->model >= STOCK_MODELS || p->finish >= SDL_arraysize(finishes) || !valid_name(p->name) ||
+    if (p->model >= STOCK_MODELS || p->finish >= SDL_arraysize(finishes) || !port_squad_name_valid(p->name) ||
         !paint_style_valid(&p->style))
         return 0;
     const int id = p->model;

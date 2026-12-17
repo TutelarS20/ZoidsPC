@@ -612,11 +612,11 @@ void draw_farm(ImDrawList *dl, const LayoutTransform &lt, const ImSnapshot<PortF
             draw_label(dl,lt,name.c_str(),95,left,467+180*(i/2)+70*(i%2),
                        e.font(22)*1.254f,3,COL_WHITE,IM_COL32_BLACK,1,2,true,225);
         }
+        if (!f.overlay && f.room_message[0]) {
+            rect(dl,lt,340,258,680,62,IM_COL32(10,18,27,245));
+            draw_label(dl,lt,f.room_message,364,AlignH::Left,275,24,3,COL_WHITE,IM_COL32_BLACK,1,2,true,630);
+        }
         if (!f.overlay && reveal > 0.0f) {
-            if (f.room_message[0]) {
-                rect(dl,lt,340,258,680,62,IM_COL32(10,18,27,245));
-                draw_label(dl,lt,f.room_message,364,AlignH::Left,275,24,3,COL_WHITE,IM_COL32_BLACK,1,2,true,630);
-            }
             const int rows = port_system_count(f.online, f.mission);
             for (int row = 0; row < rows; ++row) {
                 const int action = port_system_action(row,f.online);

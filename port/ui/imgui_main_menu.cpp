@@ -7,6 +7,8 @@
 #include "../src/port_menu_settings.h"
 #include "../src/port_vanilla_config.h"
 #include "../../include/game_difficulty.h"
+#include "../src/port_online_farm_state.h"
+#include <atomic>
 #include <cctype>
 #include <mutex>
 #include <optional>
@@ -22,7 +24,7 @@ int port_input_preview_held(void);
 }
 using namespace imk;
 namespace {
-enum Page { Main, Quit, Mission, NewLoad, Versus, SaveList, NewOptions, Config, BattleChoice, HostChoice, Online, OnlineSlots, OnlineIP };
+enum Page { Main, Quit, Mission, NewLoad, Versus, SaveList, NewOptions, Config, BattleChoice, HostChoice, Online, OnlineSlots, OnlineIP, PilotName };
 struct View { Page page = Main; int cursor = 0, mode = 0, campaign = 0; };
 struct Menu {
     View view, old;
@@ -40,6 +42,9 @@ struct Menu {
     int open_mode = -1;
     bool classic_battle = false, online_load = false, hosting = false;
     JoinAddress address;
+    std::string nickname;
+    int letter = 0;
+    const char *name_error = nullptr;
     bool keypad = false;
     PortOnlineLobbySnapshot online{};
     PortOnlineLobbyActions online_action{};
@@ -48,8 +53,12 @@ Menu menu;
 std::optional<Menu> suspended_title;
 std::mutex lock;
 const char *const main_rows[] = {"ZOIDS BATTLE", "MISSION MODE", "VS MODE", "ZOIDS FIST",
-                                "ZOIDS MUSEUM", "4P BATTLE", "CONFIG", "QUIT GAME"};
+                                "ZOIDS MUSEUM", "4P BATTLE", "CONFIG", "PILOT NAME", "QUIT GAME"};
 constexpr int quit_row = IM_ARRAYSIZE(main_rows) - 1;
+constexpr int pilot_row = quit_row - 1;
+constexpr char letters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_ ";
+const char *const name_rows[] = {"SAVE NAME", "LETTER", "DELETE", "CLEAR"};
+std::atomic<bool> editing_name{false};
 const char *const quit_rows[] = {"NO", "YES"};
 const char *const mission_rows[] = {"ZOIDS VS. III STORY", "BATTLE LEGENDS CAMPAIGN"};
 const char *const config_tabs[PORT_CONFIG_TAB_COUNT] = {
@@ -87,6 +96,7 @@ const char *const online_ip_rows[] = {"CONNECT", "PASTE", "CLEAR", "KEYPAD"};
 const char *const keypad_rows[] = {"CONNECT", "DELETE", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "."};
 const char *const vs_rows[] = {"CPU BATTLE", "2P BATTLE"};
 const char *const *rows(const View &v) {
+    if (v.page == PilotName) return name_rows;
     if (v.page == Quit) return quit_rows;
     return v.page == Main ? main_rows : v.page == Mission ? mission_rows :
            v.page == NewLoad ? load_rows : v.page == Versus ? vs_rows :
@@ -96,7 +106,8 @@ const char *const *rows(const View &v) {
 int count(const View &v) {
     if (v.page == Online) return 1;
     if (v.page == OnlineIP) return menu.keypad ? IM_ARRAYSIZE(keypad_rows) : IM_ARRAYSIZE(online_ip_rows);
-    if (v.page == BattleChoice) return v.mode == 1 || SDL_getenv("ZOIDS_LEGACY_SQUAD_TEST") ? 4 : 3;
+    if (v.page == PilotName) return IM_ARRAYSIZE(name_rows);
+    if (v.page == BattleChoice) return IM_ARRAYSIZE(battle_rows);
     if (v.page == OnlineSlots) return 4;
     if (v.page == Config) return config_rows(menu.tab);
     if (v.page == Main) return IM_ARRAYSIZE(main_rows);
@@ -104,6 +115,7 @@ int count(const View &v) {
     if (v.page == SaveList) return 4;
     return 2;
 }
+
 struct MenuLayout {
     float cx, width, top, step;
     float left() const { return cx-width*.5f; }
@@ -156,6 +168,8 @@ const char *breadcrumb(const View &v) {
     if (v.page == Versus) return main_rows[v.mode];
     if (v.page == HostChoice) return "ZOIDS BATTLE > HOST";
     if (v.page == Online) return v.mode == 1 ? "MISSION MODE > ONLINE" : "ZOIDS BATTLE > ONLINE";
+    if (v.mode == 0 && menu.hosting && (v.page == SaveList || v.page == NewOptions))
+        return v.page == SaveList ? "ZOIDS BATTLE > HOST > LOAD" : "ZOIDS BATTLE > HOST > NEW";
     if (v.page == OnlineSlots)
         return menu.online_load ? "ZOIDS BATTLE > HOST > LOAD" : "ZOIDS BATTLE > HOST > NEW";
     if (v.page == SaveList) return v.campaign ? "MISSION MODE > BATTLE LEGENDS > LOAD GAME" :
@@ -167,6 +181,7 @@ const char *breadcrumb(const View &v) {
     return base;
 }
 void change(View v) {
+    editing_name = v.page == PilotName;
     menu.old = menu.view;
     menu.view = v;
     menu.changed = SDL_GetTicks();
@@ -255,9 +270,58 @@ void change_tab(int tab, int direction) {
 }
 }
 
+extern "C" int port_main_menu_editing_name(void) {
+    return editing_name.load();
+}
+
+static void edit_name(char ch) {
+    auto &name = menu.nickname;
+    menu.name_error = nullptr;
+    if (!ch) name.clear();
+    else if (ch == '\b') {
+        if (!name.empty()) {
+            size_t pos = name.size()-1;
+            while (pos && (name[pos] & 0xc0) == 0x80) --pos;
+            name.erase(pos);
+        }
+    } else if (name.size() < SQUAD_NAME_BYTES-1) name += ch;
+    else menu.name_error = "NAME TOO LONG";
+}
+
 bool main_menu_join_key(const SDL_KeyboardEvent &key) {
     std::lock_guard<std::mutex> guard(lock);
-    if (menu.view.page != OnlineIP || (key.mod & SDL_KMOD_ALT)) return false;
+    if (key.mod & SDL_KMOD_ALT) return false;
+    if (menu.view.page == PilotName) {
+        const bool shift = key.mod & SDL_KMOD_SHIFT;
+        if (key.mod & SDL_KMOD_CTRL) {
+            if (key.key != SDLK_V) return false;
+            char *text = SDL_GetClipboardText();
+            if (text && *text) {
+                if (strlen(text) >= SQUAD_NAME_BYTES) menu.name_error = "NAME TOO LONG";
+                else if (!port_squad_name_valid(text))
+                    menu.name_error = "INVALID NAME";
+                else {
+                    menu.nickname = text;
+                    menu.name_error = nullptr;
+                }
+            }
+            SDL_free(text);
+        } else if (key.key == SDLK_ESCAPE) menu.mouse = 2;
+        else if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
+            if (!key.repeat) menu.mouse = 1;
+        } else if (key.key == SDLK_DELETE) edit_name(0);
+        else if (key.key == SDLK_BACKSPACE) edit_name('\b');
+        else if (key.key >= SDLK_A && key.key <= SDLK_Z)
+            edit_name(char(shift != bool(key.mod & SDL_KMOD_CAPS) ? std::toupper(key.key) : key.key));
+        else if (key.key >= SDLK_0 && key.key <= SDLK_9) edit_name(char(key.key));
+        else if (key.key == SDLK_MINUS) edit_name(shift ? '_' : '-');
+        else if (key.key == SDLK_SPACE) edit_name(' ');
+        else return false;
+        menu.view.cursor = 0;
+        menu.hover = -1;
+        return true;
+    }
+    if (menu.view.page != OnlineIP) return false;
     auto &ip = menu.address;
     if (key.mod & SDL_KMOD_CTRL) {
         if (key.key == SDLK_V) paste_address();
@@ -320,6 +384,7 @@ extern "C" void port_main_menu_reset(void) {
     const int mode = menu.open_mode, lobby_mode = menu.view.mode, campaign = menu.view.campaign;
     const bool classic = menu.classic_battle;
     menu = {};
+    editing_name = false;
     if (in_lobby) {
         menu.online = online;
         menu.online_load = load;
@@ -374,11 +439,48 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
     confirm |= menu.mouse == 1;
     back |= menu.mouse == 2;
     menu.mouse = 0;
+    if (v.page == PilotName) {
+        if (back) { change({Main, pilot_row}); return 3; }
+        if (step) v.cursor = (v.cursor + step + count(v)) % count(v);
+        menu.view = v;
+        if (horizontal && v.cursor == 1) {
+            constexpr int n = sizeof letters - 1;
+            menu.letter = (menu.letter + horizontal + n) % n;
+            return 1;
+        }
+        if (!confirm) return step || sound ? 1 : 0;
+        if (v.cursor) {
+            edit_name(v.cursor == 1 ? letters[menu.letter] : v.cursor == 2 ? '\b' : 0);
+            return 2;
+        }
+        auto &name = menu.nickname;
+        name.erase(name.find_last_not_of(' ') + 1);
+        name.erase(0, name.find_first_not_of(' '));
+        if (!port_squad_name_valid(name.c_str())) {
+            menu.name_error = "INVALID NAME";
+            return 3;
+        }
+        const PortIniEntry entry = {"name", name.c_str()};
+        if (!port_ini_save_section(port_config_ini_path(), "[squad]", &entry, 1, port_log)) {
+            menu.name_error = "CANNOT SAVE NAME";
+            return 3;
+        }
+        change({Main, pilot_row});
+        return 2;
+    }
     if (v.page == HostChoice) {
         if (back) { change({BattleChoice, 3}); return 3; }
         if (step) v.cursor ^= 1;
         menu.view = v;
         if (!confirm) return step || sound ? 1 : 0;
+        if (!SDL_getenv("ZOIDS_LEGACY_SQUAD_TEST")) {
+            if (v.cursor) change({NewOptions, ZOIDS_BATTLE_NORMAL});
+            else {
+                change({SaveList});
+                menu.message = !(menu.saves & 15u);
+            }
+            return 2;
+        }
         menu.online_load = v.cursor == 0;
         menu.online_action.action = PORT_ONLINE_SQUAD_SLOTS;
         change({OnlineSlots});
@@ -525,7 +627,8 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
         if (v.page == Main) return 0;
         if (v.page == Quit) { change({Main, quit_row}); return 3; }
         if (v.page == SaveList || v.page == NewOptions) {
-            if (v.mode == 1 && (menu.hosting || menu.online.story_connected))
+            if (v.mode == 0 && menu.hosting) change({HostChoice, v.page == NewOptions});
+            else if (v.mode == 1 && (menu.hosting || menu.online.story_connected))
                 change({NewLoad, v.page == SaveList, 1, v.campaign});
             else change({BattleChoice, v.page == NewOptions, v.mode, v.campaign});
         } else if (v.page == Mission) {
@@ -545,6 +648,16 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
     if (!confirm) return sound;
     if (v.page == Main) {
         if (v.cursor == quit_row) change({Quit});
+        else if (v.cursor == pilot_row) {
+            menu.nickname.clear();
+            menu.letter = 0;
+            menu.name_error = nullptr;
+            port_ini_load_section(port_config_ini_path(), "[squad]", [](const char *key, const char *value, void *) {
+                if (!strcmp(key,"name") && strlen(value) < SQUAD_NAME_BYTES && port_squad_name_valid(value))
+                    menu.nickname = value;
+            }, nullptr);
+            change({PilotName});
+        }
         else if (v.cursor == 1) change({Mission, 0, 1});
         else if (v.cursor == 0) change({BattleChoice});
         else if (v.cursor == 2 || v.cursor == 3) change({Versus, 0, v.cursor, 0});
@@ -593,6 +706,7 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
                 menu.online_action.action = PORT_ONLINE_STORY_HOST;
                 menu.online_action.story = selected;
             } else {
+                selected.host_room = v.mode == 0 && menu.hosting;
                 *choice = selected;
                 menu.final = true;
             }
@@ -869,17 +983,24 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
     const auto layout=menu_layout(menu.view,lt);
     const float cx=layout.cx, top=layout.top, spacing=layout.step;
     float slide = menu.changed ? ease(float(now-menu.changed)/220.f) : 1.f;
-    auto centered = [&](const char *s,float center,float y,float size,ImU32 c,ImFont *font) {
-        s = port_tr(s);
+    auto centered = [&](const char *s,float center,float y,float size,ImU32 c,ImFont *font,bool translate=true,float limit=FLT_MAX) {
+        if (translate) s = port_tr(s);
         font = text_font(font, s);
         if (!font) return;
         float width=font->CalcTextSizeA(lt.len_px(size),10000,0,s).x/lt.scale;
-        const float max_width=2*std::max(0.f,std::min(cx-edge,edge+w-cx)-12);
+        const float max_width=std::min(limit,2*std::max(0.f,std::min(cx-edge,edge+w-cx)-12));
         if (width>max_width) {
             size*=max_width/width;
             width=max_width;
         }
         int a=(c>>24)&255;
+        if (menu.view.page != Main) {
+            // Keep labels readable against bright skies without a backing panel.
+            for (float dx : {-1.5f,1.5f})
+                for (float dy : {-1.5f,1.5f})
+                    dl->AddText(font,lt.len_px(size),lt.to_px(center-width/2+entrance+dx,y+dy),
+                                IM_COL32(0,0,0,a*3/4),s);
+        }
         dl->AddText(font,lt.len_px(size),lt.to_px(center-width/2+entrance+2,y+2),
                     IM_COL32(0,0,0,int(a*170/255)),s);
         dl->AddText(font,lt.len_px(size),lt.to_px(center-width/2+entrance+1,y+1),
@@ -895,33 +1016,26 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
         const float a=alpha*opacity;
         const bool grid=v.page==BattleChoice, join=v.page==OnlineIP;
         const bool slots=v.page==SaveList || v.page==OnlineSlots;
-        const float header=join ? 145.f : 62.f;
-        const float height=(grid ? 2 : count(v))*view_spacing;
-        if (v.page!=Main)
-            menu_style::panel(dl,lt,x0,view_top-header,box.width,header+height+14,a);
-        if (!join) {
+        const bool pilot=v.page==PilotName;
+        if (!join && !pilot) {
             const char *title=port_tr(breadcrumb(v));
             const float measured=font_stats ? font_stats->CalcTextSizeA(lt.len_px(19),FLT_MAX,0,title).x/lt.scale : 0;
             const float size=19.f*std::min(1.f,(box.width-40)/std::max(1.f,measured));
             centered(title,box.cx,view_top-44,size,scale_alpha(AS_CYAN_HI,a),font_stats);
-            if (v.page!=Main)
-                rect(dl,lt,x0+16,view_top-12,box.width-32,1,scale_alpha(AS_BAR,a*.42f));
         }
         if (grid) {
-            if (count(v) == 3)
-                centered("HOST IN FARM",box.cell_x(3),box.cell_y(3)+4,15,scale_alpha(menu_style::muted,a),font_stats);
             for (int i=0;i<count(v);++i) {
                 const float x=box.cell_x(i), y=box.cell_y(i);
                 if (!(i%2))
                     centered(i ? "ONLINE" : "SINGLE PLAYER",box.cx-146,y+4,22,
                              scale_alpha(i/2==v.cursor/2 ? AS_TEXT : menu_style::muted,a),font_main);
-                if (i==v.cursor) menu_style::focus(dl,lt,x+entrance-70,y-5,140,44,a);
-                else rect(dl,lt,x+entrance-70,y-5,140,44,scale_alpha(menu_style::inset,a));
-                centered(battle_rows[i],x,y+4,21,scale_alpha(i==v.cursor ? AS_TEXT : menu_style::muted,a),font_main);
+                if (i==v.cursor)
+                    rect(dl,lt,x+entrance-58,y+34,116,2,scale_alpha(AS_CYAN_HI,a));
+                centered(battle_rows[i],x,y+4,21,scale_alpha(i==v.cursor ? AS_CYAN_HI : AS_TEXT,a),font_main,true,140);
             }
             return;
         }
-        const float selected=current?menu.bar.update(float(v.cursor),now,120):float(v.cursor);
+        const float selected=current && v.page==Main ? menu.bar.update(float(v.cursor),now,120) : float(v.cursor);
         const float focus_y=view_top+selected*view_spacing-5;
         if (v.page==Main) {
             const auto tint=scale_alpha(AS_CYAN_DK,.8f*a);
@@ -931,24 +1045,38 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
             dl->AddRectFilledMultiColor(lt.to_px(mid,focus_y),lt.to_px(x0+box.width,focus_y+view_spacing-2),
                                         tint,0,0,tint);
             rect(dl,lt,mid-139,focus_y+view_spacing-3,278,2,scale_alpha(AS_CYAN_HI,a));
-        } else menu_style::focus(dl,lt,x0+14,focus_y,box.width-28,view_spacing-2,a);
+        } else {
+            const float line = join ? 180.f : 278.f;
+            rect(dl,lt,box.cx+entrance-line/2,focus_y+view_spacing-3,line,2,scale_alpha(AS_CYAN_HI,a));
+        }
+        if (pilot) {
+            const float x = box.cx, y = view_top-94.f;
+            centered("PILOT NAME",x,y-36,20,scale_alpha(AS_CYAN_HI,a),font_stats);
+            centered((menu.nickname+"|").c_str(),x,y+9,30,c(245,250,255,255),font_stats,false,box.width-24);
+            centered(menu.name_error ? menu.name_error :
+                     v.cursor == 1 ? "LEFT / RIGHT  SELECT     A  INSERT" : "ENTER  SAVE     ESC  CANCEL",x,y+59,16,
+                     menu.name_error ? c(255,155,115,255) : c(210,230,240,235),font_stats);
+        }
         if (join) {
             const auto &ip = menu.address;
             const float x = box.cx, y = view_top - 94.f;
             centered("JOIN  /  HOST IPV4",x,y-36,20,c(225,240,245,230),font_stats);
-            rect(dl,lt,x-184+entrance,y,368,53,c(5,19,28,215));
             rect(dl,lt,x-184+entrance,y+51,368,2,ip.error ? c(255,110,80,255) : c(60,200,240,245));
-            if (ip.selected && !ip.text.empty())
-                rect(dl,lt,x-165+entrance,y+7,330,38,c(10,159,208,110));
             centered(ip.text.empty() ? "TYPE OR PASTE IP" : ip.text.c_str(),x,y+9,
-                     ip.text.empty() ? 23 : 30,c(245,250,255,255),font_stats);
+                     ip.text.empty() ? 23 : 30,ip.selected ? scale_alpha(AS_CYAN_HI,a) : c(245,250,255,255),font_stats);
             centered(ip.error ? ip.error : "CTRL+V  PASTE      ENTER  CONNECT",x,y+59,16,
                      ip.error ? c(255,155,115,255) : c(210,230,240,235),font_stats);
         }
         for (int i=0;i<count(v);++i) {
             float row=view_top+i*view_spacing+(join ? 0.f : 4.f);
-            char slot_label[32];
+            char slot_label[96];
             const char *label=row_label(v,i);
+            if (pilot && i == 1) {
+                char letter[] = {letters[menu.letter],0};
+                SDL_snprintf(slot_label,sizeof slot_label,"%s    <  %s  >",port_tr(label),
+                             letter[0] == ' ' ? port_tr("SPACE") : letter);
+                label=slot_label;
+            }
             if (slots) {
                 std::snprintf(slot_label,sizeof(slot_label),"%s %d",port_tr("SLOT"),i+1);
                 label=slot_label;
@@ -956,7 +1084,7 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
             float size=v.page == SaveList ? 24.f : 26.f;
             bool occupied = v.page == OnlineSlots ? menu.online.slots[i].status == int(menu.online_load) : v.page != SaveList ||
                 ((menu.saves >> (v.mode == 0 ? 0 : v.campaign ? 8 : 4)) & (1u << i));
-            centered(label,box.cx,row,size,i==v.cursor ? c(255,255,255,255) :
+            centered(label,box.cx,row,size,i==v.cursor ? (v.page==Main ? c(255,255,255,255) : scale_alpha(AS_CYAN_HI,a)) :
                      !occupied ? c(170,185,190,180) : c(225,235,240,225),font_main);
             if (v.page == OnlineSlots) {
                 char summary[64];

@@ -279,6 +279,8 @@ s32 menufncZoidBattle_BattleMenu_vs3(void)
 {
     bool online = zoids_campaign_native_active();
     bool native_room = squad_native_host();
+    const bool auto_host = !online && scene_choice.host_room;
+    scene_choice.host_room = 0;
     s32 u0 = 0;
     s32 u1 = 0;
     s32 u2 = -240;
@@ -377,8 +379,27 @@ s32 menufncZoidBattle_BattleMenu_vs3(void)
     menu_TITLE_disp(1);
     menuSE_FLAG_ON = menuSE_FLAG_L = menuSE_FLAG_R = menuSE_FLAG_U = menuSE_FLAG_D = 1;
     dspLoadF = 0;
+    auto open_room = [&]() {
+        if (host_battle_room()) {
+            if (!zoids_campaign_native_open()) {
+                zoids_campaign_stop();
+                return;
+            }
+            zoids_preview_request(-1);
+            online = native_room = true;
+            menufarmmh[1] = menufarmmn[1] = 1;
+            menufarmmh[5] = menufarmmn[5] = port_system_count(1, 0);
+            menuZoidBattleModeSingleTeam = 0;
+            reload_online_farm_zoid(true);
+            menuSortPartsHave();
+        }
+    };
     while (1) {
         if (++blackTm > 5) VISetBlack(0);
+        if (auto_host && blackTm == 6) {
+            open_room();
+            continue;
+        }
         sPadAll();
         if (online) {
             zoids_campaign_tick();
@@ -578,19 +599,7 @@ s32 menufncZoidBattle_BattleMenu_vs3(void)
                         if (sPad1->pressed_a) {
                             SeRet();
                             if (!online && menufarmcl[5] == PORT_SYSTEM_ROOM) {
-                                if (host_battle_room()) {
-                                    if (!zoids_campaign_native_open()) {
-                                        zoids_campaign_stop();
-                                        break;
-                                    }
-                                    zoids_preview_request(-1);
-                                    online = native_room = true;
-                                    menufarmmh[1] = menufarmmn[1] = 1;
-                                    menufarmmh[5] = menufarmmn[5] = port_system_count(1, 0);
-                                    menuZoidBattleModeSingleTeam = 0;
-                                    reload_online_farm_zoid(true);
-                                    menuSortPartsHave();
-                                }
+                                open_room();
                                 break;
                             }
                             if (native_room) {

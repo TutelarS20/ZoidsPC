@@ -30,6 +30,7 @@
 #include "port.h"
 #include "port_debug.h"
 #include "port_game.h"
+#include "port_main_menu.h"
 #include "port_host.h"
 #ifdef ENABLE_DEBUG_MENU
 #include "port_debug_menu_bridge.h"
@@ -568,7 +569,12 @@ static int pad_read(int chan, PortPad *pad)
         && !port_dbg_menu_captures_input()
 #endif
     ) {
-        read_keyboard(pad);
+        /* Enter saves the name via SDL events. Don't reopen the editor with the same press. */
+        static bool wait_for_enter_release;
+        const bool editing = port_main_menu_editing_name();
+        wait_for_enter_release = (editing || wait_for_enter_release) &&
+                                 SDL_GetKeyboardState(NULL)[SDL_SCANCODE_RETURN];
+        if (!editing && !wait_for_enter_release) read_keyboard(pad);
         if (pads[0])
             read_gamepad(pads[0], pad, 1);
     }
@@ -580,7 +586,7 @@ static int pad_read(int chan, PortPad *pad)
        Scope Q/E and the shoulder aliases to the live scene, not ordinary battles. */
     const int scene = port_menu_scene_active();
     int preview = scene && (pad->buttons & 0x800); /* Y */
-    if (scene && sdl_input()) {
+    if (scene && sdl_input() && !port_main_menu_editing_name()) {
         const bool *keys = SDL_GetKeyboardState(NULL);
         preview |= keys[SDL_SCANCODE_TAB];
         if (keys[SDL_SCANCODE_Q] || (pads[0] && SDL_GetGamepadButton(pads[0], SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)))

@@ -126,21 +126,29 @@ def check(games, args):
     for g in games:
         wait_log(g, "scene motion 0 end", timeout=90)
     time.sleep(2)
-    press(host, "A A A")
-    wait_log(host, "Menu CamPos", 25)
-    time.sleep(1)
-    submenu(host, "DOWN DOWN DOWN A")
-    press(host, "DOWN DOWN DOWN DOWN")
-    host.shot(host.work / "system.bmp")
-    press(host, "A")
-    wait_log(host, "FARM ROOM: waiting", 7)
-    host.shot(host.work / "waiting.bmp")
-    press(host, "B")
-    wait_log(host, "FARM ROOM: joined=0", 6)
-    time.sleep(.8)
-    submenu(host)
-    press(host, "DOWN DOWN DOWN DOWN A")
-    wait_log(host, "FARM ROOM: waiting", 6, occurrence=2)
+    if args.menu_host:
+        press(host, "UP UP A DOWN A RIGHT A")
+        host.shot(host.work / "name.bmp")
+        press(host, "UP A DOWN DOWN A DOWN RIGHT A A A")
+        wait_log(host, "FARM ROOM: waiting started=1", 25)
+        time.sleep(1)
+        host.shot(host.work / "waiting.bmp")
+    else:
+        press(host, "A A A")
+        wait_log(host, "Menu CamPos", 25)
+        time.sleep(1)
+        submenu(host, "DOWN DOWN DOWN A")
+        press(host, "DOWN DOWN DOWN DOWN")
+        host.shot(host.work / "system.bmp")
+        press(host, "A")
+        wait_log(host, "FARM ROOM: waiting", 7)
+        host.shot(host.work / "waiting.bmp")
+        press(host, "B")
+        wait_log(host, "FARM ROOM: joined=0", 6)
+        time.sleep(.8)
+        submenu(host)
+        press(host, "DOWN DOWN DOWN DOWN A")
+        wait_log(host, "FARM ROOM: waiting", 6, occurrence=2)
     for g in guests:
         press(g, "A DOWN A A")
     time.sleep(1)
@@ -162,7 +170,10 @@ def check(games, args):
     assert f"record={4*stage+variant} difficulty={difficulty}" in snapshots[0]
     flags = battle_slot(common.SAVE_SRC, 1)[0x1c4e:0x1c80]
     assert f"flags={zlib.crc32(flags):08x}" in snapshots[0]
-    roster = re.findall(r"SQUAD: seat=(\d+) name=Pilot\d+ model=(\d+)", wait_log(host, "SQUAD: seat="))
+    if args.menu_host:
+        for g in games:
+            wait_log(g, "name=Pilot0AB model=", 5)
+    roster = re.findall(r"SQUAD: seat=(\d+) name=Pilot\d+(?:AB)? model=(\d+)", wait_log(host, "SQUAD: seat="))
     assert len(set(dict(roster).values())) == len(games), roster
     if drop:
         submenu(host, {"shop": "UP UP A A A", "setting": "UP UP UP A LEFT A", "system": "A"}[drop])
@@ -219,7 +230,7 @@ def check(games, args):
     rounds = 10 if args.full else int(win or args.natural)
     for attempt in range(1, rounds + 1):
         target = (stage + 1) % 10
-        press(host, "DOWN A" if attempt == 1 else "DOWN DOWN DOWN DOWN A")
+        press(host, "DOWN A" if attempt == 1 and not args.menu_host else "DOWN DOWN DOWN DOWN A")
         for g in guests:
             press(g, "DOWN DOWN DOWN DOWN A")
         if args.hud and attempt == 1:
@@ -329,7 +340,7 @@ def check(games, args):
         assert data[0x1c88] == target and int.from_bytes(data[0x1c80:0x1c84], "little") == bp
         print("Saved", target, bp, "record", data[0x1c89], flush=True)
         return
-    submenu(host)
+    submenu(host, "DOWN DOWN DOWN A" if args.menu_host else "A")
     press(host, "DOWN DOWN A")
     time.sleep(.7)
     host.shot(host.work / "close.bmp")
@@ -367,6 +378,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--build", type=Path, required=True)
     parser.add_argument("--game-root", type=Path, required=True)
+    parser.add_argument("--menu-host", action="store_true", help="Edit pilot name and host from Battle > Host > Load.")
     parser.add_argument("--players", type=int, choices=(2, 3, 4), default=2)
     case = parser.add_mutually_exclusive_group()
     case.add_argument("--story", choices=("bl", "vs3"))

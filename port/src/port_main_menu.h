@@ -20,7 +20,9 @@ typedef struct PortMainMenuChoice {
     int selector;   /* NEW/LOAD or 2P/CPU vanilla result */
     int slot;       /* selected occupied card sector, or -1 */
     int new_option; /* difficulty row or BL story route */
+    int host_room; /* open a native room on first arrival in Battle Farm */
 } PortMainMenuChoice;
+int port_main_menu_editing_name(void);
 /* Engine-independent lobby view contract. Producers publish a complete
    snapshot; UI consumers submit actions separately and never retain pointers. */
 typedef enum PortOnlineLobbyState {
