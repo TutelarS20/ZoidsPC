@@ -360,6 +360,7 @@ typedef struct PortDbgSkyUBO {
     float cloud_col[4];   /* rgb, w = cloud_scale */
     float fog_tint[4];    /* rgb, w = fog_blend */
     float zi[4];          /* x = sunset, y = horizon dust, z = fill moon azimuth, w = 0 legacy, 1 sun, 2 night */
+    float lightning[4];   /* intensity, azimuth (rad), descent, noise seed */
 } PortDbgSkyUBO;
 
 typedef struct PortDbgSkyFrame {
@@ -367,6 +368,7 @@ typedef struct PortDbgSkyFrame {
     int resolved_preset;
     int stage_id;
     PortDbgSkyUBO ubo;
+    float paint_light_strength;
 } PortDbgSkyFrame;
 
 enum { PORT_RAIN_LIGHTS = 4 };

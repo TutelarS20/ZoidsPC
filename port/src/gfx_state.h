@@ -146,6 +146,7 @@ typedef struct Frame {
     unsigned fog_history_epoch;
     float post_camera_view[3][4], post_camera_view_prev[3][4];
     float post_projection[7], post_viewport[6];
+    float focus_distance;
     int post_camera_stage, post_camera_valid, has_post_camera_prev;
     float fog_inv_view[3][4];
     struct PortPicture pictures[PIC_CAP];

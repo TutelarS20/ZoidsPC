@@ -22,6 +22,7 @@ layout(std140, set = 3, binding = 0) uniform SkyUBO {
     vec4 cloud_col;   // rgb = lit cloud color,       w = cloud_scale
     vec4 fog_tint;    // rgb = map fog color,         w = fog_blend (0..1)
     vec4 zi;
+    vec4 lightning;
 } sky;
 
 #ifdef SKY_VOLUME_CLOUDS
@@ -676,6 +677,8 @@ void main()
     }
 
     // Gentle highlight compression + 8-bit anti-banding dither
+    if (sky.lightning.x > 0.0)
+        col += zi_lightning(dir, sky.lightning, disk_transmission);
     col = sky_tonemap(col, sky.zi.x);
     float dither = (hash21(gl_FragCoord.xy) - 0.5) / 255.0;
     o_color = vec4(clamp(col + dither, 0.0, 1.0), 1.0);

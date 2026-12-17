@@ -30,7 +30,8 @@ static Vec3 last_eye;
 static int valid, stage, sky_preset, next_face;
 static unsigned generation;
 
-void port_env_draw(void *camera, void *sky_model, void *lights, void *fog, int single)
+static void draw_environment(void *camera, void *sky_model, void *lights, void *fog, int single,
+                             HSD_JObj *scenery, HSD_JObj *terrain)
 {
     if (!single || !port_gfx_env_enabled()) {
         valid = 0;
@@ -61,8 +62,11 @@ void port_env_draw(void *camera, void *sky_model, void *lights, void *fog, int s
     /* Use the collision floor nearest the camera interest. The interest Y
        itself is the same approximation used by rain if there is no floor. */
     u16 floor_poly = GROUND_POLYGON_NONE;
-    const float floor_y = sColPosY(&interest, &floor_poly);
-    const Vec3 probe = {interest.x, (floor_poly == GROUND_POLYGON_NONE ? interest.y : floor_y) + 10.0f,
+    /* Ending archives have no collision world. Capture just above the road. */
+    const int scene_id = scenery ? PORT_STAGE_CREDITS : nowStage;
+    const float floor_y = scenery ? eye.y : sColPosY(&interest, &floor_poly);
+    const Vec3 probe = {interest.x, scenery ? floor_y + 1.0f :
+                        (floor_poly == GROUND_POLYGON_NONE ? interest.y : floor_y) + 10.0f,
                         interest.z};
     const float dx = eye.x - last_eye.x, dy = eye.y - last_eye.y, dz = eye.z - last_eye.z;
     int preset = -1;
@@ -77,7 +81,7 @@ void port_env_draw(void *camera, void *sky_model, void *lights, void *fog, int s
     }
 #endif
     const int requested = port_gfx_env_take_refresh_request();
-    const int refresh = !valid || stage != nowStage || sky_preset != preset ||
+    const int refresh = !valid || stage != scene_id || sky_preset != preset ||
                         zi_mode != last_zi_mode ||
                         dx * dx + dy * dy + dz * dz > 10000.0f || requested;
     last_zi_mode = zi_mode;
@@ -110,7 +114,15 @@ void port_env_draw(void *camera, void *sky_model, void *lights, void *fog, int s
             HSD_JObjSetMtxDirtySub(sky);
         }
         HSD_FogSet(fog);
-        grd_rt_disp_csm_casters();
+        if (scenery) {
+            unsigned previous = port_gx_exchange_kind(PORT_GFX_KIND_STAGE);
+            HSD_JObjDispAll(scenery, 0, HSD_TRSP_OPA, 0);
+            HSD_FogSet(0);
+            if (terrain) HSD_JObjDispAll(terrain, 0, HSD_TRSP_OPA, 0);
+            port_gx_set_kind(previous);
+        } else {
+            grd_rt_disp_csm_casters();
+        }
         HSD_CObjEndCurrent();
         HSD_FogSet(0);
         port_gx_env_set(-1);
@@ -119,12 +131,23 @@ void port_env_draw(void *camera, void *sky_model, void *lights, void *fog, int s
     valid = 1;
     next_face = end % PORT_ENV_FACES;
     last_eye = eye;
-    stage = nowStage;
+    stage = scene_id;
     sky_preset = preset;
 restore:
     HSD_CObjSetCurrent(saved ? saved : main_camera);
     HSD_LObjSetupInit(main_camera);
     HSD_StateInvalidate(-1);
+}
+
+void port_env_draw(void *camera, void *sky_model, void *lights, void *fog, int single)
+{
+    draw_environment(camera, sky_model, lights, fog, single, 0, 0);
+}
+
+void port_env_draw_credits(void *camera, void *lights, void *fog, void *scenery, void *terrain)
+{
+    if (camera && scenery)
+        draw_environment(camera, 0, lights, fog, 1, scenery, terrain);
 }
 
 extern unsigned port_gx_exchange_kind(unsigned kind);

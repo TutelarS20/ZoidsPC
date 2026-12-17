@@ -851,7 +851,8 @@ int port_gfx_init(GfxDevice *device)
        their Vulkan pipelines here, before replay can block the game thread.
        These use the regular shaders even when paint preparation is disabled. */
     if (PORT_IS_VS3 && port_renderer_vulkan()) {
-        const unsigned raw = 1u << 19, mrt = 1u << 21, translucent = 1u << 27;
+        /* Match the vertex format available when GPU T&L is disabled. */
+        const unsigned raw = raw_vs ? 1u << 19 : 0, mrt = 1u << 21, translucent = 1u << 27;
         const unsigned glow = port_config_emissive_glow() > 0 ? 1u << 31 : 0;
         const unsigned blend = 0x26278u;
         pipeline(0x263f8u); /* alpha-blended HUD, depth compare ALWAYS */
@@ -868,7 +869,7 @@ int port_gfx_init(GfxDevice *device)
        Keep these flags in sync with the draw keys in gfx_draw.c. */
     if (paint_fs && g_port.prepare_paint && PORT_IS_VS3) {
         const unsigned paint = 1u << 26, portrait = 1u << 28;
-        const unsigned world = (1u << 19) | (1u << 21) |
+        const unsigned world = (raw_vs ? 1u << 19 : 0) | (1u << 21) |
             (port_config_emissive_glow() > 0 ? 1u << 31 : 0);
         const unsigned opaque = 0x20178u, blend = 0x26278u;
         const unsigned velocity = 1u << 22, translucent = 1u << 27;

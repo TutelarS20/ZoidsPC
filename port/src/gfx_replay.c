@@ -317,6 +317,9 @@ void replay_env_cube(const Frame *f, GfxCmd *cmd)
             port_gfx_env_request_refresh();
     }
     env_ready = env_valid_mask == PORT_ENV_ALL_FACES;
+    if (f->post_camera_stage == PORT_STAGE_CREDITS && f->serial % 120 == 0 &&
+        SDL_getenv("ZOIDS_CAMERA_TRACE"))
+        port_log("credits probe: frame=%ld faces=%02x ready=%d\n", f->serial, env_valid_mask, env_ready);
 }
 
 static int replay_portrait_target(const Frame *f, GfxCmd *cmd,

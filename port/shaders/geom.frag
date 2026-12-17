@@ -27,6 +27,7 @@ ivec4 sample_map(uint map, vec2 uv) { return ivec4(round(texture(menu_texture,uv
 #endif
 #else
 vec3 visor_emission = vec3(0.0);
+
 layout(location = 0) in vec4 v_col0;
 layout(location = 1) in vec4 v_col1;
 layout(location = 2) in vec3 v_tc[8];
@@ -179,7 +180,9 @@ layout(std140, set = 3, binding = 2) uniform WetSurface {
     vec4 inv_view[3];
     vec4 paint_tune[4];
     vec4 drift[4];
-    vec4 ground; /* x = extra roughness on wet pavement */
+    vec4 ground; /* x = extra roughness, y = animated credits terrain, z = lit Zoid */
+    vec4 sky_fill; // sky irradiance, sync strength
+    vec4 discharge; // view-space direction and flash envelope
 } wet;
 // Scene-light tint for alpha-blended smoke (audit V7): the hue of the frame's
 // light, packed by gfx.c as 10-bit RGB in DebugTint flags[2] with bit 30 as
@@ -310,10 +313,25 @@ float puddle_fbm(vec2 p)
     return v / 0.875;
 }
 
+vec2 wet_ground_coords(vec2 world_xz)
+{
+    // The credits scroll the ground beneath a stationary camera and Zoid.
+    return wet.ground.y > 0.5 ? coord_uv(0u) * 48.0 : world_xz;
+}
+
 float stage_puddle_mask(vec2 xz, float distance_fade, float up_weight)
 {
     if (wet.params.x <= 0.3)
         return 0.0;
+    if (wet.ground.y > 0.5) {
+        // Repeat smoothly with the road texture. Dry the same patches in place.
+        vec2 p = xz * (6.2831853 / 48.0);
+        vec2 q = sin(p) * 1.8 + cos(p.yx) * 0.45;
+        float n = puddle_fbm(q + 0.3 * sin(3.0 * p.yx));
+        float edge = max(0.08, fwidth(n));
+        return smoothstep(0.51, 0.51 + edge, n) * smoothstep(0.3, 0.95, wet.params.x)
+               * distance_fade * up_weight;
+    }
     float threshold = mix(0.85, 0.52, wet.params.x);
     float n = puddle_fbm(xz * 0.22);
     float edge_width = max(0.08, fwidth(n) * 1.5);
@@ -326,7 +344,8 @@ float stage_puddle_mask(vec2 xz, float distance_fade, float up_weight)
 vec3 stage_wet_film(vec3 ground, vec2 xz, vec3 n, vec3 incident, mat3 view_to_world,
                     float wetness, float near_fade)
 {
-    float film = smoothstep(0.0, 0.50, wetness);
+    float film = wet.ground.y > 0.5 ? 0.65 * smoothstep(0.0, 0.85, wetness)
+                                   : smoothstep(0.0, 0.50, wetness);
     vec2 cells = xz * 9.0;
     float footprint = max(fwidth(cells.x), fwidth(cells.y));
     float bump_fade = near_fade * (1.0 - smoothstep(0.35, 1.35, footprint));
@@ -929,6 +948,19 @@ void main()
     // visor_emission is only nonzero when the paint shader sampled a verified
     // lens UV, so no draw-kind gate is needed (and the garage's direct JObj
     // path does not set the ZOID kind).
+    // Native materials and visor-only draws bypass the paint atlas.
+    if (wet.ground.z > 0.5 && dot(v_nrm_view,v_nrm_view) > 0.0001) {
+        vec3 n = normalize(v_nrm_view);
+        float hemi = clamp(0.5 + 0.5*dot(n, wet.up_view.xyz), 0.0, 1.0);
+        vec3 bounce = wet.sky_fill.rgb * (0.06 + 0.32*hemi);
+        if (wet.discharge.w > 0.0) {
+            float facing = max(dot(n, normalize(wet.discharge.xyz)), 0.0);
+            bounce += vec3(0.48,0.78,1.0)*wet.discharge.w*(0.37*hemi + facing);
+        }
+        vec3 reflected = bounce * wet.sky_fill.w * (0.21 + sqrt(o_color.rgb));
+        float lens = smoothstep(0.0, 0.35, max(visor_emission.r, max(visor_emission.g, visor_emission.b)));
+        o_color.rgb += clamp(reflected,0.0,1.0)*visor_transmission*(1.0-lens)*(1.0-o_color.rgb);
+    }
     o_color.rgb += visor_emission * visor_transmission * (1.0 - o_color.rgb);
     if (proc_smoke_kind == 3u) {
         // Attenuate stacked additive shells before bloom.
@@ -988,16 +1020,16 @@ void main()
             ? mix(0.45, 1.0, up_weight)
             : 0.35);
         if (v_kind == 4.0) {
+            vec2 xz = wet_ground_coords(world.xz);
             vec3 damp_ground = o_color.rgb * mix(1.0, 0.62, w);
             float lum = dot(damp_ground, vec3(0.299, 0.587, 0.114));
             damp_ground = mix(vec3(lum), damp_ground, 1.0 + 0.15 * w);
             vec3 film_color = damp_ground;
             if (up_weight > 0.0)
-                film_color = mix(damp_ground, stage_wet_film(o_color.rgb, world.xz, n, incident,
+                film_color = mix(damp_ground, stage_wet_film(o_color.rgb, xz, n, incident,
                                  view_to_world, wet.params.x, near_effect_fade), up_weight);
             o_color.rgb = film_color;
             if (wet.params.x > 0.3) {
-                vec2 xz = world.xz;
                 puddle = stage_puddle_mask(xz, puddle_distance_fade, up_weight);
                 vec3 ripple = vec3(0.0);
                 if (wet.params.z > 0.0) {
@@ -1029,9 +1061,9 @@ void main()
         if (wet.params.z > 0.01) {
                 float facing_up = smoothstep(0.3, 0.8, dot(n, normalize(wet.up_view.xyz)));
                 if (facing_up > 0.0 && near_effect_fade > 0.0) {
-                    vec3 world = wet_world_position();
+                    vec2 splash_xz = v_kind == 4.0 ? wet_ground_coords(world.xz) : world.xz;
                     float cell_size = v_kind == 5.0 ? 0.35 : 0.6;
-                    vec2 cell = floor(world.xz / cell_size);
+                    vec2 cell = floor(splash_xz / cell_size);
                     float seed = hash21(cell + 73.1);
                     float period = mix(0.5, 1.5, hash21(cell + 18.7));
                     float phase = mod(wet.params.y + hash21(cell + 41.9) * period, period);
@@ -1039,11 +1071,12 @@ void main()
                     if (seed < active_probability && phase < 0.12) {
                         vec2 center = (cell + vec2(hash21(cell + 5.3), hash21(cell + 9.7))) * cell_size;
                         float radius = cell_size * 0.20;
-                        float d = length(world.xz - center);
+                        float d = length(splash_xz - center);
                         float crown = (1.0 - smoothstep(radius * 0.65, radius, d)) *
                                       (1.0 - phase / 0.12) * near_effect_fade;
                         if (v_kind == 4.0)
-                            crown *= 1.0 - smoothstep(0.48, 0.64, puddle_fbm(world.xz * 0.22));
+                            crown *= wet.ground.y > 0.5 ? 1.0 - puddle :
+                                     1.0 - smoothstep(0.48, 0.64, puddle_fbm(world.xz * 0.22));
                         o_color.rgb = mix(o_color.rgb, mix(wet.sky_color.rgb, vec3(1.0), 0.5),
                                           crown * wet.params.z * facing_up * (v_kind == 5.0 ? 0.72 : 0.34));
                     }
@@ -1083,7 +1116,7 @@ void main()
             float up_weight = smoothstep(0.55, 0.85, up);
             float distance_fade = 1.0 - smoothstep(260.0, 400.0, length(v_pos_view));
             float w = smoothstep(0.0, 0.50, wet.params.x) * up_weight;
-            float puddle = stage_puddle_mask(world.xz, distance_fade, up_weight);
+            float puddle = stage_puddle_mask(wet_ground_coords(world.xz), distance_fade, up_weight);
             /* R reports darkening weight; G/B show the exact grayscale puddle mask. */
             o_color.rgb = vec3(w, puddle, puddle);
         } else if (mode == 6 && v_kind == 4.0) {

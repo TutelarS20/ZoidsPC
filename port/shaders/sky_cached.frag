@@ -16,6 +16,7 @@ layout(std140, set = 3, binding = 0) uniform SkyUBO {
     vec4 cloud_col;
     vec4 fog_tint;
     vec4 zi;
+    vec4 lightning;
 } sky;
 
 #include "sky_cache_map.glsl"
@@ -109,6 +110,8 @@ void main()
         col += (points*(1.0-moon.a)+moon.rgb)*background.a;
     }
 
+    if (sky.lightning.x > 0.0)
+        col += zi_lightning(dir, sky.lightning, background.a);
     col = sky_tonemap(col, sky.zi.x);
     float dither = (hash21(gl_FragCoord.xy) - 0.5) / 255.0;
     o_color = vec4(clamp(col + dither, 0.0, 1.0), 1.0);

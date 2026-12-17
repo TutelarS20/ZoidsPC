@@ -51,6 +51,12 @@ void port_gfx_mark_battle(void)
 /* Written by the game thread during the single main battle camera draw. */
 static float post_camera_projection[7], post_camera_viewport[6];
 static float post_camera_view[3][4];
+static float focus_distance;
+
+void port_gfx_set_focus_distance(float distance)
+{
+    focus_distance = distance;
+}
 static int post_camera_pending, post_camera_view_pending, post_camera_stage = -1;
 void port_gfx_set_post_camera(const float projection[7], const float viewport[6])
 {
@@ -226,6 +232,7 @@ static void reset_lists(void)
     post_camera_pending = 0;
     post_camera_view_pending = 0;
     post_camera_stage = -1;
+    focus_distance = 0.0f;
     menu_ui_owner = NULL;
     generic_on=generic_group=generic_sequence=0;
     npictures = 0;
@@ -259,8 +266,8 @@ static void reset_lists(void)
 static unsigned stat_hitches;
 static double stat_worst_ms;
 
-static int fog_camera_inverse(const float view[3][4], const float projection[7],
-                              const float viewport[6], float inv[3][4])
+int fog_camera_inverse(const float view[3][4], const float projection[7],
+                       const float viewport[6], float inv[3][4])
 {
     const float (*v)[4] = view;
     float a=v[0][0], b=v[0][1], c=v[0][2];
@@ -561,6 +568,8 @@ void port_gfx_copy_disp(int clear)
     f->boot = recorded_loading ? boot_progress : (PortBootProgress){0};
     /* FARM keeps the selected lens tint without emitting light or bloom. */
     f->visor_emission = f->garage.active ? 0.0f : port_game_visor_emission();
+    if (post_camera_view_pending && post_camera_stage == PORT_STAGE_CREDITS)
+        f->visor_emission = 0.85f;
     f->zoid_ground = recorded_zoid_ground;
     f->zoid_footsteps = recorded_zoid_footsteps;
     f->garage.depth_valid = f->garage.valid && post_camera_pending && split != 0;
@@ -741,6 +750,7 @@ void port_gfx_copy_disp(int clear)
     memset(f->post_viewport, 0, sizeof f->post_viewport);
     f->post_camera_valid = !f->garage.active && post_camera_pending && post_camera_view_pending;
     f->post_camera_stage = post_camera_stage;
+    f->focus_distance = f->post_camera_valid ? focus_distance : 0.0f;
     if (post_camera_pending) {
         memcpy(f->post_projection, post_camera_projection, sizeof f->post_projection);
         memcpy(f->post_viewport, post_camera_viewport, sizeof f->post_viewport);

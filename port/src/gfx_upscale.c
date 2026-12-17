@@ -1,6 +1,7 @@
 #include "gfx_upscale_internal.h"
 #include "gfx_device_internal.h"
 #include "gfx_post_internal.h"
+#include "gfx_publish_internal.h"
 #include "gfx_present_internal.h"
 #include "gfx_replay_internal.h"
 
@@ -35,6 +36,7 @@ int get_temporal_inputs(const Frame *f, PortFsrFrame *output)
         return 0;
     const float *projection = NULL;
     const float (*inverse)[4] = NULL;
+    float post_inverse[3][4];
     if (f->garage.valid && f->garage.depth_valid) {
         projection = f->garage.projection;
         inverse = f->garage.inv_view;
@@ -45,6 +47,11 @@ int get_temporal_inputs(const Frame *f, PortFsrFrame *output)
         projection = f->post_projection;
 #endif
         inverse = f->fog_inv_view;
+    } else if (f->post_camera_valid &&
+               fog_camera_inverse(f->post_camera_view, f->post_projection, f->post_viewport, post_inverse)) {
+        /* The credits have a perspective camera but no battle weather frame. */
+        projection = f->post_projection;
+        inverse = post_inverse;
     }
     if (!projection || projection[0] != 0.0f || projection[3] <= 0.0f || projection[5] >= 0.0f)
         return 0;

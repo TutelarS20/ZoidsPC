@@ -416,12 +416,12 @@ static float moon_fill_azimuth(const float key[3])
     return atan2f(key[0], key[2]) + 25.0f * (3.14159265f / 180.0f);
 }
 
-static inline int sky_zi_mode(int preset, int single_cam)
+static inline int sky_zi_mode(int preset, int single_cam, int ending)
 {
     /* The title scene shares the battle sky, so the battle-only gates skip it. */
     if (!PORT_IS_VS3 || !port_config_zi_sky())
         return 0;
-    if (!port_menu_scene_active() && (!g_battle_visual_active || !single_cam))
+    if (!ending && !port_menu_scene_active() && (!g_battle_visual_active || !single_cam))
         return 0;
     if (preset == PORT_DBG_SKY_NIGHT)
         return 2;
@@ -450,21 +450,86 @@ static int sky_preset_forced_arctic(void)
     return cfg.enabled && cfg.preset == PORT_DBG_SKY_ARCTIC;
 }
 
+/* One tick per staff-roll frame, independent of generated presentation frames. */
+static struct {
+    unsigned tick;
+    float daylight, sunset, moon, flash, strike_age, strike_az, strike_seed;
+} credits;
+
+void port_ending_weather_end(void)
+{
+    PortDbgRainFrame dry = {0};
+    port_dbg_menu_publish_rain_frame(&dry);
+    credits.tick = 0;
+    g_frame_sky_storm = 0;
+}
+
+static float credits_ramp(float x, float a, float b)
+{
+    float t = (x - a) / (b - a);
+    if (t < 0)
+        return 0;
+    if (t > 1)
+        return 1;
+    return t * t * (3 - 2 * t);
+}
+static float credits_mix(float d, float s, float n)
+{
+    return credits.daylight * d + credits.sunset * s + credits.moon * n;
+}
+static void credits_weather(const HSD_CObj *camera, PortDbgSkyConfig *cfg)
+{
+    const int rain_enabled = port_config_rain_mode() != 2;
+    float t = (credits.tick % 2520) / 60.f;
+    float elapsed = credits.tick++ / 60.f;
+    credits.moon = credits_ramp(t, 21, 26) - credits_ramp(t, 32, 37);
+    credits.daylight = 1 - credits_ramp(t, 14, 20) + credits_ramp(t, 37, 42);
+    credits.sunset = 1 - credits.moon - credits.daylight;
+    float rain_amount = rain_enabled ? credits_ramp(t, 5, 9) - credits_ramp(t, 12, 16) : 0;
+    int event = t < 9 ? 0 : t < 12 ? 1 : 2;
+    credits.strike_age = t - (event == 0 ? 7.45f : event == 1 ? 9.94f : 13.15f);
+    credits.strike_az = (event == 0 ? 130.f : event == 1 ? 138.f : 123.f) * 0.017453293f;
+    credits.strike_seed = 12.7f + event * 19.3f + floorf(elapsed / 42.f) * 3.7f;
+    credits.flash = rain_amount * (credits_ramp(credits.strike_age, 0, .10f) -
+                                   credits_ramp(credits.strike_age, .23f, .59f));
+    cfg->preset = credits.moon > .5f       ? PORT_DBG_SKY_NIGHT
+                  : credits.daylight > .5f ? PORT_DBG_SKY_CLEAR_DAY
+                                           : PORT_DBG_SKY_SUNSET;
+    cfg->custom_sun = 1;
+    cfg->sun_azim_deg = 142.f + 17.f * cosf(t * 6.2831853f / 42.f);
+    cfg->sun_elev_deg =
+        credits_mix(26, 6, 11) - 15 * (credits_ramp(t, 21, 23.5f) - credits_ramp(t, 23.5f, 26) +
+                                       credits_ramp(t, 32, 34.5f) - credits_ramp(t, 34.5f, 37));
+    cfg->cloud_coverage = credits_mix(.33f, .24f, .16f);
+    g_frame_sky_storm = rain_enabled ? credits_ramp(t, 3, 8) - credits_ramp(t, 13, 18) : 0;
+    PortDbgRainFrame r = {0};
+    r.stage_id = -1;
+    r.time = elapsed;
+    r.intensity = rain_amount;
+    r.wetness = rain_enabled ? credits_ramp(t, 5, 10) - credits_ramp(t, 14, 23) : 0;
+    r.ground_y = -1.0f;
+    for (int i = 0; i < 3; i++) {
+        r.forward[i] = -camera->view_mtx[2][i];
+        r.up[i] = camera->view_mtx[1][i];
+        r.right[i] = camera->view_mtx[0][i];
+        for (int k = 0; k < 3; k++)
+            r.eye[i] -= camera->view_mtx[k][i] * camera->view_mtx[k][3];
+    }
+    r.forward[3] = tanf(camera->projection_param.perspective.fov * 3.14159265f / 360.f);
+    r.tint[0] = .68f;
+    r.tint[1] = .78f;
+    r.tint[2] = .94f;
+    memcpy(r.view, camera->view_mtx, sizeof r.view);
+    GXGetProjectionv(r.projection);
+    GXGetViewportv(r.viewport);
+    port_dbg_menu_publish_rain_frame(&r);
+}
+
+static int publish_camera_sky(void *cam, int single_cam, const HSD_CObj *ending_camera);
+
 int port_dbg_menu_sky_begin_camera(void *cam, int single_cam)
 {
-    PortDbgSkyConfig cfg;
-    PortDbgSkyFrame frame;
-    float fwd[3] = {0}, right[3] = {0}, up[3] = {0};
-    float fov_deg = 60.0f;
-    float tan_half_fov = 0.577350269f;
-    float fog_rgb[3] = {0.6f, 0.75f, 0.9f};
-    float amb_rgb[3] = {0.5f, 0.5f, 0.5f};
-    int has_fog = 0;
-    int preset;
-    const SkyPresetParams *p;
-    unsigned char *fp = (unsigned char *)&frame;
     unsigned long fi;
-
     menu_scene_sky_configure();
 
 #if defined(ENABLE_DEBUG_MENU) || defined(ENABLE_ENHANCED_SKY)
@@ -539,10 +604,22 @@ int port_dbg_menu_sky_begin_camera(void *cam, int single_cam)
     }
 #endif
 
-    for (fi = 0; fi < sizeof(frame); fi++)
-        fp[fi] = 0;
+    return publish_camera_sky(cam, single_cam, 0);
+}
 
-    if ((!g_battle_visual_active && !port_menu_scene_active()) ||
+static int publish_camera_sky(void *cam, int single_cam, const HSD_CObj *ending_camera)
+{
+    PortDbgSkyConfig cfg;
+    PortDbgSkyFrame frame = {0};
+    float fwd[3] = {0}, right[3] = {0}, up[3] = {0};
+    float fov_deg = 60.0f;
+    float tan_half_fov = 0.577350269f;
+    float fog_rgb[3] = {0.6f, 0.75f, 0.9f};
+    float amb_rgb[3] = {0.5f, 0.5f, 0.5f};
+    int has_fog = 0;
+    int preset;
+    const SkyPresetParams *p;
+    if ((!ending_camera && !g_battle_visual_active && !port_menu_scene_active()) ||
         (!single_cam && !port_menu_scene_active()) ||
         !port_dbg_menu_sky_enabled()) {
         port_dbg_menu_publish_sky_frame(&frame);
@@ -560,11 +637,25 @@ int port_dbg_menu_sky_begin_camera(void *cam, int single_cam)
         cfg.cloud_coverage = -1.0f;
         cfg.dynamic_weather = 0;
     }
-    g_frame_sky_storm = sky_storm_for_frame(&cfg);
-    int camera_ok = camera_rt_read_basis(cam, fwd, right, up, &fov_deg);
+    int camera_ok;
+    if (ending_camera) {
+        /* The ending archive owns its camera. The arena has already been purged. */
+        for (int i = 0; i < 3; ++i) {
+            right[i] = ending_camera->view_mtx[0][i];
+            up[i] = ending_camera->view_mtx[1][i];
+            fwd[i] = -ending_camera->view_mtx[2][i];
+        }
+        fov_deg = ending_camera->projection_param.perspective.fov;
+        camera_ok = ending_camera->projection_type == PROJ_PERSPECTIVE;
+        if (camera_ok && cfg.enabled)
+            credits_weather(ending_camera, &cfg);
+    } else {
+        g_frame_sky_storm = sky_storm_for_frame(&cfg);
+        camera_ok = camera_rt_read_basis(cam, fwd, right, up, &fov_deg);
+    }
     if (camera_ok)
         tan_half_fov = tanf(fov_deg * (3.14159265f / 360.0f));
-    const int family = stage_sky_family(nowStage, cfg.preset);
+    const int family = ending_camera ? SKY_UNKNOWN : stage_sky_family(nowStage, cfg.preset);
     if (!cfg.enabled || !camera_ok || family == SKY_NATIVE) {
         port_dbg_menu_publish_sky_frame(&frame);
         return 0;
@@ -600,7 +691,7 @@ int port_dbg_menu_sky_begin_camera(void *cam, int single_cam)
         preset = detect_map_sky_preset(fog_rgb, amb_rgb, has_fog);
     p = &g_sky_presets[preset];
 
-    const int zi_mode = sky_zi_mode(preset, single_cam);
+    const int zi_mode = sky_zi_mode(preset, single_cam, ending_camera != 0);
     const int zi_day = zi_mode == 1 && (preset == PORT_DBG_SKY_CLEAR_DAY || preset == PORT_DBG_SKY_DESERT);
     const StageSky *map = family > SKY_NATIVE ? &stage_skies[family] : 0;
     const int arid = zi_arid_stage(preset);
@@ -608,8 +699,9 @@ int port_dbg_menu_sky_begin_camera(void *cam, int single_cam)
         map = &stage_skies[arid ? SKY_DUNES : SKY_BLUE];
 
     frame.active = 1;
+    frame.paint_light_strength = cfg.sync_lighting ? cfg.light_strength : 0.0f;
     frame.resolved_preset = preset;
-    frame.stage_id = nowStage;
+    frame.stage_id = ending_camera ? -1 : nowStage;
 
     frame.ubo.cam_fwd[0] = fwd[0];
     frame.ubo.cam_fwd[1] = fwd[1];
@@ -628,6 +720,8 @@ int port_dbg_menu_sky_begin_camera(void *cam, int single_cam)
 
     sky_world_sun(&cfg, preset, zi_mode, frame.ubo.sun_dir);
     frame.ubo.sun_dir[3] = p->sun_intensity;
+    if (ending_camera && preset == PORT_DBG_SKY_SUNSET)
+        frame.ubo.sun_dir[3] *= 0.65f;
 
     g_last_sun_dir[0] = frame.ubo.sun_dir[0];
     g_last_sun_dir[1] = frame.ubo.sun_dir[1];
@@ -692,6 +786,32 @@ int port_dbg_menu_sky_begin_camera(void *cam, int single_cam)
         }
     }
 
+    if (ending_camera) {
+        PortDbgSkyUBO *u = &frame.ubo;
+        float storm = g_frame_sky_storm;
+        u->zenith_col[3] = cfg.cloud_coverage + (0.73f - cfg.cloud_coverage) * storm;
+        for (int c = 0; c < 3; c++) {
+#define CLOCK_COLOR(field)                                                                                   \
+    credits_mix(g_sky_presets[1].field[c], g_sky_presets[2].field[c], g_sky_presets[3].field[c])
+            u->zenith_col[c] = CLOCK_COLOR(zenith) * (1 - storm) + (.26f + .05f * c) * storm;
+            u->horizon_col[c] = CLOCK_COLOR(horizon) * (1 - storm) + (.47f + .05f * c) * storm;
+            u->cloud_col[c] = CLOCK_COLOR(cloud_col) * (1 - storm) + (.46f + .04f * c) * storm;
+            u->sun_col[c] = CLOCK_COLOR(sun_col);
+            u->fog_tint[c] = u->ground_col[c] = u->horizon_col[c];
+#undef CLOCK_COLOR
+        }
+        u->lightning[0] = credits.flash;
+        u->lightning[1] = credits.strike_az;
+        u->lightning[2] = credits_ramp(credits.strike_age, .04f, .17f);
+        u->lightning[3] = credits.strike_seed;
+        u->sun_col[3] = credits.moon;
+        u->sun_dir[3] =
+            credits_mix(.85f, .65f, .12f) * (1 - .72f * storm) * credits_ramp(cfg.sun_elev_deg, -4, 4);
+        u->zi[0] = credits.sunset * (1 - storm);
+        u->zi[1] = u->zi[3] == 2.f ? (2.f * credits.moon - 2.f) : credits.daylight * .35f;
+        u->cloud_col[3] = 1.f;
+        u->fog_tint[3] = .08f;
+    }
     port_dbg_menu_publish_sky_frame(&frame);
     return 1;
 }
@@ -761,6 +881,50 @@ static const SkyLightPalette g_sky_light_palettes[PORT_DBG_SKY_PRESET_COUNT] = {
     /* 9: Desert Dusk */
     {{1.00f, 0.76f, 0.46f}, {0.50f, 0.40f, 0.30f}, {0.46f, 0.38f, 0.27f}, {0.80f, 0.64f, 0.36f}}
 };
+
+/* Only touch lights owned by ending.dat. Battle lighting also updates
+   stage and garage state, which must stay independent of the credits. */
+int port_ending_sky(const HSD_CObj *camera, HSD_LObj *lights)
+{
+    if (!publish_camera_sky(0, 1, camera))
+        return 0;
+    PortDbgSkyConfig cfg;
+    port_dbg_menu_get_sky_config(&cfg);
+    if (!cfg.sync_lighting)
+        return 1;
+
+    SkyLightPalette blend;
+    for (int c = 0; c < 3; c++) {
+#define CLOCK_LIGHT(field)                                                                                   \
+    credits_mix(g_sky_light_palettes[1].field[c], g_sky_light_palettes[2].field[c],                          \
+                g_sky_light_palettes[3].field[c])
+        blend.key_rgb[c] = CLOCK_LIGHT(key_rgb) * (1 - .32f * g_frame_sky_storm);
+        blend.amb_rgb[c] = CLOCK_LIGHT(amb_rgb) * (1.3f + .16f * g_frame_sky_storm);
+        blend.fill_rgb[c] =
+            CLOCK_LIGHT(fill_rgb) * (1.25f + .10f * g_frame_sky_storm + credits.flash * (.25f + .16f * c));
+        blend.fog_rgb[c] = CLOCK_LIGHT(fog_rgb);
+#undef CLOCK_LIGHT
+    }
+    const SkyLightPalette *palette = &blend;
+    int key = 1;
+    for (HSD_LObj *l = lights; l; l = l->next) {
+        int ambient = (l->flags & LOBJ_TYPE_MASK) == LOBJ_AMBIENT;
+        const float *rgb = ambient ? palette->amb_rgb : key ? palette->key_rgb : palette->fill_rgb;
+        float gain = 255.f * cfg.light_strength;
+        /* Backlit armour needs extra fill on the camera side. */
+        if (ambient || !key) gain *= 1.f + .3f * credits.sunset;
+        l->color.r = clamp_u8f(rgb[0] * gain);
+        l->color.g = clamp_u8f(rgb[1] * gain);
+        l->color.b = clamp_u8f(rgb[2] * gain);
+        if (!ambient && key) {
+            Vec3 pos = {1000.f * g_last_sun_dir[0], 1000.f * g_last_sun_dir[1], 1000.f * g_last_sun_dir[2]};
+            if (l->position) HSD_LObjSetPosition(l, &pos);
+            key = 0;
+        }
+        l->flags |= LOBJ_DIFF_DIRTY | LOBJ_SPEC_DIRTY;
+    }
+    return 1;
+}
 
 void port_dbg_menu_apply_sky_lighting(void *lobj_head)
 {
@@ -835,7 +999,7 @@ void port_dbg_menu_apply_sky_lighting(void *lobj_head)
     g_last_resolved_preset = preset;
     pal = &g_sky_light_palettes[preset];
     extern s32 sCamNN;
-    const int zi_mode = sky_zi_mode(preset, sCamNN == 1);
+    const int zi_mode = sky_zi_mode(preset, sCamNN == 1, 0);
     const int sand = zi_mode == 1 && zi_arid_stage(preset) &&
                      (preset == PORT_DBG_SKY_CLEAR_DAY || preset == PORT_DBG_SKY_DESERT);
     /* Sand already has a warm albedo. Use a mild ochre tint. */

@@ -230,6 +230,8 @@ static void render_frame_overlay(Frame *f, float alpha, GfxCmd *cmd, unsigned sp
     color.load_op = SDL_GPU_LOADOP_LOAD;
     GfxDepthTarget depth = {0};
     depth.texture = gfx_gpu_sdl_texture(disp_depth);
+    if (f->post_camera_stage == PORT_STAGE_CREDITS)
+        depth.clear_depth = 1.0f; /* The original perspective staff roll tests LEQUAL. */
     depth.load_op = SDL_GPU_LOADOP_CLEAR; /* 2D depth tests against its own draws only */
     depth.store_op = SDL_GPU_STOREOP_STORE;
     GfxPass *pass;
@@ -689,6 +691,13 @@ void render_frame_with_fsr(Frame *f, float alpha, GfxCmd *cmd, GfxTexture *hudle
             if (surface_compare_mode == 4) post_uniform[5] = 0.0f; /* CSM receivers off */
         }
         post_uniform[POST_LOCAL_LIGHTS] = port_config_local_lights();
+        if (efb_depth_sampleable && f->focus_distance > 0.0f && !view) {
+            post_projection(post_uniform, f->post_projection, f->post_viewport, widen);
+            post_uniform[POST_LOCAL_LIGHTS+1] = f->focus_distance;
+#if defined(ENABLE_DEBUG_MENU) || defined(ENABLE_ENHANCED_SKY)
+            if (f->sky.active) post_uniform[POST_LOCAL_LIGHTS+2] = f->sky.ubo.lightning[0];
+#endif
+        }
         if (f->fog_camera_valid && f->blasts[0][3] > 0.0f) {
             for (int i = 0; i < BLAST_LIMIT && f->blasts[i][3] > 0.0f; ++i) {
                 float *blast = post_uniform + POST_BLAST + i*4;

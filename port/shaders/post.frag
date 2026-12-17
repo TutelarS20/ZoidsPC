@@ -54,7 +54,7 @@ layout(std140, set = 3, binding = 0) uniform Post {
     vec4 sky_style;            /* Golden Sunset blend, SSGI strength, heat haze, cloud shade */
     vec4 blast[4]; // world-space centers and ages, in seconds
     vec4 wrecks[16]; // joint positions and stable slot seeds
-    vec4 local_lights; // x enables finite scattering volumes
+    vec4 local_lights; // x enables finite scattering volumes, y = focus distance (0 disables lens), z = lightning
 } post;
 const vec2 poisson[16] = vec2[](
     vec2(-0.94201624,-0.39906216), vec2(0.94558609,-0.76890725),
@@ -783,6 +783,39 @@ vec2 heat_refraction(vec2 uv, float strength) {
     return sample_uv;
 }
 
+// Perspective circle of confusion. Compare reciprocal depths so the
+// distant terrain cannot pull focused armour into the background blur.
+vec3 lens_sample(vec2 uv, float depth, vec3 center, float focus)
+{
+    float z = linear_view_depth(depth, post.projection1, post.viewport1);
+    float ratio = depth >= 1.0 ? 0.0 : focus / max(z, 0.001);
+    float blur = smoothstep(0.18, 0.92, abs(1.0-ratio));
+    // Keep the high-intensity plasma core resolved against the defocused sky.
+    if (depth >= 1.0 && post.local_lights.z > 0.0)
+        blur *= 1.0 - smoothstep(0.38, 0.85, center.g)*min(1.0, 3.0*post.local_lights.z);
+    if (blur < 0.02) return center;
+    vec2 pixel = 1.0 / vec2(textureSize(u_efb, 0));
+    vec2 radius = blur * (post.src_rect.w / pixel.y) * pixel;
+    vec2 radial = (uv - post.src_rect.xy) / post.src_rect.zw - 0.5;
+    vec3 sum = center;
+    vec3 weight = vec3(1.0);
+    for (int i = 0; i < 16; ++i) {
+        vec2 delta = poisson[i] * 0.0042 * radius;
+        vec2 tap = clamp(uv + delta, post.src_rect.xy + pixel*0.5,
+                         post.src_rect.xy + post.src_rect.zw - pixel*0.5);
+        float d = textureLod(u_depth, tap, 0.0).r;
+        float tz = linear_view_depth(d, post.projection1, post.viewport1);
+        float other = d >= 1.0 ? 0.0 : focus / max(tz, 0.001);
+        float w = 1.0 - smoothstep(0.12, 0.42, abs(ratio-other));
+        // Bias opposite sides of the aperture by channel at the frame edges.
+        float fringe = dot(poisson[i], radial) * 0.85;
+        vec3 aperture = w * vec3(1.0+fringe,1.0,1.0-fringe);
+        sum += textureLod(u_efb, tap, 0.0).rgb * aperture;
+        weight += aperture;
+    }
+    return sum / weight;
+}
+
 void main() {
     if (post.params.z > 1.5) {
         // Keep the reprojectable medium and the integrated segment in separate
@@ -851,6 +884,8 @@ void main() {
     blast_resolve(v_uv, scene_uv, fire, rim);
     vec4 scene=texture(u_efb,scene_uv);
     float depth=texture(u_depth,scene_uv).r;
+    if (post.local_lights.y > 0.0)
+        scene.rgb = lens_sample(scene_uv, depth, scene.rgb, post.local_lights.y);
     vec4 cover=texture(u_coverage,scene_uv);
     // Recover the receiver contribution from the already blended EFB.
     // Clamp to the visible range, since GX color targets saturate on additive blends.
@@ -937,6 +972,12 @@ void main() {
             fog.rgb = mix(fog.rgb, fog_p.rgb, w);
         }
         scene.rgb = scene.rgb * fog.a + fog.rgb;
+    }
+    if (post.local_lights.y > 0.0) {
+        // The EFB is already display encoded. Grade lightly in linear space.
+        vec3 linear = pow(max(scene.rgb,vec3(0)), vec3(2.2));
+        vec3 film = vec3(1.7,1.8,1.9)*linear/(1.0+linear);
+        scene.rgb = mix(scene.rgb, pow(film, vec3(1.0/1.8)), 0.24);
     }
     o_color=vec4(scene.rgb*(1.0-fire.a)+fire.rgb+rim,scene.a);
 }

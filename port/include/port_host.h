@@ -128,6 +128,7 @@ void port_gx_dl_cache_clear(void);
 int port_config_garage_fx(void);
 /* Single-camera battle projection for post effects when the weather bridge is absent. */
 void port_gfx_mark_battle(void);
+enum { PORT_STAGE_CREDITS = -2 };
 void port_gfx_mark_loading(void);
 int port_gfx_blast(const float position[3]);
 void port_gfx_set_post_camera(const float projection[7], const float viewport[6]);
@@ -136,6 +137,7 @@ int camera_rt_read_view(const void *cam, float view[3][4]);
 int camera_rt_read_basis(const void *cam, float fwd[3], float right[3], float up[3], float *fov_deg);
 int camera_rt_read_eye(const void *cam, float eye[3]);
 int camera_rt_read_target_y(const void *cam, float *target_y);
+void port_gfx_set_focus_distance(float distance);
 void port_gfx_set_post_camera_view(const float view[3][4], const float projection[7],
                                    const float viewport[6], int stage_id);
 int port_battle_stage_id(void);
@@ -282,6 +284,7 @@ int port_gfx_env_take_refresh_request(void);
 void port_gfx_env_request_refresh(void);
 int port_gfx_env_enabled(void);
 void port_env_draw(void *camera, void *sky, void *lights, void *fog, int single);
+void port_env_draw_credits(void *camera, void *lights, void *fog, void *scenery, void *terrain);
 void port_env_draw_garage(void *camera, void *lights, void *root0, void *root1,
                            const float probe_xyz[3], unsigned asset_epoch, int moving, int pose_key);
 void port_env_battle_end(void);

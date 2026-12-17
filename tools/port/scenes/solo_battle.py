@@ -142,6 +142,12 @@ def check_wins(game, stage, balance, full):
         if stage == 9:
             wait_log(game, "epilogue start", 45)
             time.sleep(4)
+            credits = game.work / "credits.bmp"
+            game.shot(credits)
+            bmp = credits.read_bytes()
+            offset = struct.unpack_from("<I", bmp, 10)[0]
+            assert bmp[:2] == b"BM" and struct.unpack_from("<H", bmp, 28)[0] == 24
+            assert any(bmp[offset:]), "Battle credits rendered an entirely black frame"
             press(game, "START")
             time.sleep(5)
             game.shot(game.work / "rank.bmp")

@@ -6,6 +6,7 @@
 #include "gx_tev.h"
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_game.h"
+#include "../../port/include/port_host.h"
 #endif
 
 #pragma auto_inline off
@@ -104,6 +105,11 @@ void closeLoop_vs3(void (*pump)(void))
             if (((PadStateVS3 *)sPad1)->pressed_start != 0)
                 running = 0;
         } while (running != 0);
+        port_env_battle_end();
+#if defined(ENABLE_DEBUG_MENU) || defined(ENABLE_ENHANCED_SKY)
+        extern void port_ending_weather_end(void);
+        port_ending_weather_end();
+#endif
         clearAscii();
         SetAnimArc2(dspFilter, 0, 5);
         cOn = 1;

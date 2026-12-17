@@ -143,9 +143,61 @@ vec3 zi_debris(vec3 dir, vec3 light, bool night)
 
 vec4 zi_moons(vec3 dir, vec3 primary, float fill_az)
 {
+    // At night the unused dust channel carries the remaining twilight fade.
+    // Static night skies leave it at zero and keep the original framing.
+    float visibility = smoothstep(0.0, 1.0, 1.0 + sky.zi.y);
     vec3 to_sun = zi_az_el(fill_az+radians(93.0), radians(-24.0));
-    vec3 secondary = zi_az_el(fill_az,radians(16.0));
+    vec3 secondary = zi_az_el(fill_az,radians(mix(-5.0,16.0,visibility)));
     vec4 a = zi_ae(dir,primary,to_sun,1.08);
     vec4 b = zi_se(dir,secondary,to_sun);
-    return a + b*(1.0-a.a);
+    return (a + b*(1.0-a.a)) * visibility;
+}
+
+// Project a distant discharge onto a vertical plane fixed in world space.
+// Evaluate it after the cloud cache so each flash lasts only its own frames.
+float zi_bolt_path(float t, float seed)
+{
+    float x = 0.0;
+    float amplitude = 0.016;
+    float p = t * 2.8 + seed;
+    for (int i = 0; i < 6; ++i) {
+        float f = fract(p);
+        vec2 g = fract((floor(p) + vec2(0, 1)) * 0.1031);
+        g *= g + 19.19;
+        g = 2.0 * fract(g * g) - 1.0;
+        float w = f*f*f*(f*(6.0*f-15.0)+10.0);
+        x += amplitude * mix(g.x*f, g.y*(f-1.0), w);
+        amplitude *= 0.54;
+        p = p * 2.08 + 3.7;
+    }
+    return x;
+}
+
+vec3 zi_lightning(vec3 dir, vec4 strike, float transmission)
+{
+    vec2 axis = vec2(sin(strike.y), cos(strike.y));
+    float depth = dot(dir.xz, axis);
+    if (depth < 0.85 || dir.y < 0.0) return vec3(0);
+    vec2 p = vec2(dot(dir.xz, vec2(axis.y, -axis.x)), dir.y) / depth;
+    vec2 q = (p - vec2(0.0, 0.255)) * vec2(10.0, 17.0);
+    float cloud = exp(-dot(q,q)) * (0.10 + 0.19*(1.0-transmission));
+    if (cloud > 0.001) {
+        float detail = zi_moon_noise(p*31.0, strike.w) + 0.5*zi_moon_noise(p*76.0, strike.w);
+        cloud *= 0.65 + 0.5*detail;
+    }
+    vec3 radiance = vec3(0.58,0.80,1.0)*cloud;
+    if (abs(p.x) < 0.20 && strike.z > 0.0) {
+        float top = 0.244;
+        float t = clamp(1.0-p.y/top, 0.0, strike.z);
+        float x = zi_bolt_path(t, strike.w) + 0.012*t*sin(strike.w);
+        float d = length(p - vec2(x, top*(1.0-t)));
+        // A narrow plasma core and two scattering lengths in the rain.
+        float core = exp(-d*d / 0.0000018);
+        float inner = exp(-d*158.0);
+        float mist = exp(-d*24.0);
+        float fade = 1.0 - smoothstep(0.231, 0.258, p.y);
+        radiance += fade * (vec3(4.0)*core + vec3(0.66,0.88,1.00)*inner
+                          + vec3(0.245,0.335,0.43)*mist);
+    }
+    return strike.x * radiance;
 }

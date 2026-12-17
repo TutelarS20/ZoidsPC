@@ -314,7 +314,7 @@ void draw_batches(GfxCmd *cmd, GfxPass *pass, const Frame *f, float alpha, unsig
     struct {
         float params[4], up_view[4], sky_color[4], sky_horizon[4];
         float view[3][4], inv_view[3][4], paint_tune[4][4], drift[DRIFT_LIGHTS][4];
-        float ground[4];
+        float ground[4], sky_fill[4], discharge[4];
     } wet = {0};
     static const float default_paint_tune[4][4] = {
         {1.60f, 0.60f, 0.70f, 0.45f},
@@ -412,6 +412,19 @@ void draw_batches(GfxCmd *cmd, GfxPass *pass, const Frame *f, float alpha, unsig
     const int merge_active = draw_merge_enabled && !draw_merge_blocked();
     float frame_wetness = 0.0f;
 #if defined(ENABLE_DEBUG_MENU) || defined(ENABLE_ENHANCED_SKY)
+    if (replay_env_filter < 0 && replay_shadow_filter < 0 && !f->garage.active &&
+        f->sky.active && f->sky.paint_light_strength > 0.0f && f->post_camera_valid) {
+        const PortDbgSkyUBO *sky = &f->sky.ubo;
+        const float az = sky->lightning[1];
+        for (int c = 0; c < 3; ++c) {
+            wet.sky_fill[c] = 0.65f * sky->horizon_col[c] + 0.35f * sky->zenith_col[c];
+            wet.up_view[c] = f->post_camera_view[c][1];
+            const float *row = f->post_camera_view[c];
+            wet.discharge[c] = row[0]*sinf(az) + row[1]*0.32f + row[2]*cosf(az);
+        }
+        wet.sky_fill[3] = f->sky.paint_light_strength;
+        wet.discharge[3] = sky->lightning[0];
+    }
     if (replay_env_filter < 0 && port_config_gpu_tl() == 1 && f->rain_valid) {
         const PortDbgRainFrame rain_frame = f->rain;
         if (port_config_rain_mode() != 2)
@@ -419,6 +432,7 @@ void draw_batches(GfxCmd *cmd, GfxPass *pass, const Frame *f, float alpha, unsig
         wet.params[1] = rain_frame.time;
         wet.params[2] = rain_frame.intensity;
         wet.ground[0] = rain_frame.ground_roughness_boost;
+        wet.ground[1] = f->post_camera_stage == PORT_STAGE_CREDITS;
         if (replay_shadow_filter < 0 && f->drift.count)
             memcpy(wet.drift, f->drift.lights, sizeof wet.drift);
         memcpy(wet.view, rain_frame.view, sizeof wet.view);
@@ -706,6 +720,9 @@ void draw_batches(GfxCmd *cmd, GfxPass *pass, const Frame *f, float alpha, unsig
                         !batch_is_capture(b) && wet_debug && b->layer == PORT_GFX_LAYER_WORLD &&
                         (wet_debug < 5 || wet_debug_stage) ? (float)wet_debug : 0.0f;
         wet.up_view[3] = b->raw ? 1.0f : 0.0f;
+        wet.ground[2] = wet.sky_fill[3] > 0.0f && b->raw && !batch_is_capture(b) &&
+                        b->kind == PORT_GFX_KIND_ZOID && b->layer == PORT_GFX_LAYER_WORLD &&
+                        ((b->key >> 9) & 3u) == 0;
         if (!state_cache || !have_wet || memcmp(&wet, last_wet, sizeof wet)) {
             gfx_gpu_push_fragment_uniform(cmd, 2, &wet, sizeof wet);
             memcpy(last_wet, &wet, sizeof wet);
