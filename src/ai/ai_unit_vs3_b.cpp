@@ -1188,6 +1188,14 @@ s32 aiActSuspend_EnemySupplement_vs3(s16 index)
 #endif
 
 #ifdef ZOIDS_PORT64
+// Use the same simulation sample as zdLen, even if the target joint has since gone away.
+static s16 flight_distance_vs3(s16 index, s16 target)
+{
+    if ((unsigned)target >= 16) return 9999;
+    const ZoidVs3Ext *state = zoid_vs3(&Zoid[index]);
+    return state ? (s16)(s32)state->horizontal_distances_1f48[target] : 9999;
+}
+
 void aiWepAtck_vs3(s16 index)
 {
     s16 bullet = 0, kind = 0;
@@ -1221,10 +1229,7 @@ void aiWepAtck_vs3(s16 index)
     s16 target = ai_vs3_extra[index].target_ea;
     if (ai_vs3_extra[index].flight_e4 && kind == 2 && special && target != -1 &&
         Tea_aidat[index].fE4 <= aiDat[index].fB6) {
-        /* VS3: unsure: recompute zdLen's cached +1f48 at attack time. */
-        f32 dx = Zoid[index].joint->matrix[0][3] - Zoid[target].joint->matrix[0][3];
-        f32 dz = Zoid[index].joint->matrix[2][3] - Zoid[target].joint->matrix[2][3];
-        if ((s16)(s32)__builtin_sqrtf(dx * dx + dz * dz) < Tea_aidat[index].fEA)
+        if (flight_distance_vs3(index,target) < Tea_aidat[index].fEA)
             aiWepAtckFire(index);
     }
 }
@@ -1259,15 +1264,10 @@ void aiWepChange_vs3(s16 index)
         aiDat[index].f76 = 0;
         return;
     }
-    s16 distance = 9999, bullet = 0, kind = 0;
+    s16 bullet = 0, kind = 0;
     bool special = false;
     s16 target = ai_vs3_extra[index].target_ea;
-    if (target != -1) {
-        // VS3: unsure: reconstruct the VS III-only cached horizontal distance.
-        f32 dx = Zoid[index].joint->matrix[0][3] - Zoid[target].joint->matrix[0][3];
-        f32 dz = Zoid[index].joint->matrix[2][3] - Zoid[target].joint->matrix[2][3];
-        distance = (s16)(s32)__builtin_sqrtf(dx * dx + dz * dz);
-    }
+    const s16 distance = flight_distance_vs3(index,target);
     s8 slot;
     if (aiDat[index].f54 && Tea_aidat[index].fE8 <= aiDat[index].fB6 &&
         aiDat[index].fB6 < Tea_aidat[index].fEC && zdAI_cmpHigh_vs3(index)) {

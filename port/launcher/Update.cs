@@ -14,7 +14,8 @@ using System.Web.Script.Serialization;
 
 internal static class Update
 {
-    const string Repo = "krisis111/ZoidsPC";
+    // Keep both metadata and downloads tied to the repository across renames.
+    const string ReleasesApi = "https://api.github.com/repositories/1497064390/releases/";
     const string Prefix = ".zoids-update-";
     const long MaxDownload = 256L << 20;
     const long MaxExpanded = 768L << 20;
@@ -25,6 +26,7 @@ internal static class Update
     static readonly string[] Folders = { "ui", "scene", "licenses", "_internal" };
 
     public sealed class Asset {
+        public long id { get; set; }
         public string name { get; set; }
         public string digest { get; set; }
         public long size { get; set; }
@@ -49,10 +51,11 @@ internal static class Update
         return order > 0 || (order == 0 && oldAlpha && !alpha);
     }
 
-    static WebResponse Open(string url)
+    static WebResponse Open(string url, string accept)
     {
         var req = (HttpWebRequest)WebRequest.Create(url);
         req.UserAgent = "ZoidsPC-Updater";
+        req.Accept = accept;
         req.Timeout = 15000;
         req.ReadWriteTimeout = 30000;
         var response = req.GetResponse();
@@ -65,7 +68,7 @@ internal static class Update
 
     static Release Latest()
     {
-        using (var response = Open("https://api.github.com/repos/" + Repo + "/releases/latest"))
+        using (var response = Open(ReleasesApi + "latest", "application/vnd.github+json"))
         using (var reader = new StreamReader(response.GetResponseStream()))
             return new JavaScriptSerializer().Deserialize<Release>(reader.ReadToEnd());
     }
@@ -74,16 +77,16 @@ internal static class Update
     {
         string name = "ZoidsPC-" + release.tag_name + "-win64.zip";
         var asset = release.assets.Single(a => a.name == name);
+        if (asset.id <= 0) throw new InvalidDataException("Missing release asset ID");
         if (asset.size <= 0 || asset.size > MaxDownload ||
             !Regex.IsMatch(asset.digest ?? "", @"\Asha256:[0-9a-f]{64}\z"))
             throw new InvalidDataException("Missing release size or SHA-256");
         return asset;
     }
 
-    internal static void Download(string tag, Asset asset, string path)
+    internal static void Download(Asset asset, string path)
     {
-        var url = "https://github.com/" + Repo + "/releases/download/" + tag + "/" + asset.name;
-        using (var response = Open(url))
+        using (var response = Open(ReleasesApi + "assets/" + asset.id, "application/octet-stream"))
         using (var input = response.GetResponseStream())
         using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite))
         using (var sha = SHA256.Create()) {
@@ -177,7 +180,7 @@ internal static class Update
         }
     }
 
-    static void Prepare(Release release, Asset asset)
+    static void Prepare(Asset asset)
     {
         ThreadPool.QueueUserWorkItem(delegate {
             try { if (Console.ReadLine() == "cancel") canceled = true; }
@@ -188,7 +191,7 @@ internal static class Update
         string zip = Path.Combine(work, "release.zip");
         Directory.CreateDirectory(work);
         try {
-            Download(release.tag_name, asset, zip);
+            Download(asset, zip);
             Extract(zip, Path.Combine(work, "new"));
             File.Delete(zip);
             File.Copy(typeof(Update).Assembly.Location, Path.Combine(work, "apply.exe"));
@@ -265,7 +268,7 @@ internal static class Update
             var asset = Package(release);
             if (args[0] == "--check") Console.WriteLine("AVAILABLE " + release.tag_name);
             else if (args[0] == "--prepare" && args.Length == 3 && release.tag_name == args[2])
-                Prepare(release, asset);
+                Prepare(asset);
             else return 1;
             return 0;
         } catch (OperationCanceledException) {

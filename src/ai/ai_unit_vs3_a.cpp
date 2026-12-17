@@ -5,6 +5,8 @@ extern "C" {
 #pragma bool off
 #include "types.h"
 #include "ai_trace.h"
+#include "ai_motion_vs3.h"
+#include "port64/zoidstate_offsets.h"
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_game.h"
 #include "../zoid/zoid_vs3.h"
@@ -124,7 +126,8 @@ typedef struct ZoidState {
     u16 field_1EB0;
     u16 field_1EB2;
     u16 ground_polygon;
-    u8 pad_1D9C[0x50];
+    u8 pad_1D9C[0x4c];
+    s32 field_1F04;
     f32 distances[0x10];
     u8 pad_1E20[0x30];
     f32 target_angles[0x10];
@@ -147,6 +150,7 @@ static_assert(sizeof(((ZoidState *)0)->hip_coobj) == 0xa8, "hip collision object
 static_assert(__builtin_offsetof(ZoidState, field_1E50) == 0x1fcc, "attack status offset");
 static_assert(__builtin_offsetof(ZoidState, field_1E54) == 0x1fd0, "attack status offset");
 static_assert(__builtin_offsetof(ZoidState, field_1E5C) == 0x1fd8, "attack status offset");
+static_assert(__builtin_offsetof(ZoidState, field_1F04) == ZS_1DE8, "speed from zdCalcEpi");
 #endif
 
 extern ZoidState Zoid[16];
@@ -342,6 +346,7 @@ typedef struct TeaAi {
 } TeaAi;
 #ifdef ZOIDS_PORT64
 typedef char TeaAiSizeCheck[sizeof(TeaAi) == 0x160 ? 1 : -1];
+static_assert(__builtin_offsetof(TeaAi, fF2) == 0xF2, "VS III AI speed percentage byte");
 typedef char TeaAiTailOffsetCheck[__builtin_offsetof(TeaAi, vs3_tail_0148) == 0x148 ? 1 : -1];
 #else
 typedef char TeaAiSizeCheck[sizeof(TeaAi) == 0x148 ? 1 : -1];
@@ -484,9 +489,10 @@ static void zdAI_setSpeed_vs3(s32 index, s32 speed)
     if (index < 0 || index >= 16 || !Zoid[index].joint ||
         !Zoid[index].ai || !Zoid[index].anim_data)
         return;
-    s32 base_speed = *(s32 *)(Zoid[index].pad_1D9C + 0x40);
-    *(f32 *)((u8 *)Zoid[index].ai + 0xb0) =
-        (f32)(((double)base_speed / 100.0 * (double) speed) / 100.0);
+    const s32 base_speed = Zoid[index].field_1F04;
+    AI3 *state = (AI3 *)Zoid[index].ai;
+    state->move_speed = (f32)((base_speed / 100.0) * speed / 100.0);
+    AI_TRACE("[ai speed] z=%d base=%d percent=%d speed=%.4f\n", index, base_speed, speed, state->move_speed);
 }
 
 static void aiActFlightZoidHigh_vs3(s16 index)
@@ -622,7 +628,9 @@ void aiPrologue_vs3(s32 index)
         ((u8 *)&Tea_zoiddat[Zoid[index].type])[0x7d2] == 1;
     if (!aiDontMove(index)) {
         zdAI_Run(index, 0);
-        zdAI_setSpeed_vs3(index, Tea_aidat[index].fF2);
+        // BL's shorter profiles have no speed percentage. Keep the initial 1.0 there.
+        if (!PORT_IS_BL_CAMPAIGN)
+            zdAI_setSpeed_vs3(index, Tea_aidat[index].fF2);
     }
 }
 

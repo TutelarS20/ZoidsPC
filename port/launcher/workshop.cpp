@@ -85,7 +85,7 @@ struct GitHub {
                                nullptr, nullptr, 0)};
     Handle host{WinHttpConnect(session.h, L"raw.githubusercontent.com", INTERNET_DEFAULT_HTTPS_PORT, 0)};
     string get(const string &path, size_t limit = max_file) {
-        const string url = "/krisis111/ZoidsPC/main/" + path;
+        const string url = "/TutelarS20/ZoidsPC/main/" + path;
         const std::wstring wide(url.begin(), url.end());
         Handle r(WinHttpOpenRequest(host.h, L"GET", wide.c_str(), nullptr, nullptr, nullptr,
                                     WINHTTP_FLAG_SECURE | WINHTTP_FLAG_REFRESH));
@@ -325,8 +325,8 @@ void Workshop::draw() {
     ImGui::SameLine();
     ImGui::TextColored({.27f,.88f,.86f,1.f},"MOD WORKSHOP");
     ImGui::SameLine();
-    if (ImGui::TextLink("krisis111/ZoidsPC"))
-        SDL_OpenURL("https://github.com/krisis111/ZoidsPC");
+    if (ImGui::TextLink("TutelarS20/ZoidsPC"))
+        SDL_OpenURL("https://github.com/TutelarS20/ZoidsPC");
     ImGui::SetNextItemWidth(215);
     ImGui::InputTextWithHint("##search",port_tr("Search mods"),s.search,sizeof s.search);
     ImGui::SameLine();

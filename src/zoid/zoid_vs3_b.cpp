@@ -536,8 +536,12 @@ s32 ZoidZdCoObj_vs3(ZoidState *zoid, ZoidState *other)
     if (sTouchCube(*(HSD_JObj **)zoid->body_coobj, *(HSD_JObj **)other->body_coobj) == 0) {
         return 0;
     }
-    zoid_vs3(zoid)->contact_flags_1eb4 |= (u16)bitTBL[*((u8 *)other + ZS_1D88)];
-    zoid_vs3(other)->contact_flags_1eb4 |= (u16)bitTBL[*((u8 *)zoid + ZS_1D88)];
+    // The shared bitTBL only covers 14 entries. VS III tracks all 16 Zoid slots.
+    static_assert(__builtin_offsetof(ZoidState, index) == ZS_1D88);
+    if (other->index < 16)
+        zoid_vs3(zoid)->contact_flags_1eb4 |= (u16)(1u << other->index);
+    if (zoid->index < 16)
+        zoid_vs3(other)->contact_flags_1eb4 |= (u16)(1u << zoid->index);
     secondary_hit = 0;
     hit = 0;
     if (zdCoObj(zoid, (CoObjCC *)&other->head_coobj)) {

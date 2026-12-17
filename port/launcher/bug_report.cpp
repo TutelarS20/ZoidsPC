@@ -137,7 +137,7 @@ std::string Report::summary(const CheckLine &windows, const std::vector<CheckLin
 }
 
 std::string Report::issue_url(const std::string &body) const {
-    return "https://github.com/krisis111/ZoidsPC/issues/new?labels=bug&title=" +
+    return "https://github.com/TutelarS20/ZoidsPC/issues/new?labels=bug&title=" +
            encode(std::string("[") + port_tr(categories[category]) + "] " + title) + "&body=" + encode(body);
 }
 

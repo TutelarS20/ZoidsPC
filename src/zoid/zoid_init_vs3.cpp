@@ -17,6 +17,7 @@ void mission_origin(int slot, u8 source, u32 source_id);
 void port_paint_set_instance_ex(int id, const char *model, int owner, float hp_ratio);
 void port_paint_clear_instance(void);
 #include "zoid_vs3.h"
+#include "../ai/ai_motion_vs3.h"
 #if defined(ENABLE_DEBUG_MENU) || defined(PORT_GAME_API)
 #include "../../port/include/port_debug_menu_bridge.h"
 #endif
@@ -546,7 +547,7 @@ extern s32 sCamNN;
 s32 ZoidInit__vs3(ZoidState *zoid, s32 type, s32 usb)
 {
     char path[120];
-    u8 *ai;
+    AI3 *ai;
     void *data;
     HSD_JObj *look;
     ZoidControlData *control;
@@ -782,11 +783,11 @@ s32 ZoidInit__vs3(ZoidState *zoid, s32 type, s32 usb)
     }
     zoid->weapon_mount = -1;
     zoid->selected_weapon_mount = 1;
-    ai = (u8 *)malloc2(0xB8);
+    ai = (AI3 *)malloc2(sizeof(*ai));
     if (ai != 0) {
-        ZeroMemory(ai, 0xB8);
-        *(f32 *)(ai + 0xB0) = 1.0f;
-        *(s32 *)(ai + 0xB4) = 60;
+        ZeroMemory(ai, sizeof(*ai));
+        ai->move_speed = 1.0f;
+        ai->run_timer = 60;
         zoid->ai = (ZoidAIState *)ai;
     }
     u8 *data2;

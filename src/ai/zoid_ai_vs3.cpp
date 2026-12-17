@@ -11,6 +11,7 @@ extern "C" {
 #pragma bool off
 #include "types.h"
 #include "ai_trace.h"
+#include "ai_motion_vs3.h"
 #include "joint.h"
 #include "ground_collision.h"
 
@@ -70,8 +71,7 @@ typedef struct ZoidState {
     u8 target_pending;
     u8 target_slot;
     u8 pad_1D80[0x16];
-    u16 contact_mask;
-    u8 pad_contact[2];
+    u8 pad_contact[4];
     u16 ground_polygon;
     u8 pad_1D9C[0x50];
     f32 distances[0x10];
@@ -103,24 +103,6 @@ static_assert(sizeof(GroundMask) == 4, "ground material layout");
 #endif
 
 extern ZoidState Zoid[16];
-
-typedef struct AI3 {
-    s32 nearest_enemies[16];
-    s32 mode;
-    s32 flags;
-    s32 target_index;
-    f32 destination[3];
-    f32 field_58[3];
-    f32 target_distance;
-    f32 field_68;
-    f32 target_angle;
-    s32 turn_speed;
-    u8 pad_74[4];
-    f32 goal[3];
-    u8 pad_84[0x10];
-    s32 field_94;
-    f32 field_A0;
-} AI3;
 
 extern f64 __frsqrte(f64);
 extern f32 atan2f(f32 y, f32 x);
@@ -213,18 +195,9 @@ extern s32 zdAI_IsAtack(s32 index);
 #include "zoid_ai_vs3_internal.h"
 
 #ifdef ZOIDS_PORT64
-static u32 vs3_run_timer[16];
 unsigned long long ai_log_frame;
 extern void ai_log_summary(s32 index);
 extern void ai_log_range_details(s32 index);
-static void *vs3_run_timer_owner[16];
-static void vs3_sync_run_timer(s32 index)
-{
-    if (vs3_run_timer_owner[index] != Zoid[index].ai) {
-        vs3_run_timer_owner[index] = Zoid[index].ai;
-        vs3_run_timer[index] = 60;
-    }
-}
 #endif
 
 #ifdef ZOIDS_PORT64
@@ -250,7 +223,6 @@ void zdExecAI_vs3(ZoidState *zoid)
     f32 sum;
     f32 t;
     s32 i;
-    f32 measured_distance;
     f32 desired_distance;
 
     if (zoid == (void *)0)
@@ -260,11 +232,7 @@ void zdExecAI_vs3(ZoidState *zoid)
     ai = (AI3 *)zoid->ai;
     if (ai == (void *)0)
         return;
-    s32 slot = (s32)(zoid - Zoid);
-    if (slot >= 0 && slot < 16) {
-        vs3_sync_run_timer(slot);
-        ++vs3_run_timer[slot];
-    }
+    ++ai->run_timer;
     if (zoid->field_1360 != 0) {
         if (zoid->requested_action == 2)
             zoid->requested_action = 0;
@@ -383,10 +351,9 @@ void zdExecAI_vs3(ZoidState *zoid)
         turn = angle;
         len = sLenPoint3dR(d);
         pad0 = 0;
-        ai->field_A0 = len;
+        ai->goal_distance = len;
         len = sLenPoint3dR2_vs3((Vec3 *)d);
-        measured_distance = len;
-        (void)measured_distance;
+        ai->horizontal_goal_distance = len;
         switch (ai->flags & 0xF) {
         case 1:
             len = dist;
@@ -450,8 +417,7 @@ void zdExecAI_vs3(ZoidState *zoid)
             zoid->field_1C58 = angle;
         }
     } else {
-        // VS3: unsure: AI +0xb0 defaults to 1; zdAI_setSpeed is not ported yet.
-        zoid->field_1C54 = 1.0f;
+        zoid->field_1C54 = ai->move_speed;
     }
 }
 #endif
@@ -646,12 +612,11 @@ void zdAI_Run_vs3(s32 index, s32 degrees)
 {
     if (index < 0 || index >= 16 || !Zoid[index].joint || !Zoid[index].ai)
         return;
-    vs3_sync_run_timer(index);
-    if ((s32)vs3_run_timer[index] <= 14)
-        return;
-    vs3_run_timer[index] = 0;
     ZoidState *zoid = &Zoid[index];
     AI3 *ai = (AI3 *)zoid->ai;
+    if (ai->run_timer < 15)
+        return;
+    ai->run_timer = 0;
     goFrom(zoid);
     ai->mode = 3;
     ai->flags = 0;
@@ -827,10 +792,11 @@ f32 zdAI_goY_vs3(s32 index, s32 degrees, f32 distance)
 #ifdef ZOIDS_PORT64
 static s32 chkBossArea_vs3(ZoidState *zoid)
 {
-    // VS3: unsure: VS III's new contact mask is approximated by BL's collision mask.
+    const ZoidVs3Ext *state = zoid_vs3(zoid);
+    if (!state || !state->contact_flags_1eb4) return 0;
     for (s32 i = 0; i < 16; ++i) {
         ZoidState *other = &Zoid[i];
-        if ((zoid->contact_mask & (1u << i)) && other->joint && other->anim_data &&
+        if ((state->contact_flags_1eb4 & (1u << i)) && other->joint && other->anim_data &&
             *(s32 *)((u8 *)other->anim_data + 0x100) != 0 &&
             absv(zoid->target_angles[i]) <= 1.5707963) {
             return 1;
