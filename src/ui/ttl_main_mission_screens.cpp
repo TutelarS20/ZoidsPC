@@ -37,6 +37,7 @@ typedef struct HSD_JObj HSD_JObj;
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_ui_game.h"
 #include "../../port/src/port_game.h"
+#include "../../port/src/localization.h"
 #include "../../port/src/port_main_menu.h"
 #include "../../port/src/port_debug.h"
 #include "../zoid/zoid_vs3.h"
@@ -194,6 +195,7 @@ static inline void HSD_JObjSetScaleXP(HSD_JObj *jobj, const f32 *x)
 void menu_sDispMissionDemoPerson(s16 no)
 {
 #ifdef ZOIDS_PORT64
+    port_story_nameplate(no, nullptr);
     if (PORT_IS_VS3 && !(PORT_IS_BL_CAMPAIGN && bl_demo_portraits_loaded)) {
         menu_sDispMissionDemoPerson_vs3(no);
         return;
@@ -341,6 +343,9 @@ void menu_sDispMissionDemoPerson(s16 no)
     name = GetChild(root, 0, 0, 0, -1, -1);
     if (pic >= 0) {
         putAscJobj(name, 0, (char *)&Tea_persondat[pic]);
+#ifdef ZOIDS_PORT64
+        if (name) port_story_nameplate(no, (char *)&Tea_persondat[pic]);
+#endif
     }
     (void)name;
     (void)name;

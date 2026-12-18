@@ -23,6 +23,7 @@ extern "C" {
 #define TTL_JOBJ_TRANS_Y(j) ((j)->translation.y)
 #include "../../port/src/port_ui_game.h"
 #include "../../port/src/port_game.h"
+#include "../../port/src/localization.h"
 #include "../../port/src/port_main_menu.h"
 #include "../../port/src/port_debug.h"
 #include "../zoid/zoid_vs3.h"
@@ -228,6 +229,7 @@ void menu_sDispMissionDemoPerson_vs3(s16 no)
     name = GetChild(root, 0, 0, 0, -1, -1);
     if (pic >= 0) {
         putAscJobj(name, 0, (char *)&Tea_persondat[pic]);
+        if (name) port_story_nameplate(no, (char *)&Tea_persondat[pic]);
     }
     (void)name;
     (void)name;

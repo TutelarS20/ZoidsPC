@@ -543,7 +543,8 @@ void port_config_menu(MenuArchive *arc)
     const s32 cfg_pc = PORT_IS_VS3 ? 7 : 6;
     const s32 cfg_ctrl = cfg_pc + 1;
     const s32 cfg_mods = cfg_pc + 2;
-    const s32 cfg_exit = cfg_pc + 3;
+    const s32 cfg_cheats = cfg_pc + 3;
+    const s32 cfg_exit = cfg_cheats + 1;
     s32 cursor = cfg_exit, open = -1, row = 0, saved, rows;
 
     crN = -1;
@@ -630,6 +631,14 @@ void port_config_menu(MenuArchive *arc)
                 cursor = 0;
             if (cursor != saved)
                 SeSelectB();
+            continue;
+        }
+        if (open == cfg_cheats) {
+            saved = row;
+            if (sPad1->field_57) row = (row + port_cheat_count() - 1) % port_cheat_count();
+            if (sPad1->field_58) row = (row + 1) % port_cheat_count();
+            if (row != saved) SeSelectB();
+            if (sPad1->pressed_a && port_voice_cheat_unlock(row)) SeRet();
             continue;
         }
         if (open == cfg_mods) {

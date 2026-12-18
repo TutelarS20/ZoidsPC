@@ -54,6 +54,11 @@ static int port_os_font_collect(char *text, f32 x, f32 y, f32 z, f32 width_scale
         }
     }
     western[bytes]=0;
+    const char *body = western;
+    if (box_width > 0 && port_is_story_line(text)) {
+        body = port_story_body(western);
+        if (body != western) --lines;
+    }
     f32 bottom, next, unused;
     if (!port_gx_text_point(0,x,y,z,&r.x0,&r.y0) ||
         !port_gx_text_point(0,x+(box_width>0?box_width:widest),y,z,&r.x1,&unused) ||
@@ -66,7 +71,7 @@ static int port_os_font_collect(char *text, f32 x, f32 y, f32 z, f32 width_scale
     r.mode=translated && port_is_story_line(text) ? PORT_TEXT_STORY : mode;
     r.font=PORT_FONT_BODY;
     port_gx_text_state(&r,1);
-    if (!port_text_collect(&r,western)) return 0;
+    if (!port_text_collect(&r,body)) return 0;
     if (last_width) *last_width=line;
     return 1;
 }

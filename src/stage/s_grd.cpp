@@ -760,6 +760,17 @@ static void StgLoad_vs3(s32 stage, s32 usb)
     }
 }
 
+void StgLoadInfo_vs3(s32 stage)
+{
+    s32 previous = loadingVs1Stage;
+    if (stage >= 110 && stage <= 130) {
+        loadingVs1Stage = 1;
+        stage -= 110;
+    }
+    StgLoad_vs3(stage, 0);
+    loadingVs1Stage = previous;
+}
+
 static s32 LoadStageData2___vs3(s32 stage, s32 usb)
 {
     char sky[40], name[256];

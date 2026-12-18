@@ -2,6 +2,7 @@
 // scene timing, branching, native layout and the game's fallback renderer.
 #include "localization.h"
 #include "port_game.h"
+#include <SDL3/SDL_stdinc.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -22,6 +23,55 @@ char *port_garage_help(void) {
 
 int port_is_story_line(const char *src) {
     return src == menudispwinstr;
+}
+
+// Both portraits are drawn before the message. Only a visible plate can
+// replace a speaker line (a voice off screen may have no portrait at all).
+static const char *plates[2];
+
+void port_story_nameplate(int side, const char *name) {
+    if ((unsigned)side < 2)
+        plates[side] = name;
+}
+
+static int matches_plate(const char *speaker, const char *plate) {
+    if (!SDL_strcasecmp(speaker, plate))
+        return 1;
+    // The BL scripts and the pilot table use different names for these roles.
+    if (!strcmp(plate, "OPERATOR (REPUBLIC)"))
+        return !SDL_strcasecmp(speaker, "Republic operator");
+    if (!strcmp(plate, "OPERATOR(EMPIRE)"))
+        return !SDL_strcasecmp(speaker, "Empire operator") ||
+               !SDL_strcasecmp(speaker, "Imperial operator") ||
+               !SDL_strcasecmp(speaker, "Operador del Imperio");
+    return 0;
+}
+
+const char *port_story_body(const char *line) {
+    const char *end = strchr(line, '\n');
+    if (!end || !end[1])
+        return line;
+    const char *body = end + 1;
+    // Disc lines are space-padded. BL adds a colon, VS III usually does not.
+    while (end > line && (end[-1] == ' ' || end[-1] == ':')) --end;
+    const char *start = line;
+    while (start < end && *start == ' ') ++start;
+    char speaker[96];
+    if (end == start || (size_t)(end - start) >= sizeof speaker)
+        return line;
+    memcpy(speaker, start, end - start);
+    speaker[end - start] = 0;
+    for (int i = 0; i < 2; ++i) {
+        if (!plates[i]) continue;
+        char name[96], label[96];
+        SDL_strlcpy(name, plates[i], sizeof name);
+        size_t n = strlen(name);
+        while (n && name[n-1] == ' ') name[--n] = 0;
+        if (matches_plate(speaker, name) ||
+            !SDL_strcasecmp(speaker, port_model_label(name, label, sizeof label)))
+            return body;
+    }
+    return line;
 }
 
 // Translate after model glyph measurement, keeping the native panel width.

@@ -14,6 +14,7 @@ extern "C" {
 extern u8 IveSave[], IveSaveFlag[];
 extern ModelArchive *dspBP;
 extern u8 *sPad1;
+extern void *mgP;
 extern void *fogG;
 extern struct { u8 pad[0x48]; u32 color; } HSD_VIData;
 void sDispLoadPartsBP(void);
@@ -162,7 +163,17 @@ void camOnWin00_vs3(void *, void *);
 void camOnDie_vs3(Cam3 *camera)
 {
     if (!camera || !camera->cobj || !camera->zoid) return;
-    camOnWin00_vs3(camera, camera->zoid);
+    ZoidState *zoid = camera->zoid;
+    if (mgP) {
+        s32 index = (s8)((u8 *)mgP)[0x3093];
+        if (index >= 0 && index < 16) {
+            // Port Zoid records use a fixed 0x2230-byte stride.
+            ZoidState *candidate = (ZoidState *)((u8 *)Zoid + index * 0x2230);
+            if (candidate->joint)
+                zoid = candidate;
+        }
+    }
+    camOnWin00_vs3(camera, zoid);
 }
 
 extern "C" {

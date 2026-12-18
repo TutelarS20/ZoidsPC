@@ -828,7 +828,7 @@ static int zb_pose_rx(const u8 *data, int length)
 
 static int zb_shots_rx(const u8 *data, int length)
 {
-    if (!data || length < (int)sizeof(ZbShotHeader) || length > (int)sizeof(ZbShotPacket) ||
+    if (!data || length < (int)sizeof(ZbShotHeader) || length > ZOIDS_NET_MAX_PAYLOAD ||
         !combat_active()) return 0;
     ZoidsNetPrepare prepare = {};
     if (!combat_attempt(&prepare) || !prepare.attempt_id) return 0;
@@ -960,7 +960,9 @@ extern "C" void port_net_zoids_send(u32 attempt, u32 tick, int final_frame)
     ZbShotFrame shots = {};
     shots.tick = tick;
     unsigned human_shots = zb_humans_fired;
-    const int active_shots = net_capture_shots(shots.shots, story_combat() ? nullptr : &human_shots, NET_SHOT_POOL, shots.visuals);
+    const bool wide_trails = story_combat() ? net_story_wide_trails() : net_menu_wide_trails();
+    const int active_shots = net_capture_shots(shots.shots, story_combat() ? nullptr : &human_shots,
+                                               NET_SHOT_POOL, shots.visuals, wide_trails);
     squad_trace_projectiles(tick, shots.shots, active_shots);
     zb_trace_shots(attempt, shots, active_shots);
     if (human_shots != zb_humans_fired) {

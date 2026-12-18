@@ -18,7 +18,7 @@ typedef struct {
     Uint64 deadline, challenge;
     NetDelivery from_join;
     unsigned sent, forced_drops;
-    int connected, reported_drop, reported_duplicate;
+    int connected, reported_drop, reported_duplicate, wide_trails;
 } MenuLink;
 
 static struct {
@@ -35,6 +35,14 @@ int net_menu_session_active(void) { return menu.role != NET_OFF; }
 unsigned net_menu_session_player(void) { return menu.player; }
 
 unsigned net_menu_session_players(void) { return menu.players; }
+
+int net_menu_wide_trails(void)
+{
+    if (menu.role != NET_HOST || menu.state != MENU_CONNECTED || !menu.count) return 0;
+    for (unsigned i = 0; i < menu.count; ++i)
+        if (!menu.links[i].wide_trails) return 0;
+    return 1;
+}
 
 unsigned net_menu_session_connected(void)
 {
@@ -72,6 +80,8 @@ static void menu_packet(MenuLink *link, int kind, const uint8_t *data, int len)
     int control = kind != ZOIDS_MSG_HELLO && kind != ZOIDS_MSG_WELCOME &&
                   kind != ZOIDS_MSG_CONFIRM && kind != ZOIDS_MSG_CANCEL;
     // Number before simulated drops. A duplicate retains its original sequence.
+    // Handshake packets have no delivery sequence. Old peers leave this word zero.
+    if (kind == ZOIDS_MSG_CONFIRM && menu.role == NET_JOIN) zoids_put32(buf + 20, 1);
     if (control) zoids_put32(buf + 20, ++link->sequence);
     if (control && menu.debug_loss) {
         unsigned bit = kind == ZOIDS_MSG_PREPARE ? 1u :
@@ -210,7 +220,7 @@ int net_menu_session_launch(void)
     return 1;
 }
 
-static void menu_handshake(MenuLink *link, int kind, uint32_t client, uint32_t host, unsigned assignment)
+static void menu_handshake(MenuLink *link, int kind, uint32_t client, uint32_t host, unsigned assignment, uint32_t features)
 {
     Uint64 now = SDL_GetTicks();
     if (kind == ZOIDS_MSG_HELLO && menu.role == NET_HOST && client && !host) {
@@ -229,6 +239,7 @@ static void menu_handshake(MenuLink *link, int kind, uint32_t client, uint32_t h
     } else if (kind == ZOIDS_MSG_CONFIRM && host == link->host &&
                (link->connected || menu.role == NET_JOIN || now < link->challenge)) {
         if (!link->connected) {
+            link->wide_trails = (features & 1) != 0;
             link->connected = 1;
             link->deadline = now + (menu.version == ZOIDS_SQUAD_VERSION ? MENU_SQUAD_WAIT_MS : MENU_IDLE_MS);
         }
@@ -331,7 +342,7 @@ int net_menu_session_receive(unsigned char *payload, int capacity, int *kind, un
     link = menu_route(from, n == MENU_HEADER && buf[5] == ZOIDS_MSG_HELLO && client && !host);
     if (!link) return NET_UDP_DISCARDED;
     if (buf[5] == ZOIDS_MSG_HELLO || buf[5] == ZOIDS_MSG_WELCOME || buf[5] == ZOIDS_MSG_CONFIRM) {
-        if (n == MENU_HEADER) menu_handshake(link, buf[5], client, host, buf[15]);
+        if (n == MENU_HEADER) menu_handshake(link, buf[5], client, host, buf[15], zoids_get32(buf + 20));
         return NET_UDP_DISCARDED;
     }
     int len = n - MENU_HEADER;

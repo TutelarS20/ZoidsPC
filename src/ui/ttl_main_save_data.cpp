@@ -249,7 +249,13 @@ void ttl_HaveAddHuman(s16 save, s16 person)
 void infoAddZoid(s32 zoid)
 {
     char text[516];
-    // VS3: unsure: the format has Japanese text around its %s field.
+#ifdef ZOIDS_PORT64
+    if (PORT_IS_VS3) {
+        sprintf(text, "New Zoid\r\n%s\r\nis in the shop.\r\n ", Tea_zoiddat[zoid].name);
+        infoStrMsg(text);
+        return;
+    }
+#endif
     sprintf(text, "%s", Tea_zoiddat[zoid].name);
     infoStrMsg(text);
 }

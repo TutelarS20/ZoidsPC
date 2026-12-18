@@ -144,7 +144,7 @@ void menu_sDispBattleGalleryZoidList(void)
     if (port_terminal_ready()) {
         PortSettingZoids list = {};
         list.museum = 1;
-        list.total = IveSave[0].zoid_list_count;
+        list.total = (u8)IveSave[0].zoid_list_count;
         list.first = menusetst[GalleryList];
         list.selected = menusetsl[GalleryList];
         while (list.count < menusetmh[GalleryList] && list.first + list.count < list.total) {
@@ -306,7 +306,7 @@ void menuZoidGallery_InitData(void)
             r->field_1A0F++;
         }
     }
-    if (IveSaveFlag.system_flags[1] || IveSaveFlag.system_flags[2]) {
+    if (port_cheat_all() || IveSaveFlag.system_flags[1] || IveSaveFlag.system_flags[2]) {
         const s16 ids[] = {0x5d, 0xab, 0xac, 0x7f};
         for (s32 i = 0; i < 4; ++i) addZoids_vs3_mode(0, ids[i], 3);
     }
@@ -321,14 +321,15 @@ void menuZoidGallery_InitData(void)
         const s16 ids[] = {0xb8, 0xb9, 0xba, 0xbc};
         for (s32 i = 0; i < 4; ++i) addZoids_vs3_mode(0, ids[i], 3);
     }
-    if (IveSaveFlag.system_flags[49]) addZoids_vs3_mode(0, 0xa9, 3);
-    if (IveSaveFlag.system_flags[48] > 4) {
+    if (port_cheat_all()) addZoids_vs3_mode(0, 45, 3);
+    if (port_cheat_all() || IveSaveFlag.system_flags[49]) addZoids_vs3_mode(0, 0xa9, 3);
+    if (port_cheat_all() || IveSaveFlag.system_flags[48] > 4) {
         addZoids_vs3_mode(0, 0x89, 3); addZoids_vs3_mode(0, 0xa6, 3);
     }
-    if (IveSaveFlag.system_flags[48] > 3) {
+    if (port_cheat_all() || IveSaveFlag.system_flags[48] > 3) {
         addZoids_vs3_mode(0, 0xb3, 3); addZoids_vs3_mode(0, 0xc2, 3);
     }
-    if (IveSaveFlag.system_flags[48] > 2) {
+    if (port_cheat_all() || IveSaveFlag.system_flags[48] > 2) {
         const s16 ids[] = {0xc1, 0xc4, 0xc0, 0xc3};
         for (s32 i = 0; i < 4; ++i) addZoids_vs3_mode(0, ids[i], 3);
     }
@@ -468,7 +469,7 @@ s32 menufncZoidGalleryMenu_vs3(void)
     menusetcl[2] = menusetsl[2] = 0;
     menusetmh[2] = menusetmn[2] = 4;
     menusetcl[3] = menusetsl[3] = 0;
-    menusetmn[3] = IveSave[0].zoid_list_count;
+    menusetmn[3] = (u8)IveSave[0].zoid_list_count;
     menusetmh[3] = menusetmn[3] < 8 ? menusetmn[3] : 8;
     menusetbtanm[7].cur = 0;
     SetAnimArc2((MenuArchive *)menu_bg1p, 0, 0);

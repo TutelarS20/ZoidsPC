@@ -44,6 +44,74 @@ extern "C" {
 #define IveSave (zoids_campaign_native_records())
 #endif
 
+// VS III part IDs grouped by how the model attaches, independent of the
+// weapon's attack type. Linked weapons need the next joint as well.
+// Only regular loadout parts belong here, never special attacks or options.
+enum WeaponSocket { Unknown, Dorsal, SidePair, SideSingle, Front, Tail, Belly, Head };
+
+static WeaponSocket weaponSocket(int part)
+{
+    static const short pairs[] = {
+        2,6,10,13,19,21,29,31,32,45,47,49,54,55,58,60,68,73,75,76,77,
+        80,81,82,84,112,119,120,121,122,127,133,158,166,167,172,176,177,
+        178,179,183,184,185,192,195,242,258,261,263,264,265,267,269,272,
+        273,291,292,298,302,312,316,318,320,405,406,410,421
+    };
+    static const short dorsal[] = {
+        1,3,5,7,9,12,15,16,17,18,20,24,26,27,28,30,34,35,42,48,56,57,
+        61,62,65,67,69,70,71,72,74,78,79,83,85,86,87,90,91,93,94,95,98,
+        107,109,110,111,113,114,115,116,117,126,130,131,138,146,161,163,
+        164,165,171,173,186,187,189,194,196,197,198,199,240,241,245,247,
+        249,254,255,260,268,270,271,274,275,293,295,296,299,300,301,303,
+        304,305,307,308,309,310,311,313,315,319,321,323,419,420,424,448,449
+    };
+    static const short side[] = {8,44,46,64,193,244,256,266,276,322};
+    static const short front[] = {4,11,14,23,25,50,51,53,66,96,97,123,170,243,297,407,409,447};
+    static const short tail[] = {43,59,182,246,288,289};
+    static const short belly[] = {190,238,290};
+    static const short head[] = {22,33,63,141,168,175,188,239,259,294,317,408};
+    for (int id : pairs) if (part == id) return SidePair;
+    for (int id : dorsal) if (part == id) return Dorsal;
+    for (int id : side) if (part == id) return SideSingle;
+    for (int id : front) if (part == id) return Front;
+    for (int id : tail) if (part == id) return Tail;
+    for (int id : belly) if (part == id) return Belly;
+    for (int id : head) if (part == id) return Head;
+    return Unknown;
+}
+
+static WeaponSocket garageSocket(int zoid, int point)
+{
+    if (!port_cheat_weapons() || zoids_campaign_native_active() ||
+        (unsigned)zoid >= 300 || (unsigned)point >= 8) return Unknown;
+    const auto &z = Tea_zoiddat[zoid];
+    const int joint = z.default_parts[10 + point];
+    if ((unsigned)joint >= 28) return Unknown;
+    if (joint == 19) return Head;
+    // Gravity Wolf's single grenade launcher shares a paired side socket.
+    if (z.default_parts[point] == 266) return SidePair;
+    if (joint == 26) return Tail;
+    // Empty factory slots use the first native weapon for that exact point.
+    WeaponSocket kind = weaponSocket(z.default_parts[point]);
+    for (int i = 0; i < 10 && kind == Unknown; ++i)
+        if (z.weapon_points[i] == point) kind = weaponSocket(z.mount_parts[i]);
+    return kind;
+}
+
+const char *port_garage_socket_label(void)
+{
+    switch (garageSocket(IveSave[0].field_15F4, menusetcl[4])) {
+    case Dorsal: return "UPPER MOUNT";
+    case SidePair: return "PAIRED SIDES";
+    case SideSingle: return "SIDE MOUNT";
+    case Front: return "FRONT MOUNT";
+    case Tail: return "TAIL MOUNT";
+    case Belly: return "LOWER MOUNT";
+    case Head: return "HEAD MOUNT";
+    default: return "";
+    }
+}
+
 void menuPartsWepSetListZoid(s16 category, s16 zoid, s16 point)
 {
     s16 i = 0;
@@ -53,6 +121,27 @@ void menuPartsWepSetListZoid(s16 category, s16 zoid, s16 point)
     for (i = 0; i < 450; i++)
         IveSave[0].list_parts[i] = IveSave[0].list_flag[i] = -1;
     IveSave[0].list_count = 0;
+    const WeaponSocket socket = garageSocket(zoid, point);
+    if (socket != Unknown) {
+        auto &save = IveSave[0];
+        for (i = 1; i < 450; ++i) {
+            if (Tea_partsdat[i].category != 1) continue;
+            if (weaponSocket(i) != socket && !(socket == SidePair && i == 266)) continue;
+            // These three models use extra joints beyond the normal socket.
+            if (i == 307 || i == 182 || i == 21) {
+                bool native = Tea_zoiddat[zoid].default_parts[point] == i;
+                for (j = 0; j < 10; ++j)
+                    if (Tea_zoiddat[zoid].weapon_points[j] == point &&
+                        Tea_zoiddat[zoid].mount_parts[j] == i) native = true;
+                if (!native) continue;
+            }
+            // -1 denotes a virtual catalog entry. Prefer real copies for swaps.
+            for (j = 0; j < save.owned_part_count; ++j)
+                if (save.owned_parts[j] == i) { save.list_flag[save.list_count] = j; break; }
+            save.list_parts[save.list_count++] = i;
+        }
+        return;
+    }
     for (i = 0; i < IveSave[0].owned_part_count; i++) {
         if (IveSave[0].owned_parts[i] > 0) {
             OSReport("PARTS List %d %d %s\n", i, IveSave[0].owned_parts[i], Tea_partsdat[IveSave[0].owned_parts[i]].name);
@@ -268,6 +357,7 @@ s32 ttl_ZoidChkWepPoint(s16 zoid, s16 point)
 {
     s16 i = 0;
 
+    if (garageSocket(zoid, point) != Unknown) return 1;
     for (i = 0; i < 10; i++) {
         if (point == Tea_zoiddat[zoid].weapon_points[i])
             return 1;
@@ -279,6 +369,7 @@ s32 ttl_ZoidWepPointPermission(s16 zoid, s16 point)
 {
     s32 ok = 0;
 
+    if (garageSocket(zoid, point) != Unknown) return 1;
     ok = ttl_ZoidChkWepPoint(zoid, point);
     if (ok == 0)
         return 0;
@@ -303,7 +394,7 @@ s16 ttl_ZoidRemoveContractWep(s16 save, s16 slot, s16 point)
         return -1;
     if (point >= 8)
         return -1;
-    if (Tea_zoiddat[zoid].point_flags[point] == 0)
+    if (Tea_zoiddat[zoid].point_flags[point] == 0 && garageSocket(zoid, point) == Unknown)
         return -1;
     part = IveSave[save].zoid_parts[slot][point];
     if (part <= 0)

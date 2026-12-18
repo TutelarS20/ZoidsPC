@@ -108,8 +108,7 @@ void menufnc_MapInfo(s32 mode, s32 map)
     }
 #ifdef ZOIDS_PORT64
     if (PORT_IS_VS3) {
-        // VS3: unsure: param2+0x2ad4 is the stage id; use the port's current map.
-        StgLoad_vs3(GameMode.map);
+        StgLoadInfo_vs3(*(s32 *)(info + 0x2AD4));
     }
 #endif
     OSReport("part = %d \n", IveSave[0].field_1602);

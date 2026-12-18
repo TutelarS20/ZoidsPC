@@ -242,7 +242,7 @@ extern s32 sSetAnim1(void *archive, s32 model, HSD_JObj *joint, s32 animation);
 extern s32 jobjAnim1(HSD_JObj *joint);
 extern s32 TEA_mcLoadFile0(s32 slot, s32 file, s32 record);
 extern s16 MemCardKeepBlock;
-extern void TEA_mcMsgDisp(s32 slot, s32 msg);
+extern void TEA_mcMsgDisp(s32 slot, s16 msg);
 extern s32 TEA_mcSaveFile0(s32 slot, s32 file, s32 record);
 extern void TEA_mcMsg(s32 slot, s32 msg);
 extern void TEA_mcMsgNoChkSlot(s32 slot, s32 msg);

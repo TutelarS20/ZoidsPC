@@ -289,6 +289,7 @@ struct PortFarm {
     int previous_guide[6];
     unsigned guide_tick[6];
     int slot_on;
+    char socket_label[24];
     float slot[2];     /* projected mount point, in 4:3 design coordinates */
     char palette_label[48];
     unsigned char palette_rgb[8][3];

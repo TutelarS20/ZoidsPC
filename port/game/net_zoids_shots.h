@@ -13,39 +13,73 @@ struct ZbShotRecord {
 };
 
 struct ZbShotPacket {
-    static constexpr unsigned capacity = (ZOIDS_NET_MAX_PAYLOAD - sizeof(ZbShotHeader)) / sizeof(ZbShotRecord);
+    // Keep the legacy 38-byte prefix and six bytes per joint for ordinary shots.
+    // Part bit 15 selects the smaller batch size, mask bit 7 selects float coordinates.
+    static constexpr unsigned prefix = sizeof(NetShot) + 6;
+    static constexpr unsigned room = ZOIDS_NET_MAX_PAYLOAD - sizeof(ZbShotHeader);
+    static constexpr unsigned capacity = room / (prefix + 7 * 6);
+    static constexpr unsigned wide_capacity = room / (prefix + 7 * 12);
     ZbShotHeader header;
+    bool wide_batch;
     ZbShotRecord records[capacity];
 
-    static unsigned parts(unsigned total) { return total ? (total + capacity - 1) / capacity : 1; }
-    unsigned offset() const { return header.part * capacity; }
+    static unsigned parts(unsigned total, bool wide = false) {
+        unsigned n = wide ? wide_capacity : capacity;
+        return total ? (total + n - 1) / n : 1;
+    }
+    unsigned offset() const { return header.part * (wide_batch ? wide_capacity : capacity); }
     unsigned count() const {
         unsigned left = header.total - offset();
-        return left < capacity ? left : capacity;
+        unsigned n = wide_batch ? wide_capacity : capacity;
+        return left < n ? left : n;
     }
-    // Keep fixed slot ranges for out-of-order assembly. Omit unused trail
-    // coordinates from each record, independently of all earlier packets.
-    static constexpr unsigned prefix = sizeof(ZbShotRecord) - sizeof(ZbShotVisual::offset);
+    // A long trail need not force extra datagrams if there is still room in its part.
+    static bool needs_small_batches(const ZbShotVisual *visuals, unsigned total) {
+        for (unsigned base = 0; base < total; base += capacity) {
+            unsigned bytes = 0;
+            for (unsigned i = base; i < total && i < base + capacity; ++i) {
+                const auto &v = visuals[i];
+                bytes += prefix + __builtin_popcount(v.mask) * (v.wide ? 12u : 6u);
+            }
+            if (bytes > room) return true;
+        }
+        return false;
+    }
     int encode(u8 *wire) const {
-        memcpy(wire, &header, sizeof header);
-        unsigned pos = sizeof header;
+        ZbShotHeader h = header;
+        if (wide_batch) h.part |= 0x8000;
+        memcpy(wire, &h, sizeof h);
+        unsigned pos = sizeof h;
         for (unsigned i = 0; i < count(); ++i) {
             const auto &r = records[i];
+            const auto &v = r.visual;
+            if (pos + prefix + __builtin_popcount(v.mask) * (v.wide ? 12u : 6u) > ZOIDS_NET_MAX_PAYLOAD)
+                return 0;
             memcpy(wire + pos, &r, prefix);
+            if (v.wide) wire[pos + prefix - 1] |= 0x80;
             pos += prefix;
             for (int j = 0; j < 7; ++j) {
-                if (!(r.visual.mask & (1u << j))) continue;
-                memcpy(wire + pos, r.visual.offset[j], sizeof r.visual.offset[j]);
-                pos += sizeof r.visual.offset[j];
+                if (!(v.mask & (1u << j))) continue;
+                if (v.wide) {
+                    memcpy(wire + pos, v.point[j], 12);
+                    pos += 12;
+                } else {
+                    short steps[3];
+                    for (int k = 0; k < 3; ++k) steps[k] = (short)v.point[j][k];
+                    memcpy(wire + pos, steps, 6);
+                    pos += 6;
+                }
             }
         }
         return pos;
     }
 
     bool decode(const u8 *wire, unsigned len) {
-        if (!wire || len < sizeof header || len > sizeof *this) return false;
+        if (!wire || len < sizeof header || len > ZOIDS_NET_MAX_PAYLOAD) return false;
         memcpy(&header, wire, sizeof header);
-        if (header.total > NET_SHOT_POOL || header.part >= parts(header.total)) return false;
+        wide_batch = (header.part & 0x8000) != 0;
+        header.part &= 0x7fff;
+        if (header.total > NET_SHOT_POOL || header.part >= parts(header.total, wide_batch)) return false;
         unsigned pos = sizeof header;
         for (unsigned i = 0; i < count(); ++i) {
             auto &r = records[i];
@@ -53,19 +87,31 @@ struct ZbShotPacket {
             r = {};
             memcpy(&r, wire + pos, prefix);
             pos += prefix;
-            if (!r.visual.valid()) return false;
+            auto &v = r.visual;
+            v.wide = v.mask >> 7;
+            v.mask &= 0x7f;
+            if (!v.valid()) return false;
             for (int j = 0; j < 7; ++j) {
-                if (!(r.visual.mask & (1u << j))) continue;
-                if (pos + sizeof r.visual.offset[j] > len) return false;
-                memcpy(r.visual.offset[j], wire + pos, sizeof r.visual.offset[j]);
-                pos += sizeof r.visual.offset[j];
+                if (!(v.mask & (1u << j))) continue;
+                if (v.wide) {
+                    if (pos + 12 > len) return false;
+                    memcpy(v.point[j], wire + pos, 12);
+                    pos += 12;
+                    for (float x : v.point[j]) if (!__builtin_isfinite(x)) return false;
+                } else {
+                    if (pos + 6 > len) return false;
+                    short steps[3];
+                    memcpy(steps, wire + pos, 6);
+                    pos += 6;
+                    for (int k = 0; k < 3; ++k) v.point[j][k] = steps[k];
+                }
             }
         }
         return pos == len;
     }
 };
-static_assert(ZbShotPacket::capacity * 31 >= NET_SHOT_POOL, "assembly mask");
-static_assert(sizeof(ZbShotPacket) <= ZOIDS_NET_MAX_PAYLOAD);
+static_assert(ZbShotPacket::wide_capacity * 31 >= NET_SHOT_POOL, "assembly mask");
+static_assert(__builtin_offsetof(ZbShotRecord, visual.mask) + 1 == ZbShotPacket::prefix);
 
 struct ZbShotFrame {
     u32 tick;
@@ -75,15 +121,16 @@ struct ZbShotFrame {
     void send(u32 attempt, unsigned total,
               void (*send_packet)(const u8 *, int, int) = net_menu_session_send) const {
         ZbShotPacket packet;
+        packet.wide_batch = packet.needs_small_batches(visuals, total);
         packet.header = {attempt, tick, (u16)total, 0};
-        for (; packet.header.part < packet.parts(total); ++packet.header.part) {
+        for (; packet.header.part < packet.parts(total, packet.wide_batch); ++packet.header.part) {
             for (unsigned i = 0; i < packet.count(); ++i) {
                 const unsigned j = packet.offset() + i;
                 packet.records[i] = {shots[j], visuals[j]};
             }
-            u8 wire[sizeof packet];
+            u8 wire[ZOIDS_NET_MAX_PAYLOAD];
             const int length = packet.encode(wire);
-            send_packet(wire, length, ZOIDS_MSG_SHOTS);
+            if (length) send_packet(wire, length, ZOIDS_MSG_SHOTS);
         }
     }
 };
@@ -91,8 +138,9 @@ struct ZbShotFrame {
 struct ZbShotAssembly {
     ZbShotFrame frame;
     unsigned mask, total;
+    bool wide_batch;
 
-    bool complete() const { return mask == (1u << ZbShotPacket::parts(total)) - 1; }
+    bool complete() const { return mask == (1u << ZbShotPacket::parts(total, wide_batch)) - 1; }
 
     bool accept(const ZbShotPacket &packet) {
         const auto &h = packet.header;
@@ -101,9 +149,10 @@ struct ZbShotAssembly {
             frame.tick = h.tick;
             mask = 0;
             total = h.total;
+            wide_batch = packet.wide_batch;
             if (total < NET_SHOT_POOL) frame.shots[total] = {};
         }
-        if (total != h.total || (mask & bit)) return false;
+        if (total != h.total || wide_batch != packet.wide_batch || (mask & bit)) return false;
         for (unsigned i = 0; i < packet.count(); ++i) {
             frame.shots[packet.offset() + i] = packet.records[i].shot;
             frame.visuals[packet.offset() + i] = packet.records[i].visual;

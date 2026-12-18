@@ -779,6 +779,7 @@ void port_farm_publish_screen(s32 screen)
     }
     if (screen == 1 && port_setting_slot_on) {
         f.slot_on = 1;
+        strcpy(f.socket_label, port_garage_socket_label());
         f.slot[0] = port_setting_slot[0];
         f.slot[1] = port_setting_slot[1];
     }

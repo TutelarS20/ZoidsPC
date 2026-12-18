@@ -5,6 +5,7 @@ extern "C" {
 #include "zoid_internal.h"
 #include "game_mode.h"
 #include "ground_collision.h"
+#include "../../include/port64/zoidstate_offsets.h"
 #ifdef ZOIDS_PORT64
 #include "../../port/src/net_zoids_campaign.h"
 #include "../../port/src/mod/mod_api.h"
@@ -113,6 +114,7 @@ typedef struct AnimDataE {
 #ifdef ZOIDS_PORT64
 static_assert(__builtin_offsetof(ZoidState, armor) == ZS_1DE4, "farm defense");
 static_assert(__builtin_offsetof(ZoidState, field_1F04) == ZS_1DE8, "farm speed");
+static_assert(__builtin_offsetof(ZoidState, field_20F8) == ZS_1F94, "farm BP");
 #endif
 void zdCalcEpi(ZoidState *zoid)
 {

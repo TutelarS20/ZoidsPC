@@ -1418,8 +1418,8 @@ s32 menufncZoidBattle_BattleMenuShop_impl(bool vs3)
                 }
                 if (change == 1) {
                     if (IveSave[0].field_15F4 != -1) {
-                        ZoidSetAnim(&Zoid[0], 0x67);
                         ZoidInit(Zoid, IveSave[0].field_15F4);
+                        ZoidSetAnim(&Zoid[0], 0x67);
                     }
                     ttl_WeaponAllMount(IveSave[0].zoid_slot);
                     if (menumodeShop == 1) {

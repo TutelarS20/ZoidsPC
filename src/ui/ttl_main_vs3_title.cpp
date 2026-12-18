@@ -38,6 +38,10 @@ extern GameModeState GameMode;
 extern char *getenv(const char *name);
 extern HSD_JObj *GetChild(HSD_JObj *joint, s32 a, s32 b, s32 c, s32 d, s32 e);
 extern s32 menudispyesnoflag;
+extern MenuArchive *menu_yesnop;
+extern s16 menusaveloadslot;
+extern void TEA_mcMsgDisp(s32 slot, s16 message);
+extern void clrYesNoMsg(void);
 extern YesNoAnim menudispyesnoanm;
 extern u8 menuZoidBattleModeSingleTeam;
 extern PadState * sPad1;
@@ -1250,7 +1254,10 @@ done:
         if (ttlMenuSystemCardLoad() == 1) {
             memcpy(IveSaveFlag.system_flags, IveSaveFlagBak.system_flags, 0x32);
             menuZoidBattle_NonSaveData_InitData();
+            if (menu_yesnop) TEA_mcMsgDisp(menusaveloadslot, 0x478);
             ttlMenuSystemMemCardSaveNoMSg();
+            menudispyesnoflag = 0;
+            clrYesNoMsg();
         } else {
             memcpy(IveSaveFlag.system_flags, IveSaveFlagBak.system_flags, 0x32);
             menuZoidBattle_NonSaveData_InitData();

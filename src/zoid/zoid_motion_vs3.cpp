@@ -1109,9 +1109,8 @@ void ZoidZdAll_vs3(void)
         if (zoid->joint != 0) {
             u16 polygon;
             zdColPosY(zoid->position, &polygon);
-            // VS3: unsure: match the existing port's mapping of saved position 1ebc.
             if (polygon == 0xffff)
-                for (j = 0; j < 3; ++j) zoid->position[j] = zoid->field_1C24[j];
+                for (j = 0; j < 3; ++j) zoid->position[j] = zoid_vs3(zoid)->safe_position_1ebc[j];
         }
     }
 }

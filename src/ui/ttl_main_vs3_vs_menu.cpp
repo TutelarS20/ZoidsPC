@@ -12,6 +12,7 @@ extern "C" {
 #define NULL ((void *)0)
 
 #include "game_save.h"
+#include "vs3_pilot_roster.h"
 #include "ttl_internal.h"
 #include "../../port/src/port_vanilla_config.h"
 #include "joint.h"
@@ -28,6 +29,7 @@ extern "C" {
 #include "../../port/src/port_debug.h"
 #include "../../port/src/net_zoids_rewards.h"
 #include "../zoid/zoid_vs3.h"
+#include "../../include/port64/zoidstate_offsets.h"
 #include "ttl_main_vs3_internal.h"
 
 extern void OSReport(const char *format, ...);
@@ -207,11 +209,11 @@ void menuZoidVS_NonSaveData_InitData_vs3(s16 side)
         addZoidsCustm(side, 0xB9);
         addZoidsCustm(side, 0xBA);
     }
-    if (IveSaveFlag.system_flags[48] > 4)
+    if (port_cheat_all() || IveSaveFlag.system_flags[48] > 4)
         addZoidsCustm(side, 0x89);
-    if (IveSaveFlag.system_flags[48] > 3)
+    if (port_cheat_all() || IveSaveFlag.system_flags[48] > 3)
         addZoidsCustm(side, 0xC2);
-    if (IveSaveFlag.system_flags[48] > 2)
+    if (port_cheat_all() || IveSaveFlag.system_flags[48] > 2)
         addZoidsCustm(side, 0xC4);
     // VS presets can use different IDs and stats from their catalog originals.
     // Offer each missing base once, reserving space for every variant first.
@@ -250,7 +252,7 @@ void menuZoidVS_NonSaveData_InitData_vs3(s16 side)
     }
     for (i = 0; i < IveSave[side].owned_zoid_count; i++)
         ttl_IveSaveSetZoidDefParts(side, i, IveSave[side].owned_zoids[i]);
-    if (IveSaveFlag.system_flags[1]) {
+    if (port_cheat_all() || IveSaveFlag.system_flags[1]) {
         ttl_HaveAddHuman_vs3(side, 0x48, 3);
         ttl_HaveAddHuman_vs3(side, 0x4A, 3);
         ttl_HaveAddHuman_vs3(side, 0x4C, 3);
@@ -721,14 +723,14 @@ s32 chkCstmBP(s32 player, s32 slot)
         return 0;
     }
     zoid = (ZoidState *)&((ZoidStateV2 *)Zoid)[player];
-    if (ZF(zoid, s32, 0x40) == 0) {
-        ZF(zoid, s32, 0x40) = 1;
+    if (ZF(zoid, void *, ZS_0040) == 0) {
+        ZF(zoid, void *, ZS_0040) = (void *)1;
     }
     zdCalcFarm(zoid, player, slot, 0);
-    if (ZF(zoid, s32, 0x40) == 1) {
-        ZF(zoid, s32, 0x40) = 0;
+    if (ZF(zoid, void *, ZS_0040) == (void *)1) {
+        ZF(zoid, void *, ZS_0040) = 0;
     }
-    if (limit < ZF(zoid, s32, 0x20F8)) {
+    if (limit < ZF(zoid, s32, ZS_1F94)) {
         return 1;
     }
     return 0;
@@ -744,14 +746,14 @@ s32 chkMapBP(s32 player)
         return 0;
     }
     zoid = (ZoidState *)&((ZoidStateV2 *)Zoid)[player];
-    if (ZF(zoid, s32, 0x40) == 0) {
-        ZF(zoid, s32, 0x40) = 1;
+    if (ZF(zoid, void *, ZS_0040) == 0) {
+        ZF(zoid, void *, ZS_0040) = (void *)1;
     }
     zdCalcFarm(zoid, player, -1, -2);
-    if (ZF(zoid, s32, 0x40) == 1) {
-        ZF(zoid, s32, 0x40) = 0;
+    if (ZF(zoid, void *, ZS_0040) == (void *)1) {
+        ZF(zoid, void *, ZS_0040) = 0;
     }
-    if (limit < ZF(zoid, s32, 0x20F8)) {
+    if (limit < ZF(zoid, s32, ZS_1F94)) {
         return 1;
     }
     return 0;
@@ -785,13 +787,8 @@ void ttl_HaveSortHuman_vs3(s16 save)
     s16 j = 0;
     s8 tmp = 0;
 
-    for (i = 0; i < IveSave[save].person_count; i++) {
-        if (IveSave[save].persons[i] < 0 || IveSave[save].persons[i] >= 120) {
-            IveSave[save].persons[i] = IveSave[save].persons[IveSave[save].person_count - 1];
-            IveSave[save].persons[IveSave[save].person_count - 1] = -1;
-            IveSave[save].person_count--;
-        }
-    }
+    if (save < 0 || save >= 9) return;
+    vs3_compact_pilots(&IveSave[save]);
     for (j = 0; j < IveSave[save].person_count; j++) {
         for (i = 0; i < IveSave[save].person_count - 1; i++) {
             if (IveSave[save].persons[i + 1] < IveSave[save].persons[i]) {

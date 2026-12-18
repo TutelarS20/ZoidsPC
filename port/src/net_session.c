@@ -23,7 +23,11 @@ static unsigned char header[HEADER] = {'Z','L','A','N',VERSION};
 
 /* The connection survives menus. Expose a combat role only while playing,
    so the host retains native input and saves during story screens. */
-static int story, playing, from_menu;
+// Optional, header-only announcement. Older hosts ignore unknown message kinds.
+enum { STORY_WIDE_TRAILS = 12 };
+static int story, playing, from_menu, wide_trails;
+static void control(int kind);
+int net_story_wide_trails(void) { return story && paired && wide_trails; }
 int net_story_from_menu(void) { return from_menu; }
 void net_story_enable(void) { story = 1; }
 int net_story_paired(void) { return story && paired; }
@@ -32,6 +36,7 @@ int net_story_role(void) { return story ? role : NET_OFF; }
 void net_story_set_playing(int active)
 {
     playing = active;
+    if (active && paired && story && role == NET_JOIN) control(STORY_WIDE_TRAILS);
     peer_deadline = 0;
 }
 int net_role(void) { return story && !playing ? NET_OFF : role; }
@@ -98,6 +103,10 @@ int net_receive_message(unsigned char *payload, int capacity, int *kind)
                    !memcmp(header+6, buf+6, 4)) {
             memcpy(header+10, buf+10, 4);
             paired = 1;
+            if (story) control(STORY_WIDE_TRAILS);
+        } else if (paired && story && role == NET_HOST && n == HEADER &&
+                   buf[5] == STORY_WIDE_TRAILS && !memcmp(header+6, buf+6, 8)) {
+            wide_trails = 1;
         } else if (paired &&
                    (buf[5] == DATA || buf[5] == MISSION_DATA ||
                     (buf[5] == MISSION_SHOTS && role == NET_JOIN && net_mission_active()) ||
@@ -185,7 +194,7 @@ void net_story_disconnect(void)
 {
     if (!story) return;
     net_udp_close();
-    from_menu = story = playing = coop = role = paired = rejected = 0;
+    wide_trails = from_menu = story = playing = coop = role = paired = rejected = 0;
     peer_deadline = retry = deadline = 0;
     memset(&peer, 0, sizeof peer);
     memset(header + 5, 0, HEADER - 5);

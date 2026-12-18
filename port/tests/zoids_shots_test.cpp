@@ -8,7 +8,7 @@ using u32 = uint32_t;
 #include "../src/net_internal.h"
 #include "../game/net_zoids_shots.h"
 
-static ZbShotPacket packets[NET_SHOT_POOL / ZbShotPacket::capacity + 1];
+static ZbShotPacket packets[NET_SHOT_POOL / ZbShotPacket::wide_capacity + 1];
 static unsigned sent, bytes;
 
 void net_menu_session_send(const unsigned char *data, int length, int kind)
@@ -32,7 +32,7 @@ int main()
         source.shots[i].id = 256 + i;
         auto &v = source.visuals[i];
         v.mask = i % 3 == 0 ? 127 : i % 3 == 1 ? 0x41 : 0;
-        if (v.mask) v.offset[6][2] = -100 - (int)i;
+        if (v.mask) v.point[6][2] = -100 - (int)i;
         source.visuals[i].hit = i;
     }
     ZbShotVisual bad = {};
@@ -75,6 +75,58 @@ int main()
         assert(receiver.complete());
         assert(!memcmp(source.visuals, receiver.frame.visuals, sizeof source.visuals));
     }
+
+    // Same shot as the campaign regression: the last joint is 516.549 units behind.
+    const float origin[3] = {-205.042572f, 131.418411f, -381.15979f};
+    ZbShotVisual long_tail = {};
+    long_tail.mask = 15;
+    long_tail.point[3][2] = 135.389511f;
+    auto legacy = long_tail;
+    legacy.capture(origin, false);
+    assert(!legacy.wide && legacy.point[3][2] == 32767);
+    long_tail.capture(origin, true);
+    assert(long_tail.wide && long_tail.position(3, 2, origin[2]) == 135.389511f);
+    assert(legacy.position(3, 2, origin[2]) == origin[2] + 32767.f / 64.f);
+    ZbShotVisual normal = {};
+    normal.mask = 1;
+    normal.point[0][0] = -512.f;
+    normal.point[0][1] = 32767.f / 64.f;
+    const float zero[3] = {};
+    normal.capture(zero, true);
+    assert(!normal.wide && normal.point[0][0] == -32768 && normal.point[0][1] == 32767);
+    for (auto &v : source.visuals) v = normal;
+    source.visuals[0] = long_tail;
+    sent = bytes = 0;
+    ++source.tick;
+    source.send(1, ZbShotPacket::capacity);
+    assert(sent == 1 && !packets[0].wide_batch);
+    assert(receiver.accept(packets[0]) && receiver.complete());
+    assert(receiver.frame.visuals[0].position(3, 2, origin[2]) == 135.389511f);
+    assert(!receiver.frame.visuals[1].wide);
+
+    // Every shot has seven distant joints, including negative coordinates.
+    for (auto &v : source.visuals) {
+        v = {};
+        v.mask = 127;
+        v.point[6][0] = -17334.0879f;
+        v.capture(zero, true);
+    }
+    sent = bytes = 0;
+    ++source.tick;
+    source.send(1, NET_SHOT_POOL);
+    assert(sent == ZbShotPacket::parts(NET_SHOT_POOL, true));
+    for (unsigned i = sent; i-- > 0;) {
+        assert(packets[i].wide_batch && receiver.accept(packets[i]));
+        assert(!receiver.accept(packets[i]));
+        assert(receiver.complete() == (i == 0));
+    }
+    assert(!memcmp(source.visuals, receiver.frame.visuals, sizeof source.visuals));
+    u8 wire[ZOIDS_NET_MAX_PAYLOAD];
+    int size = packets[0].encode(wire);
+    float invalid = __builtin_nanf("");
+    memcpy(wire + sizeof(ZbShotHeader) + ZbShotPacket::prefix, &invalid, sizeof invalid);
+    ZbShotPacket malformed;
+    assert(!malformed.decode(wire, size));
 
     // Lose a part. The next tick must not publish data from the lost frame.
     ++source.tick;

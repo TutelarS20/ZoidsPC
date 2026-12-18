@@ -150,8 +150,8 @@ int zb_projectile_present(Missile3 *m, const float from[3], const float to[3],
             if (!joint || !(latest->mask & (1u << j))) continue;
             __builtin_memcpy(joint->matrix, m->matrix, sizeof joint->matrix);
             for (int k = 0; k < 3; ++k) {
-                const float b = to[k] + latest->offset[j][k] / 64.f;
-                const float a = (prior->mask & (1u << j)) ? from[k] + prior->offset[j][k] / 64.f : b;
+                const float b = latest->position(j, k, to[k]);
+                const float a = (prior->mask & (1u << j)) ? prior->position(j, k, from[k]) : b;
                 joint->matrix[k][3] = m->beam_positions[j][k] = sLiner(b, a, t);
             }
             sGlobal2Local(joint);

@@ -35,7 +35,6 @@ void getWarn_vs3(f32 *position, f32 *out);
 extern "C" void getWarn(f32 *position, f32 *out);
 struct WeaponState3;
 void sWeaponSetCounter_vs3(s32 index);
-void sWeaponSightCom_vs3(WeaponState3 *weapon);
 extern "C" void zdGetDeadPoly_vs3(void *zoid, f32 *position);
 void zdGrBallMovePoly_vs3(ZoidState *zoid, u16 polygon, Vec3 *movement, s32 *count, s32 mode);
 u16 *zdColPosTBL_vs3(HSD_JObj *joint);

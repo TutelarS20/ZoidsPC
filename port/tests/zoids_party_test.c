@@ -129,6 +129,7 @@ static void loopback(const char *exe, unsigned guests)
     }
     assert(net_menu_session_status() == MENU_CONNECTED && repeated == (1u << guests) - 1);
     assert(net_menu_session_players() == guests + 1);
+    assert(net_menu_wide_trails());
     assert(!net_menu_session_launch());
     net_menu_session_send(NULL, 0, ZOIDS_MSG_HEARTBEAT);
     for (unsigned i = 0; i < guests; ++i) {

@@ -37,12 +37,34 @@ struct NetShot {
 struct ZbShotVisual {
     unsigned short hit, frame16;
     unsigned char clip, mask;
-    short offset[7][3]; // Joint positions relative to the projectile in 1/64 units.
-    bool valid() const { return clip <= 1 && mask < 128 && (!mask || (mask & 1)); }
+    unsigned short wide;
+    // Compact records keep exact signed 1/64 steps. Wide records use world coordinates.
+    float point[7][3];
+    bool valid() const { return clip <= 1 && mask < 128 && (!mask || (mask & 1)) && (!wide || mask); }
+    float position(int j, int k, float origin) const {
+        return wide ? point[j][k] : origin + point[j][k] / 64.f;
+    }
+    void capture(const float origin[3], bool allow_wide) {
+        for (int j = 0; allow_wide && j < 7; ++j) {
+            if (!(mask & (1u << j))) continue;
+            for (int k = 0; k < 3; ++k) {
+                float x = (point[j][k] - origin[k]) * 64.f;
+                if (x > 32767 || x < -32768) { wide = 1; return; }
+            }
+        }
+        for (int j = 0; j < 7; ++j) {
+            if (!(mask & (1u << j))) continue;
+            for (int k = 0; k < 3; ++k) {
+                float x = (point[j][k] - origin[k]) * 64.f;
+                point[j][k] = x >= 32767 ? 32767 : x <= -32768 ? -32768 :
+                              x > 0 ? (int)(x + .5f) : x < 0 ? (int)(x - .5f) : 0;
+            }
+        }
+    }
 };
-static_assert(sizeof(ZbShotVisual) == 48);
+static_assert(sizeof(ZbShotVisual) == 92);
 int net_capture_shots(NetShot *out, unsigned *human_shots = nullptr, int capacity = NET_SHOTS,
-                      ZbShotVisual *visuals = nullptr);
+                      ZbShotVisual *visuals = nullptr, bool wide_trails = false);
 void squad_trace_host(unsigned tick);
 void squad_trace_ids(const unsigned *generations, const int *ages, unsigned capacity);
 void squad_trace_projectiles(unsigned tick, const NetShot *shots, int active);

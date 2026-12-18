@@ -1323,6 +1323,7 @@ void aiWepChangeManual_vs3(s16 index)
         ++count;
         if (!Tea_aidat[index].f66[i]) break;
     }
+    // A full ten-entry sequence has no zero terminator. Its last time resets the cycle.
     if (count == 9 && Tea_aidat[index].f66[9])
         count = 10;
     for (s16 i = 0; i < count; ++i)

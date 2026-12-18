@@ -224,6 +224,77 @@ void configBakRet(void)
     configSet();
 }
 
+// The menu and the manual voice sequences unlock the same system flags.
+// Tagged extension in the unused VS III system byte. Never overwrite story,
+// stage, rank or notification flags when granting access to rewards.
+enum { CHEAT_TAG = 0x50, CHEAT_SHOP = 1, CHEAT_ALL = 2, CHEAT_WEAPONS = 4 };
+static int cheat_options()
+{
+    int value = IveSaveFlag.system_flags[7];
+    return PORT_IS_VS3 && (value & ~7) == CHEAT_TAG ? value & 7 : 0;
+}
+int port_cheat_count(void) { return PORT_IS_VS3 ? PORT_CHEAT_COUNT : PORT_VOICE_CHEATS; }
+int port_cheat_all(void) { return (cheat_options() & CHEAT_ALL) != 0; }
+int port_cheat_shop(void) { return (cheat_options() & CHEAT_SHOP) != 0; }
+int port_cheat_weapons(void) { return (cheat_options() & CHEAT_WEAPONS) != 0; }
+
+int port_voice_cheat_mask(void)
+{
+    int mask = 0;
+    for (int i = 0; i < PORT_VOICE_CHEATS; ++i)
+        if (IveSaveFlag.system_flags[voiceSn[i][0]]) mask |= 1 << i;
+    return mask | (cheat_options() << PORT_VOICE_CHEATS);
+}
+
+int port_voice_cheat_unlock(int row)
+{
+    if ((unsigned)row >= port_cheat_count()) return 0;
+    if (row >= PORT_VOICE_CHEATS) {
+        int bits = cheat_options();
+        if (row == PORT_CHEAT_WEAPONS) bits ^= CHEAT_WEAPONS;
+        else {
+            if (port_voice_cheat_mask() & (1 << row)) return 0;
+            bits |= CHEAT_SHOP;
+            if (row == PORT_CHEAT_ALL) {
+                bits |= CHEAT_ALL;
+                for (int i = 0; i < PORT_VOICE_CHEATS; ++i) port_voice_cheat_unlock(i);
+            }
+        }
+        IveSaveFlag.system_flags[7] = bits ? CHEAT_TAG | bits : 0;
+        return 1;
+    }
+    const int flag = voiceSn[row][0];
+    if (IveSaveFlag.system_flags[flag]) return 0;
+    IveSaveFlag.system_flags[flag] = 1;
+    OSReport("Voice Test unlock: system flag %d\n", flag);
+    return 1;
+}
+
+const char *port_voice_cheat_label(int row)
+{
+    static const char *const vs3[] = {
+        "JEAN / ROGER / MARVIS", "VARETH / FAN / TSURUGI", "ALPHA RICHTER",
+        "CYCLOPS / DIABLO TIGER", "UNLOCK ALL", "WEAPONS BY MOUNT"
+    };
+    static const char *const bl[] = { "MEGASAURER", "ZERO PHOENIX", "ENERGY LIGER" };
+    return (unsigned)row < port_cheat_count() ? (PORT_IS_VS3 ? vs3[row] : bl[row]) : "";
+}
+
+const char *port_voice_cheat_detail(int row)
+{
+    static const char *const vs3[] = {
+        "Battle and Museum: Command Striker and Energy Liger PS.",
+        "Battle and Museum: six Zoids, including Gravity Wolf, Saurer and Saix.",
+        "Energy Ray Liger in Battle and three Seismosaurus variants in VS and 4P.",
+        "Adds Cyclops I and II and Diablo Tiger Alpha and Beta to the Battle shop.",
+        "Unlock all pilot, Zoid and shop rewards without clearing stages.",
+        "Local garage: choose any weapon for the same mount, even if you do not own it."
+    };
+    if ((unsigned)row >= port_cheat_count()) return "";
+    if (!PORT_IS_VS3) return row == 0 ? "Unlocks this Zoid in VS Mode." : "Unlocks this Zoid in Zoids Battle.";
+    return vs3[row];
+}
+
 void voiceSn2i(void)
 {
     s32 i;
@@ -265,7 +336,7 @@ s32 voiceSn2c(void)
     s32 i;
     s32 result;
 
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < PORT_VOICE_CHEATS; i++) {
         result = voiceSn2c1(i);
         if (result != -1)
             return result;

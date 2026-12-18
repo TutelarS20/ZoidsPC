@@ -4,6 +4,7 @@ extern "C" {
 #include "ground_collision.h"
 }
 #include "game_save.h"
+#include "game_mode.h"
 
 extern "C" {
 #include "zoid_vs3.h"
@@ -349,12 +350,17 @@ static u8 *prmTblGet_vs3(s32 id)
 
 s32 chkMapFly_vs3(s32 slot)
 {
-    if (!mgP || !static_cast<u8 *>(mgP)[0x321d] || slot < 0) return 0;
-    // zoid_slot indexes the owned list, not the model parameter table.
-    if (slot >= 9) return 0;
+    if (!mgP || !static_cast<u8 *>(mgP)[0x321d] || slot < 0 || slot >= 9) return 0;
     const auto &save = reinterpret_cast<const GameSaveRecord *>(IveSave)[slot];
+    if (GameMode.game_type == 5) {
+        if (save.field_15F4 < 0 || save.field_15F4 >= 300) return 0;
+        u8 *param = prmTblGet_vs3(save.field_15F4);
+        return param && *reinterpret_cast<s32 *>(param + 0xf8) == 3;
+    }
+    // In other modes zoid_slot indexes the owned list.
     if (save.zoid_slot < 0 || save.zoid_slot >= 30) return 0;
     const s32 id = save.owned_zoids[save.zoid_slot];
+    if (id < 0 || id >= 300) return 0;
     u8 *param = prmTblGet_vs3(id);
     return param && *reinterpret_cast<s32 *>(param + 0xf8) == 3;
 }

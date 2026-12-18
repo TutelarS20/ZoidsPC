@@ -11,6 +11,7 @@
 #include <SDL3/SDL.h>
 
 #include "imgui_layer.h"
+#include "../src/port_vanilla_config.h"
 #include "imgui_screens.h"
 #include "imgui_tweak.h"
 #ifdef ENABLE_DEBUG_MENU
@@ -77,9 +78,7 @@ void update_overlay()
 /* ---- the OPTION screen ------------------------------------------------------------------
    The game's thread publishes its state (port_ui_options); Dear ImGui draws it in
    port/ui/imgui_options.cpp. */
-struct Options {
-    int shown, cursor, open, row, v[9];
-};
+using Options = ImOptions;
 SDL_Mutex *opt_lock;
 Options opt_pub;     /* last published, under opt_lock */
 
@@ -745,6 +744,7 @@ extern "C" void port_ui_options(int shown, int cursor, int open, int row, const 
     opt_pub.cursor = cursor;
     opt_pub.open = open;
     opt_pub.row = row;
+    opt_pub.cheats = port_voice_cheat_mask();
     for (int i = 0; i < 9; i++)
         opt_pub.v[i] = values[i];
     SDL_UnlockMutex(opt_lock);
@@ -839,10 +839,7 @@ extern "C" void port_ui_build(unsigned w, unsigned h)
     Options opt = opt_pub;
     SDL_UnlockMutex(opt_lock);
     imgui_publish_title(title);
-    ImOptions im_opt{opt.shown, opt.cursor, opt.open, opt.row, {}};
-    for (int i = 0; i < 9; i++)
-        im_opt.v[i] = opt.v[i];
-    imgui_publish_options(im_opt);
+    imgui_publish_options(opt);
     imgui_layer_build(w,h,ox,oy,pw,ph,dw,dh,visible_h);
 }
 

@@ -39,6 +39,7 @@ struct Menu {
     Uint32 tab_changed = 0;
     std::string config_before;
     std::string audio_before;
+    int cheats = 0, cheats_before = 0;
     int open_mode = -1;
     bool classic_battle = false, online_load = false, hosting = false;
     JoinAddress address;
@@ -63,7 +64,7 @@ const char *const quit_rows[] = {"NO", "YES"};
 const char *const mission_rows[] = {"ZOIDS VS. III STORY", "BATTLE LEGENDS CAMPAIGN"};
 const char *const config_tabs[PORT_CONFIG_TAB_COUNT] = {
     "AUDIO", "GAMEPLAY", "DISPLAY", "RENDERING", "GRAPHICS", "CONTROLS", "MODS",
-    "SHADOWS", "LIGHTING", "POSTPROCESSING", "WEATHER"
+    "SHADOWS", "LIGHTING", "POSTPROCESSING", "WEATHER", "CHEATS"
 };
 const char *const graphics_help[] = {
     "Shadow mode, resolution and draw distance.",
@@ -71,14 +72,17 @@ const char *const graphics_help[] = {
     "Post FX, bloom, emissive glow and glare.",
     "Sky, clouds, rain and volumetric fog."
 };
-static_assert(IM_ARRAYSIZE(graphics_help) == PORT_CONFIG_TAB_COUNT - PORT_CONFIG_MAIN_COUNT);
+static_assert(IM_ARRAYSIZE(graphics_help) == PORT_CONFIG_CHEATS - PORT_CONFIG_MAIN_COUNT);
 
+constexpr int cheats_row = 4;
 int main_tab(int tab) {
+    if (tab == PORT_CONFIG_CHEATS) return PORT_CONFIG_GAMEPLAY;
     return tab >= PORT_CONFIG_MAIN_COUNT ? PORT_CONFIG_GRAPHICS : tab;
 }
 
 int config_rows(int tab) {
-    if (tab == PORT_CONFIG_GAMEPLAY) return 4;
+    if (tab == PORT_CONFIG_GAMEPLAY) return cheats_row + 1;
+    if (tab == PORT_CONFIG_CHEATS) return port_cheat_count();
     int rows = port_menu_setting_count(tab);
     if (tab == PORT_CONFIG_AUDIO) rows += 3;
     if (tab == PORT_CONFIG_GRAPHICS) rows += IM_ARRAYSIZE(graphics_help);
@@ -262,8 +266,11 @@ void change_tab(int tab, int direction) {
     menu.tab = tab;
     menu.tab_direction = direction;
     menu.tab_changed = SDL_GetTicks();
-    menu.view.cursor = tab == PORT_CONFIG_GRAPHICS && menu.old_tab >= PORT_CONFIG_MAIN_COUNT
-        ? port_menu_setting_count(tab) + menu.old_tab - PORT_CONFIG_MAIN_COUNT : 0;
+    menu.view.cursor = 0;
+    if (tab == PORT_CONFIG_GAMEPLAY && menu.old_tab == PORT_CONFIG_CHEATS)
+        menu.view.cursor = cheats_row;
+    if (tab == PORT_CONFIG_GRAPHICS && menu.old_tab >= PORT_CONFIG_MAIN_COUNT && menu.old_tab < PORT_CONFIG_CHEATS)
+        menu.view.cursor = port_menu_setting_count(tab) + menu.old_tab - PORT_CONFIG_MAIN_COUNT;
     menu.bar = {};
     menu.hover = -1;
     SDL_Log("scene config tab=%d", menu.tab);
@@ -345,6 +352,7 @@ bool main_menu_join_key(const SDL_KeyboardEvent &key) {
 static void open_config() {
     menu.config_before = settings_signature();
     menu.audio_before = audio_signature();
+    menu.cheats = menu.cheats_before = port_voice_cheat_mask();
     menu.tab = menu.old_tab = 0;
     menu.tab_changed = 0;
     change({Config,0,6,0});
@@ -554,12 +562,12 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
     }
     if (v.page == Config) {
         if (back && menu.tab >= PORT_CONFIG_MAIN_COUNT) {
-            change_tab(PORT_CONFIG_GRAPHICS, -1);
+            change_tab(main_tab(menu.tab), -1);
             return 3;
         }
         if (back) {
             const bool save_pc = settings_signature() != menu.config_before;
-            const bool save_vanilla = audio_signature() != menu.audio_before;
+            const bool save_vanilla = audio_signature() != menu.audio_before || menu.cheats != menu.cheats_before;
             const bool farm = suspended_title.has_value();
             if (!farm) change({Main,6,6,0});
             /* Vanilla card saving pumps frames. Never hold the menu mutex
@@ -585,6 +593,16 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
         horizontal = menu.mouse_dir ? menu.mouse_dir : horizontal;
         menu.mouse_dir = 0;
         if (horizontal || confirm) {
+            if (menu.tab == PORT_CONFIG_GAMEPLAY && v.cursor == cheats_row) {
+                if (!confirm && horizontal < 0) return sound;
+                change_tab(PORT_CONFIG_CHEATS, 1);
+                return 2;
+            }
+            if (menu.tab == PORT_CONFIG_CHEATS) {
+                if (!confirm || !port_voice_cheat_unlock(v.cursor)) return sound;
+                menu.cheats = port_voice_cheat_mask();
+                return 2;
+            }
             if (int page = graphics_page(menu.tab, v.cursor); page >= 0) {
                 if (!confirm && horizontal < 0) return sound;
                 change_tab(page, 1);
@@ -853,7 +871,8 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
             if (graphics && !terminal)
                 rect(dl,lt,left-32+offset,326,list_width+32,612,color(0,0,0,int(140*opacity)));
             const int visible=graphics?13:10;
-            const float row_height=graphics?45.f:53.f;
+            const bool cheats = tab == PORT_CONFIG_CHEATS;
+            const float row_height=cheats ? 86.f : graphics ? 45.f : 53.f;
             const float row_top=graphics?332.f:353.f;
             int cursor=current?menu.view.cursor:0;
             int first=std::clamp(cursor-visible+1,0,std::max(0,n-visible));
@@ -864,10 +883,20 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
             selected *= row_height;
             float yy=row_top+selected;
             config_focus(dl,lt,left-32+offset,yy-(graphics?6.f:8.f),
-                              list_width+32,row_height-2,opacity*alpha);
+                              list_width+32,cheats ? 48.f : row_height-2,opacity*alpha);
             for (int r=first;r<std::min(n,first+visible);++r) {
                 PortMenuSetting s{};
-                if (tab==PORT_CONFIG_GAMEPLAY) {
+                if (tab == PORT_CONFIG_CHEATS) {
+                    s.label = port_voice_cheat_label(r);
+                    s.kind = PORT_SETTING_ACTION;
+                    std::snprintf(s.value, sizeof s.value, "%s", r == PORT_CHEAT_WEAPONS ?
+                                  (menu.cheats & (1 << r) ? "ON" : "OFF") :
+                                  (menu.cheats & (1 << r) ? "UNLOCKED" : "UNLOCK"));
+                } else if (tab == PORT_CONFIG_GAMEPLAY && r == cheats_row) {
+                    s.label = "CHEATS";
+                    s.kind = PORT_SETTING_ACTION;
+                    std::snprintf(s.value, sizeof s.value, ">");
+                } else if (tab==PORT_CONFIG_GAMEPLAY) {
                     static const char *labels[]={"RUMBLE","VS TIME LIMIT","VS MODE","BP LIMIT"};
                     static const int options[]={3,4,5,6};
                     int option=options[r], val=port_vcfg_get(option);
@@ -905,6 +934,9 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
                 auto *value_font=text_font(font_stats, value);
                 float value_width=value_font ? value_font->CalcTextSizeA(lt.len_px(value_size),10000,0,value).x/lt.scale : 0;
                 text(value,list_end-value_width-12,y+2,value_size,orange?contrast:c(235,235,235,255),font_stats);
+                if (cheats) {
+                    text(port_voice_cheat_detail(r), x, y+44, 26, c(222,230,240,255), font_message);
+                }
                 if (s.palette_preview) {
                     const ImU32 swatches[] = {
                         hud_menu_ramp(HudColorRole::Battle).light,
@@ -921,7 +953,8 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
                     dl->AddRectFilled(lt.to_px(bx,y+13),lt.to_px(bx+180*s.fraction,y+23),
                                       orange ? contrast : scale_alpha(config_accent(),opacity*alpha));
                 }
-                dl->AddLine(lt.to_px(x,y+(graphics?30.f:45.f)),lt.to_px(list_end,y+(graphics?30.f:45.f)),c(255,255,255,35));
+                const float divider = y + (cheats ? 76.f : graphics ? 30.f : 45.f);
+                dl->AddLine(lt.to_px(x,divider),lt.to_px(list_end,divider),c(255,255,255,35));
                 const float hit_y = y-(graphics?6.f:8.f);
                 if (current && progress==1 && !listening && hit(left-30,hit_y,list_width+30,row_height)) {
                     if (io.MouseDelta.x || io.MouseDelta.y || ImGui::IsMouseClicked(0)) menu.hover=r;
@@ -948,6 +981,8 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
         if (menu.tab==PORT_CONFIG_AUDIO && menu.view.cursor<3) {
             static const char *descriptions[]={"Adjust music volume.","Adjust voice volume.","Adjust sound effects volume."};
             description=descriptions[menu.view.cursor];
+        } else if (menu.tab == PORT_CONFIG_CHEATS) {
+            description = "Unlocks are saved when you leave Config.";
         } else if (menu.tab==PORT_CONFIG_GAMEPLAY) {
             static const char *descriptions[]={
                 "Enable or disable controller vibration.",
@@ -955,7 +990,8 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
                 port_vcfg_get(5)==0
                     ? "Mode 1 selects the first split-screen layout for VS and Fist."
                     : "Mode 2 selects the second split-screen layout for VS and Fist.",
-                "Sets the BP cap: No Limit, 100,000 BP, or 300,000 BP."
+                "Sets the BP cap: No Limit, 100,000 BP, or 300,000 BP.",
+                "Manage unlocks and garage options."
             };
             description=descriptions[menu.view.cursor];
         } else if (!graphics_tab) {
@@ -965,8 +1001,12 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
         if (!graphics_tab)
             text(listening?"Press a key or pad button...  ESC cancels":description,
                 left,936,24,color(220,220,220,230),font_message);
-        const bool opens_page = graphics_page(menu.tab, menu.view.cursor) >= 0;
-        text(opens_page ? "A  Open" : "A  Change / Rebind",left,993,27,color(240,240,240,255),font_message);
+        const bool opens_page = graphics_page(menu.tab, menu.view.cursor) >= 0 ||
+                                (menu.tab == PORT_CONFIG_GAMEPLAY && menu.view.cursor == cheats_row);
+        const char *action = opens_page ? "A  Open" : "A  Change / Rebind";
+        if (menu.tab == PORT_CONFIG_CHEATS)
+            action = menu.view.cursor == PORT_CHEAT_WEAPONS ? "A  Toggle" : menu.cheats & (1 << menu.view.cursor) ? "UNLOCKED" : "A  Unlock";
+        text(action,left,993,27,color(240,240,240,255),font_message);
         text(menu.tab >= PORT_CONFIG_MAIN_COUNT ? "B  Back" : "B  Save & Back",left+350,993,27,color(240,240,240,255),font_message);
         if (preview) {
             const ImU32 accent = scale_alpha(bl_palette::active() ? AS_TEXT : config_accent(), alpha);
@@ -976,7 +1016,7 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
             draw_box_text(dl,font_message,24,port_tr("Hold to hide UI"),lt,x+122,990,
                           width * .27f - 122,43,AlignH::Left,accent);
         }
-        if (!opens_page) text("LEFT / RIGHT  Adjust",preview ? left + width * .75f : right-325,993,23,color(190,190,190,230),font_message);
+        if (!opens_page && menu.tab != PORT_CONFIG_CHEATS) text("LEFT / RIGHT  Adjust",preview ? left + width * .75f : right-325,993,23,color(190,190,190,230),font_message);
         if (!listening && ImGui::IsMouseClicked(1)) menu.mouse=2;
         return;
     }

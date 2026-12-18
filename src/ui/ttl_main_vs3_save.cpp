@@ -117,14 +117,25 @@ void clearFlagThink_vs3(s32 save, s32 mode)
     for (s32 stage = 0; stage < 40; ++stage) {
         s32 index = stage / 8;
         s32 mask = bitTBL[stage % 8];
-        if (!(IveSaveFlag.system_flags[index + 10] & mask)) continue;
+        const bool bonus = stage >= 36 && port_cheat_all() && !zoids_native_rewards_silent();
+        if (!bonus && !(IveSaveFlag.system_flags[index + 10] & mask)) continue;
         s32 seen = IveSaveFlag.system_flags[index + 30] & mask;
-        if (mode == 8) seen = 1;
+        if (mode == 8 || bonus) seen = 1;
         else IveSaveFlag.system_flags[index + 30] |= mask;
         if (stage >= 36 && (mode == 1 || mode == 8))
             for (s32 i = 0; i < 20; ++i)
                 if (zoids[stage - 36][i] != -1)
                     addZoids_vs3_mode(save, zoids[stage - 36][i], seen ? 3 : 1);
+        if (mode == 8 && stage == 37) {
+            addZoids_vs3_mode(save, 131, seen ? 3 : 1);
+            addZoids_vs3_mode(save, 136, seen ? 3 : 1);
+            addZoids_vs3_mode(save, 134, seen ? 3 : 1);
+        } else if (mode == 8 && stage == 38) {
+            addZoids_vs3_mode(save, 129, seen ? 3 : 1);
+            addZoids_vs3_mode(save, 132, seen ? 3 : 1);
+            addZoids_vs3_mode(save, 133, seen ? 3 : 1);
+            addZoids_vs3_mode(save, 135, seen ? 3 : 1);
+        }
         if (stage >= 36 && (mode == 1 || mode == 2 || mode == 3))
             for (s32 i = 0; i < 16; ++i)
                 if (people[stage - 36][i] != -1)
@@ -196,7 +207,7 @@ void menuZoidBattle_NonSaveData_InitData_vs3(void)
     r->field_1600 = 0; r->field_1602 = 1; r->owned_part_count = 0; r->shop_count = 0;
     for (s32 i = 0; i < 450; ++i) {
         r->owned_parts[i] = -1;
-        r->shop_flag[i] = !((i == 436 || i == 437 || i == 438) && IveSaveFlag.system_flags[48] < 4);
+        r->shop_flag[i] = !((i == 436 || i == 437 || i == 438) && IveSaveFlag.system_flags[48] < 4 && (!port_cheat_all() || zoids_native_rewards_silent()));
         if (r->shop_flag[i]) r->shop_count++;
     }
 }
@@ -209,6 +220,23 @@ void menuZoidBattle_SaveData_AddData_vs3(void)
     static const s16 z5[] = {155,156,157,167,182,183}, p5[] = {113,114,115};
     static const s16 z6[] = {188}, p6[] = {118};
     static const s16 zm[] = {93,171,172,127}, pm[] = {72,74,76,77,95,96,97,98,99,100};
+    // Use the normal reward tables, without fabricating rank or campaign clears.
+    if (!zoids_native_rewards_silent()) {
+        static const s16 shop[] = {119, 121, 122, 123};
+        static const s16 bonus[] = {45, 169, 166, 179, 193, 192, 195};
+        if (port_cheat_shop())
+            for (int id : shop) addZoids_vs3_mode(0, id, 3);
+        if (port_cheat_all()) {
+            for (int id : zm) addZoids_vs3_mode(0, id, 3);
+            for (int id : pm) ttl_HaveAddHuman_vs3(0, id, 3);
+            for (int id : bonus) addZoids_vs3_mode(0, id, 3);
+            for (int id = 436; id <= 438; ++id)
+                if (!IveSave[0].shop_flag[id]) {
+                    IveSave[0].shop_flag[id] = 1;
+                    ++IveSave[0].shop_count;
+                }
+        }
+    }
     s32 mode = ttlChkFlagCopy_local_vs3(4, 24);
     for (s32 i = 0; i < 2; ++i) addZoids_vs3_mode(0, z4[i], mode);
     for (s32 i = 0; i < 3; ++i) ttl_HaveAddHuman_vs3(0, p4[i], mode);
@@ -392,14 +420,14 @@ void menuZoidFist_NonSaveData_InitData_vs3(s16 side)
             r->person_got[i] = 1; r->field_1688++; r->field_1689++; r->persons[r->person_count++] = i;
         }
     }
-    if (IveSaveFlag.system_flags[1] || IveSaveFlag.system_flags[2])
+    if (port_cheat_all() || IveSaveFlag.system_flags[1] || IveSaveFlag.system_flags[2])
         for (s32 i = 0; i < 9; ++i) ttl_HaveAddHuman_vs3(side, mission[i], 3);
     static const s16 extra[][3] = {{111,112,116},{113,114,115},{118,-1,-1}};
     for (s32 k = 0; k < 3; ++k) if (IveSaveFlag.system_flags[4+k])
         for (s32 j = 0; j < 3; ++j) if (extra[k][j] != -1) ttl_HaveAddHuman_vs3(side, extra[k][j], 3);
     for (s32 i = 0; i < (s32)(sizeof(unlocks)/sizeof(unlocks[0])); ++i) {
         s32 stage = unlocks[i][0];
-        if (IveSaveFlag.system_flags[10 + stage/8] & bitTBL[stage%8]) {
+        if (port_cheat_all() || IveSaveFlag.system_flags[10 + stage/8] & bitTBL[stage%8]) {
             if (unlocks[i][2]) ttl_HaveAddHuman_vs3(side, unlocks[i][1], 3);
             else addZoidsCustm(side, unlocks[i][1]);
         }

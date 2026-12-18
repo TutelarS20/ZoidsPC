@@ -631,8 +631,6 @@ void zb_missile_clip(Missile3 *missile, int selected)
 #endif
 
 #ifdef ZOIDS_PORT64
-/* VS III missile +0x18; retained per slot for the additional missile state. */
-static s32 mis_vs3_kind_flag[200];
 void sMissileSet_vs3(MisZoid3 *owner, MisZoid3 *target_zoid, Missile3 *target_missile, s32 lock, MisMtx mtx, s32 bullet, s32 extra_damage)
 {
     static s32 cc;
@@ -673,12 +671,9 @@ void sMissileSet_vs3(MisZoid3 *owner, MisZoid3 *target_zoid, Missile3 *target_mi
     misALL++;
     ZeroMemory(missile, sizeof(Missile3));
     mis_vs3_polygon[missile - missileStart] = 0xffff;
-    mis_vs3_kind_flag[missile - missileStart] = 0;
     missile->hit_ground = 0;
     missile->bullet = bullet;
     missile->kind = Tea_bulletdat[bullet].kind;
-    if (missile->kind == 1 || missile->kind == 6)
-        mis_vs3_kind_flag[missile - missileStart] = 1;
     missile->zoid_hit = Tea_bulletdat[bullet].zoid_hit;
 #ifdef ZOIDS_PORT64
     if (port_dbg_int("sim_trace") >= 3)
@@ -823,7 +818,6 @@ void sMissilePurge_vs3(Missile3 *missile)
     missile->flags = 0;
     // VS3: the original missile owns these fields; the port keeps them per slot.
     mis_hb_state[missile - missileStart].initialized = 0;
-    mis_vs3_kind_flag[missile - missileStart] = 0;
     mis_vs3_polygon[missile - missileStart] = 0xffff;
 }
 #endif
@@ -1414,7 +1408,7 @@ void sMissileZoid_vs3(void)
             continue;
         if (missile->purge_timer != 0)
             continue;
-        if (missile->zoid_hit != 6 && !mis_vs3_kind_flag[i] && missile->hit > 1)
+        if (missile->zoid_hit != 6 && !missile->a1_joint && missile->hit > 1)
             continue;
         if (missile->joint == (void *)0)
             continue;
@@ -1432,7 +1426,7 @@ void sMissileZoid_vs3(void)
             }
             break;
         default:
-            if (mis_vs3_kind_flag[i]) {
+            if (missile->a1_joint) {
                 for (j = 0; j < 16; j++)
                     sMissileZoid1Mine(missile, &Zoid[j]);
             }

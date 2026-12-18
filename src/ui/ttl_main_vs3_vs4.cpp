@@ -28,6 +28,7 @@ extern "C" {
 #include "../../port/src/port_debug.h"
 #include "../zoid/zoid_vs3.h"
 #include "ttl_main_vs3_internal.h"
+#include "../../include/port64/zoidstate_offsets.h"
 
 extern void TeaBgm(s16 track);
 extern ZoidState Zoid[16];
@@ -366,7 +367,7 @@ void menu_sDispVs4Complete(s32 player)
 {
     if (menuvs4mode[player] == -1) {
         HSD_JObj *dst = GetChild(menuvs4->joints[0], 0, -1, -1, -1, -1);
-        HSD_JObj *src = GetChild(((MenuArchive *)menu1p)->joints[2], 0, 2, -1, -1, -1);
+        HSD_JObj *src = GetChild(((MenuArchive *)menu1p)->joints[5], 0, 2, -1, -1, -1);
         jobjCopyPos(dst, src);
         jobjDispAll(src);
     }
@@ -390,8 +391,8 @@ void menu_sDispVs4pSubMenu(s32 player)
         ZoidStateV2 *state = &((ZoidStateV2 *)Zoid)[player];
         zdCalcZoid((ZoidState *)state, zoid, -1);
         menu_sDispVs4StatusKind(0, 0, *(s16 *)((u8 *)&Tea_zoiddat[zoid] + 0x66));
-        menu_sDispVs4StatusKind(0, 1, ZF(state, s32, 0x1DE4));
-        menu_sDispVs4StatusKind(0, 2, ZF(state, s32, 0x1DE8));
+        menu_sDispVs4StatusKind(0, 1, ZF(state, s32, ZS_1DE4));
+        menu_sDispVs4StatusKind(0, 2, ZF(state, s32, ZS_1DE8));
     }
 }
 
@@ -692,7 +693,20 @@ void vs4_MenuComplete(s32 player)
 
 void clearFlagThink4P(s32 save)
 {
-    clearFlagThinkVS0(save, vs3_addStgFlagZ, vs3_addStgFlagM);
+    // Four-player selection reads zoid_list, not the 30 owned garage slots.
+    auto &r = IveSave[save];
+    r.zoid_list_count = 0;
+    r.field_1A0F = 0;
+    for (int id : initvs4pzoid) if (id >= 0) addZoids_vs3_mode(save, id, 3);
+    if (IveSaveFlag.system_flags[6]) {
+        addZoids_vs3_mode(save, 184, 3);
+        addZoids_vs3_mode(save, 185, 3);
+        addZoids_vs3_mode(save, 186, 3);
+    }
+    if (port_cheat_all() || IveSaveFlag.system_flags[48] > 4) addZoids_vs3_mode(save, 137, 3);
+    if (port_cheat_all() || IveSaveFlag.system_flags[48] > 3) addZoids_vs3_mode(save, 194, 3);
+    if (port_cheat_all() || IveSaveFlag.system_flags[48] > 2) addZoids_vs3_mode(save, 196, 3);
+    clearFlagThinkVS0(save, vs3_addStgFlagZ, vs3_addStgFlagM, true);
 }
 
 void menuZoidvs4GoPartsOptSet_GameZoid(s16 player, s16 slot, s16 zoid)
@@ -831,7 +845,7 @@ s32 menufncZoidVs4pMenu_vs3(void)
     }
     for (i = 0; i < 60; ++i)
         if (initvs4phuman[i] != -1) ttl_HaveAddHuman_vs3(0, initvs4phuman[i], 3);
-    if (IveSaveFlag.system_flags[1] || IveSaveFlag.system_flags[2]) {
+    if (port_cheat_all() || IveSaveFlag.system_flags[1] || IveSaveFlag.system_flags[2]) {
         const s16 extra[] = {72, 74, 76, 77, 96, 97, 98, 99, 100};
         for (i = 0; i < 9; ++i) ttl_HaveAddHuman_vs3(0, extra[i], 3);
     }
@@ -848,20 +862,11 @@ s32 menufncZoidVs4pMenu_vs3(void)
         if (i != 0) {
             IveSave[i].person_count = IveSave[0].person_count;
             for (s32 j = 0; j < IveSave[0].person_count; ++j) IveSave[i].persons[j] = IveSave[0].persons[j];
+            IveSave[i].zoid_list_count = IveSave[0].zoid_list_count;
+            for (s32 j = 0; j < (u8)IveSave[0].zoid_list_count; ++j)
+                IveSave[i].zoid_list[j] = IveSave[0].zoid_list[j];
         }
         menufarmmn[i + 8] = IveSave[i].person_count;
-        s32 count = 0;
-        for (s32 j = 0; j < 51; ++j) {
-            if (initvs4pzoid[j] != -1) { IveSave[i].zoid_list[j] = initvs4pzoid[j]; ++count; }
-        }
-        IveSave[i].zoid_list_count = count;
-        if (IveSaveFlag.system_flags[6]) {
-            addZoidsCustm(i, 0xb8); addZoidsCustm(i, 0xb9); addZoidsCustm(i, 0xba);
-        }
-        if (IveSaveFlag.system_flags[48] > 4) addZoidsCustm(i, 0x89);
-        if (IveSaveFlag.system_flags[48] > 3) addZoidsCustm(i, 0xc2);
-        if (IveSaveFlag.system_flags[48] > 2) addZoidsCustm(i, 0xc4);
-        clearFlagThink4P(i);
         menufarmmn[i + 12] = (u8)IveSave[i].zoid_list_count;
     }
     joined = 0;

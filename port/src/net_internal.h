@@ -33,6 +33,7 @@ void net_story_enable(void);
 int net_story_connect(const char *ip, int campaign);
 int net_story_poll(void);
 int net_story_paired(void);
+int net_story_wide_trails(void);
 int net_story_from_menu(void);
 void net_story_disconnect(void);
 void net_story_close_room(void);
@@ -65,6 +66,7 @@ int net_menu_session_start(int role, const char *ip, unsigned int content, unsig
 int net_menu_session_active(void);
 unsigned net_menu_session_player(void);
 unsigned net_menu_session_players(void);
+int net_menu_wide_trails(void);
 int net_menu_session_launch(void);
 void net_menu_session_limit(unsigned players);
 unsigned net_menu_session_connected(void);

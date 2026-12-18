@@ -118,7 +118,6 @@ void ttlMenuLoadBack(s32 kind);
 void ttlMenuLoadZoid(void);
 void ttlMenuLoadPersonBanner(void);
 void ttlMenuLoadZoidBanner(void);
-void ttl_HaveSortHuman(s16 save);
 void ttl_WeaponAllMount(s16 slot);
 char *GetMenuMsgAdr(s16 msg);
 void menu_sDispSaveLoadMenuSet(s16 mode);
@@ -759,6 +758,11 @@ s32 menufncZoidMission_MenuEntry_vs3(void)
             break;
     }
     IveSave[0].owned_zoid_count = i;
+    // Compute the menu bounds after filtering. Online missions keep script order.
+    if (!net_story_role()) {
+        ttl_HaveSortHuman_vs3(0);
+        if (!IveSave[0].person_count) return 0x68;
+    }
     menufarmsl[5] = 0;
     menufarmmn[5] = IveSave[0].person_count;
     if (menufarmmn[5] < menufarmmh[5])
@@ -793,9 +797,6 @@ s32 menufncZoidMission_MenuEntry_vs3(void)
     x = IveSave[0].field_1600;
     menuZoidBattleModeSingleTeam = 0;
     menuZoidBattleStage = -2;
-    // The VS II sorter discards VS III pilots above ID 71. Keep the
-    // mission script's roster and order on both online seats.
-    if (!net_story_role()) ttl_HaveSortHuman(0);
     for (i = 0; i < IveSave[0].person_count; i++) {
         if (IveSave[0].field_1600 == IveSave[0].persons[i]) {
             menufarmcl[5] = (s16)i;

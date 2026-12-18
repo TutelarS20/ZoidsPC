@@ -79,7 +79,6 @@ void ttlMenuPurgeDetail(void);
 void ttlMenuLoadZoid(void);
 void ttlMenuLoadPersonBanner(void);
 void ttlMenuLoadZoidBanner(void);
-void ttl_HaveSortHuman(s16 save);
 char *GetMenuMsgAdr(s16 msg);
 void menufncZoidBattle_BattleMenuReturn(bool keep_garage_hud = false);
 s16 TEA_menufnc0(s16 *a, s16 *b, s16 n, s16 m, s32 f1, s32 f2);
@@ -325,8 +324,15 @@ s32 menufncZoidBattle_HumanBattleMenuEntry_vs3(void)
     IveSave[4].field_15FA = IveSave[0].field_15FA;
     x = IveSave[0].field_1600;
     y = IveSave[0].field_1602;
-    ttl_HaveSortHuman(0);
     if (zoids_campaign_native_active()) return squad_pilot_entry();
+    ttl_HaveSortHuman_vs3(0);
+    if (IveSave[0].person_count < 2) {
+        OSReport("Battle entry requires two valid pilots\n");
+        menufncZoidBattle_BattleMenuReturn();
+        return 8;
+    }
+    menufarmmn[5] = menufarmmn[6] = IveSave[0].person_count;
+    menufarmmh[5] = menufarmmh[6] = IveSave[0].person_count < 8 ? IveSave[0].person_count : 8;
     menufarmst[5] = menufarmst[6] = -1;
     IveSave[0].field_1604 = menufarmcl[5] = menufarmsl[5] = 0;
     IveSave[0].field_1606 = menufarmcl[6] = menufarmsl[6] = 1;

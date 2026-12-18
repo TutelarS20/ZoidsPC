@@ -58,69 +58,18 @@ struct WeaponState3 {
     ColWeaponMarker markers[20];
 };
 extern "C" WeaponState3 sWeapon[100];
+extern "C" HSD_JObj *sWeaponCounterJoints_vs3[100];
 extern "C" s32 sWeaponGetBullet(s32);
-extern "C" s32 sWeaponGetBarrel(WeaponState3 *, Vec3 *, f32);
-extern "C" s32 sWeaponGetBarrelParabola(WeaponState3 *, Vec3 *, f32);
 
 void sWeaponSetCounter_vs3(s32 index)
 {
     if (index < 0 || index >= 100 || !sWeapon[index].active) return;
-    HSD_JObj *joint = sWeapon[index].link_joint;
+    HSD_JObj *joint = sWeaponCounterJoints_vs3[index];
     if (!joint) return;
     joint->translation.x = (f32)sWeaponGetBullet(index);
     if (!(joint->flags & 0x02000000) &&
         ((joint->flags & 0x800000) || !(joint->flags & 0x40)))
         HSD_JObjSetMtxDirtySub(joint);
-}
-
-void sWeaponSightCom_vs3(WeaponState3 *weapon)
-{
-    if (!weapon || !weapon->active || weapon->bullet_kind == 1 || !weapon->owner)
-        return;
-    u8 *owner = (u8 *)weapon->owner;
-    if (*(void **)(owner + P64SZ(0x2c, 0x30))) return;
-    // VS3: unsure: weapon+0x40 is a VS III-only target pointer; the BL
-    // weapon layout has no such member, so use the owner's selected target.
-    ZoidState *target = 0;
-    if (owner[ZS_1D88 + 2] && owner[ZS_1D88 + 3] < 16)
-        target = (ZoidState *)((u8 *)&Zoid[0] + owner[ZS_1D88 + 3] * 0x2230);
-    u8 *t = (u8 *)target;
-    if (t && (!*(HSD_JObj **)(t + ZS_0040) ||
-              *(s32 *)(t + ZS_1DC0 - 8) == 2 ||
-              *(s32 *)(t + ZS_1D50 + 0x20)))
-        target = 0;
-    HSD_JObj *aim = target ? *(HSD_JObj **)(t + P64SZ(0x19c4, 0x1be0)) : 0;
-    Vec3 barrel;
-    bool valid = target && aim;
-    if (valid) {
-        f32 distance = ((f32 *)(owner + ZS_1DE8 + 0x44))[t[ZS_1D88]];
-        valid = weapon->bullet_kind == 0
-            ? sWeaponGetBarrel(weapon, &barrel, distance) != 0
-            : sWeaponGetBarrelParabola(weapon, &barrel, distance) != 0;
-    }
-    if (valid) {
-        HSD_JObj *root = *(HSD_JObj **)(owner + ZS_0040);
-        if (!root) valid = false;
-        else {
-            f32 x = aim->matrix[0][3] - root->matrix[0][3];
-            f32 y = aim->matrix[1][3] - root->matrix[1][3];
-            f32 z = aim->matrix[2][3] - root->matrix[2][3];
-            if (sqrtf(x*x + y*y + z*z) > weapon->range) valid = false;
-        }
-        f32 x = aim->matrix[0][3] - barrel.x;
-        f32 y = aim->matrix[1][3] - barrel.y;
-        f32 z = aim->matrix[2][3] - barrel.z;
-        if (sqrtf(x*x + y*y + z*z) > 2.0f) valid = false;
-    }
-    for (int i = 0; i < 20; ++i) {
-        ColWeaponMarker *marker = &weapon->markers[i];
-        marker->target = valid ? target : 0;
-        marker->joint = valid ? aim : 0;
-        if (!valid) {
-            marker->source = 0;
-            marker->object_index = -1;
-        }
-    }
 }
 
 extern "C" void zdGetDeadPoly_vs3(void *zoid, f32 *position)

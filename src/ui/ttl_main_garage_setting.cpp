@@ -832,6 +832,16 @@ s32 menufncZoidBattle_BattleMenuSet_impl(bool vs3)
                 continue;
             }
             if (menumode == 7) {
+                auto &save = IveSave[0];
+                const int selection = menusetcl[7];
+                if ((unsigned)selection >= (unsigned)save.list_count) { SeCancel(); continue; }
+                const int inventory = save.list_flag[selection];
+                const int current = save.zoid_parts[save.zoid_slot][menusetcl[4]];
+                if (inventory < 0 && (online || !port_cheat_weapons() ||
+                    (current > 0 && current != save.list_parts[selection] && save.owned_part_count >= 450))) {
+                    SeCancel();
+                    continue;
+                }
                 if (request(ZOIDS_GARAGE_EQUIP, menusetcl[4] * 512 + IveSave[0].list_parts[menusetcl[7]] + 1)) break;
                 SeRet();
                 slot = IveSave[0].zoid_slot;
@@ -853,7 +863,12 @@ s32 menufncZoidBattle_BattleMenuSet_impl(bool vs3)
                 ttl_WeaponAllUnMount(IveSave[0].zoid_slot);
                 ttl_WeaponAllMount(IveSave[0].zoid_slot);
                 menuzoidhavepartslist = 0;
-                idx = IveSave[0].list_flag[menusetcl[7]];
+                if (inventory < 0) {
+                    if (old > 0 && old != save.zoid_parts[slot][menusetcl[4]])
+                        ttl_HaveAddParts(0, old);
+                    continue;
+                }
+                idx = inventory;
                 if (old != -1) {
                     IveSave[0].owned_parts[idx] = old;
                     continue;

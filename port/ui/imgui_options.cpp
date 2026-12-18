@@ -1,4 +1,5 @@
 #include "imgui_screens.h"
+#include "../src/port_vanilla_config.h"
 #include "imgui_menu_style.h"
 #include <algorithm>
 #include <cmath>
@@ -566,19 +567,20 @@ void draw_options(ImDrawList *dl, const LayoutTransform &lt, const ImOptions &o,
         return;
 
     const bool is_vs3 = PORT_IS_VS3 != 0;
-    static const char *const kSectionsBL[9] = {
-        "BGM", "VOICE", "SE", "RUMBLE", "VS TIME", "VS MODE", "PC", "CONTROLS", "MODS"
+    static const char *const kSectionsBL[10] = {
+        "BGM", "VOICE", "SE", "RUMBLE", "VS TIME", "VS MODE", "PC", "CONTROLS", "MODS", "CHEATS"
     };
-    static const char *const kSectionsVS3[10] = {
-        "BGM", "VOICE", "SE", "RUMBLE", "VS TIME", "BP LIMIT", "VS MODE", "PC", "CONTROLS", "MODS"
+    static const char *const kSectionsVS3[11] = {
+        "BGM", "VOICE", "SE", "RUMBLE", "VS TIME", "BP LIMIT", "VS MODE", "PC", "CONTROLS", "MODS", "CHEATS"
     };
     const char *const *sections = is_vs3 ? kSectionsVS3 : kSectionsBL;
-    const int sec_count = is_vs3 ? 10 : 9;
+    const int sec_count = is_vs3 ? IM_ARRAYSIZE(kSectionsVS3) : IM_ARRAYSIZE(kSectionsBL);
     const int cfg_vsmode = is_vs3 ? 6 : 5;
     const int cfg_pc = is_vs3 ? 7 : 6;
     const int cfg_ctrl = cfg_pc + 1;
     const int cfg_mods = cfg_pc + 2;
-    const int cfg_exit = cfg_pc + 3;
+    const int cfg_cheats = cfg_pc + 3;
+    const int cfg_exit = sec_count;
 
     LayoutTransform left = lt;
     left.x0 -= lt.len_px(lt.edge_shift);
@@ -596,7 +598,7 @@ void draw_options(ImDrawList *dl, const LayoutTransform &lt, const ImOptions &o,
         else rect(dl,where,x,y,393,h,menu_style::glass);
     };
     const float sec_h = is_vs3 ? 48.0f : 51.0f;
-    const float sec_step = is_vs3 ? 58.0f : 63.0f;
+    const float sec_step = is_vs3 ? 53.0f : 57.0f;
     float y = 168.0f;
     for (int i = 0; i < sec_count; ++i) {
         bool lit = (o.open == -1) ? (o.cursor == i) : (o.open == i);
@@ -604,11 +606,27 @@ void draw_options(ImDrawList *dl, const LayoutTransform &lt, const ImOptions &o,
         draw_label(dl, left, sections[i], 98.0f, AlignH::Left, y + sec_h * 0.5f,
                    32.0f, 3.0f, COL_WHITE, COL_OUTLINE, 1.0f, 2.0f, true);
         y += sec_step;
-        if (o.open == i && i != cfg_mods && i != cfg_pc)
+        if (o.open == i && i != cfg_mods && i != cfg_pc && i != cfg_cheats)
             y = draw_open_rows(dl, lt, left, right, o, y, now, is_vs3);
     }
 
     if (o.open == cfg_pc) draw_pc_options(dl, right, o);
+    if (o.open == cfg_cheats) {
+        constexpr float x = 492, width = 878;
+        for (int i = 0; i < port_cheat_count(); ++i) {
+            const float top = 162.f + 109.f * i;
+            const bool unlocked = (o.cheats & (1 << i)) != 0;
+            rect(dl, right, x, top, width, 100, COL_MOD_BG);
+            if (i == o.row) border(dl, right, x, top, width, 100, 3, COL_AMBER);
+            draw_label(dl, right, port_voice_cheat_label(i), x + 24, AlignH::Left, top + 36,
+                       29, 1, COL_WHITE, COL_OUTLINE, 1, 2, true, 530);
+            draw_label(dl, right, i == PORT_CHEAT_WEAPONS ? (unlocked ? "ON" : "OFF") : unlocked ? "UNLOCKED" : "A  Unlock", x + width - 24,
+                       AlignH::Right, top + 36, 24, 1, unlocked ? COL_MOD_TEAL : COL_AMBER,
+                       COL_OUTLINE, 1, 2, true, 255);
+            draw_label(dl, right, port_voice_cheat_detail(i), x + 24, AlignH::Left, top + 73,
+                       21, 0, COL_MOD_SUB, COL_OUTLINE, 1, 1, true, width - 48);
+        }
+    }
 
     // ---- MODS right-hand panel ----
     if (o.open == cfg_mods) {
@@ -641,7 +659,7 @@ void draw_options(ImDrawList *dl, const LayoutTransform &lt, const ImOptions &o,
     }
 
     // ---- EXIT button (anchored right; hidden while CONTROLS/MODS or VS3 PC is open) ----
-    if (o.open != cfg_ctrl && o.open != cfg_mods && o.open != cfg_pc) {
+    if (o.open != cfg_ctrl && o.open != cfg_mods && o.open != cfg_pc && o.open != cfg_cheats) {
         bool exit_sel = (o.open == -1 && o.cursor == cfg_exit);
         section(right,970,888,51,exit_sel);
         draw_label(dl, right, "EXIT", 970.0f + 393.0f - 33.0f, AlignH::Right, 888.0f + 25.5f,

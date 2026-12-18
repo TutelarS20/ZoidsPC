@@ -10,7 +10,7 @@ Mods are folders, not executable plugins. The game reads their manifest and appl
 
 Open **Mod Workshop** in the launcher, or run `zoids_launcher.exe --workshop`. Search the curated list, install a mod and check its Enabled box. The launcher uses the same [files] mods_dir and [mods] toggles as the game. A new mod is enabled by default unless its key is already disabled. Save protection is unchanged. Close any separate game session before changing mods.
 
-The launcher checks [the main branch catalog](https://github.com/krisis111/ZoidsPC/tree/main/port/assets/ui/workshop) over HTTPS when opened or refreshed. A bundled copy under ui/workshop works offline. If the remote index is unavailable, examples can still download from docs/examples/mods on GitHub using the bundled hashes. The source indicator describes the catalog. A download from a live catalog that fails verification leaves the installed files in place.
+The launcher checks [the main branch catalog](https://github.com/TutelarS20/ZoidsPC/tree/main/port/assets/ui/workshop) over HTTPS when opened or refreshed. A bundled copy under ui/workshop works offline. If the remote index is unavailable, examples can still download from docs/examples/mods on GitHub using the bundled hashes. The source indicator describes the catalog. A download from a live catalog that fails verification leaves the installed files in place.
 
 Updates and **Move to backup** preserve the old folder as `<mods_dir>/.workshop-<unique suffix>/<id>`. A manual installation requires explicit confirmation to move it. To restore a backup, close the game, move the current version aside and copy the backed-up folder directly into mods_dir. The .workshop receipt records the installed package identity. It does not monitor manual edits.
 

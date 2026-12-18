@@ -99,25 +99,6 @@ void menu_sDispBattleMapInfo_vs3(u8 *info, u8 *flags, s32 sel, s32 anim, MenuArc
 #endif
 
 #ifdef ZOIDS_PORT64
-void StgLoad_vs3(s32 stage)
-{
-    static s16 stg[0x30];
-    char path[0x108];
-    for (s32 i = 0; i < sizeof(stg); ++i)
-        ((u8 *)stg)[i] = 0;
-    // VS3: unsure: the stage metadata has no shared port representation yet.
-    stg[1] = 800;
-    stg[3] = 3000;
-    ((u8 *)stg)[0x10] = 1;
-    if (stage >= 110 && stage <= 130)
-        sprintf(path, "vs1/stage/st%02d.i", stage - 110);
-    else
-        sprintf(path, "stage/st%02d.i", stage);
-    sReadLenPtr(path, stg, 0, sizeof(stg));
-}
-#endif
-
-#ifdef ZOIDS_PORT64
 void menufncZoidBattle_MapInfo_vs3(void)
 {
     OSReport("=================================\n stage=%d , stage2=%d \n=======================================\n", GameMode.map, GameMode.field_24);

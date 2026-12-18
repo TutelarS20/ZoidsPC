@@ -53,6 +53,7 @@ extern void menu_sDispDetailPerson(f32 a, f32 b);
 extern s32 menuzoidequippartslist;
 extern s8 menuzoidhavepartslist;
 s32 ttl_ZoidChkWepPoint(s16 zoid, s16 point);
+s32 ttl_ZoidWepPointPermission(s16 zoid, s16 point);
 void menu_sDispDetailSubparts(f32 a, f32 b);
 extern s16 flag_AllHavePartsList;
 extern s16 flag_AllHavePartsListold;
@@ -330,7 +331,7 @@ void menu_sDispBattleSetequipParts_vs3(void)
             SET_ROW(dst,"equipment_row",i);
             if (kind == 4) {
                 off = 0;
-                if (Tea_zoiddat[IveSave[0].field_15F4].point_flags[slot] == 0)
+                if (!ttl_ZoidWepPointPermission(IveSave[0].field_15F4, slot))
                     off = -1;
                 SET_FACE(GetChild(((MenuArchive *)menu1p)->joints[idx], 0, 0, slot, off, -1),"tag",i,-1);
             }

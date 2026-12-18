@@ -12,6 +12,7 @@ extern "C" {
 #define NULL ((void *)0)
 
 #include "game_save.h"
+#include "vs3_pilot_roster.h"
 #include "ttl_internal.h"
 #include "../../port/src/port_vanilla_config.h"
 #include "joint.h"
@@ -118,7 +119,6 @@ extern s32 TEA_mcChkSlotZoid(s32 slot);
 extern s32 chkCstmBP(s32 player, s32 slot);
 void debugmenudraw(void);
 void addZoidsCustm(s32 save, s32 zoid);
-void ttl_HaveSortHuman(s16 save);
 s32 Tea_compare(char *a, char *b, s32 length);
 s16 TEA_menufnc0(s16 *a, s16 *b, s16 n, s16 m, s32 f1, s32 f2);
 void menu_sDispVsFarmPlayer2IconEnt(void);
@@ -138,7 +138,7 @@ extern const s32 vs3_addStgFlagZ[41][20]; /* VS III VS-mode unlock tables (port/
 extern const s32 vs3_addStgFlagM[41][16];
 
 #ifdef ZOIDS_PORT64
-void clearFlagThinkVS0(s32 save, const s32 (*zoid_tbl)[20], const s32 (*man_tbl)[16])
+void clearFlagThinkVS0(s32 save, const s32 (*zoid_tbl)[20], const s32 (*man_tbl)[16], bool four_player)
 {
     s32 bit_idx;
     s32 byte_idx;
@@ -149,12 +149,13 @@ void clearFlagThinkVS0(s32 save, const s32 (*zoid_tbl)[20], const s32 (*man_tbl)
     for (idx = 0; idx < 40; idx++) {
         byte_idx = idx / 8;
         bit_idx = idx % 8;
-        if ((IveSaveFlag.system_flags[0x1C58 - 0x1C4E + byte_idx] & bitTBL[bit_idx]) != 0) {
+        if (port_cheat_all() || (IveSaveFlag.system_flags[0x1C58 - 0x1C4E + byte_idx] & bitTBL[bit_idx]) != 0) {
             OSReport("add flag c%d battle-%d \n", bit_idx, byte_idx + 10);
             for (i = 0; i < 20; i++) {
                 entry = zoid_tbl[idx][i];
                 if (entry != -1) {
-                    addZoidsCustm(save, entry);
+                    if (four_player) addZoids_vs3_mode(save, entry, 3);
+                    else addZoidsCustm(save, entry);
                 }
             }
             for (i = 0; i < 16; i++) {
@@ -169,7 +170,7 @@ void clearFlagThinkVS0(s32 save, const s32 (*zoid_tbl)[20], const s32 (*man_tbl)
 
 void clearFlagThinkVS(s32 save)
 {
-    clearFlagThinkVS0(save, vs3_addStgFlagZ, vs3_addStgFlagM);
+    clearFlagThinkVS0(save, vs3_addStgFlagZ, vs3_addStgFlagM, false);
 }
 
 void ttl_SortZoidKind(s16 save, s16 kind)
@@ -610,8 +611,9 @@ s32 menufncZoidVsMenuEntry_vs3(void)
     menuvsmode[0] = 0;
     menuvsmode[1] = 1;
     ttl_vs_modeLR = 0;
-    ttl_HaveSortHuman(0);
-    ttl_HaveSortHuman(1);
+    ttl_HaveSortHuman_vs3(0);
+    ttl_HaveSortHuman_vs3(1);
+    if (!IveSave[0].person_count || !IveSave[1].person_count) return 8;
     for (i = 0; i < 20; i++) {
         menumodeanm[i] = 0;
     }
@@ -668,7 +670,7 @@ s32 menufncZoidVsMenuEntry_vs3(void)
     if (menufarmmh[4] >= 4)
         menufarmmh[4] = 4;
     menufarmmn[4] = IveSave[0].person_count;
-    menufarmmh[5] = IveSave[0].person_count;
+    menufarmmh[5] = IveSave[1].person_count;
     if (menufarmmh[5] >= 4)
         menufarmmh[5] = 4;
     menufarmmn[5] = IveSave[1].person_count;
@@ -980,7 +982,9 @@ s32 menufncZoidVsMenuEntry_vs3(void)
                         }
                         menu_TITLE_dispVsEntry(0);
                         single = (u8)menuZoidBattleModeSingleTeam;
-                        if (ttlMenuBatSaveLoad1P2P(0, a, b)) {
+                        const bool loaded = ttlMenuBatSaveLoad1P2P(0, a, b) != 0;
+                        if (loaded) vs3_compact_pilots(&IveSave[2]);
+                        if (loaded && IveSave[2].person_count > 0) {
                             GameMode.game_type = 2;
                             OSReport("SaveLoadEnd\n");
                             IveSave[pl].owned_zoid_count = IveSave[2].owned_zoid_count;

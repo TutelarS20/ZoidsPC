@@ -35,10 +35,22 @@ JUGAR
 - Los dos usan su guardado propio en .\save-lan.
 - Tambien se puede pasar el parametro coop a cualquiera de los dos BAT.
   Ejemplo: JUGAR-ANFITRION.bat coop
-- JUGAR-COOP-ANFITRION.bat y JUGAR-COOP-UNIRSE.bat son accesos directos
-  para la mision cooperativa M021.
-
-AVISO: el coop M021 es experimental.
+MISSION MODE COOPERATIVO (dos jugadores, experimental)
+1. Ambos abren el juego normalmente y entran en MISSION MODE.
+2. Ambos eligen VS III o Battle Legends. El anfitrion elige HOST y crea o carga
+   la partida. Al terminar la seleccion se abre la sala. Para Battle
+   Legends ambos necesitan sus datos.
+3. El invitado elige JOIN, introduce la IPv4 de LAN o ZeroTier del
+   anfitrion y pulsa CONNECT. La partida arranca al conectarse ambos.
+   Pulsa B durante la espera para cancelar. El puerto es UDP 29452.
+4. El anfitrion lleva los dialogos y guarda en su perfil activo.
+   Los archivos .bat siguen siendo opcionales y usan save-lan.
+5. El anfitrion puede cerrar desde FARM > SYSTEM > CLOSE ROOM. Se prestan Zoids y piezas
+   permitidos al inicio de la mision. Usa ENTRY y SETTING para prepararte.
+   No hay tienda. Los cambios del invitado no gastan piezas del anfitrion.
+6. Ambos eligen READY. Mientras esperas, pulsa A o B para volver a editar.
+   El invitado mantiene su seleccion durante la sesion si sigue permitida.
+   Cada jugador tiene camara propia y ambos comparten el resultado.
 
 ==============================================================
 NUEVO: ZOIDS BATTLE ONLINE COOP (desde el menu, experimental)
@@ -47,17 +59,18 @@ NUEVO: ZOIDS BATTLE ONLINE COOP (desde el menu, experimental)
 Ademas de los .bat, el modo cooperativo se juega desde el menu del juego
 (abre el juego normal, sin .bat, con tus datos VS III extraidos):
 
-  Titulo -> ZOIDS BATTLE -> ONLINE -> NEW (partida nueva) o LOAD (cargar)
-  -> elige un slot de guardado -> HOST o JOIN
-
-  * HOST: espera a que tu amigo se conecte. Dale tu IP de ZeroTier.
-  * JOIN: escribe la IP del anfitrion con la cuadricula (digitos, "."),
-    DELETE borra y CONNECT conecta.
-  * El garaje online es el garaje nativo del juego (FARM, montaje, tienda
-    y pintura). El host usa su partida guardada y el invitado usa los Zoids
-    del host. El dinero es compartido y solo el host guarda la partida.
-    Ves a tu companero en el HUD. Cuando ambos pulsan READY desde el garaje,
-    empieza la batalla en el mismo bando contra la CPU.
+  Anfitrion: ZOIDS BATTLE -> LOAD o NEW -> FARM -> SYSTEM -> HOST ROOM.
+  Invitado: ZOIDS BATTLE -> JOIN -> IPv4 del anfitrion -> CONNECT.
+  Con invitados conectados, A inicia el grupo y B cancela la espera.
+  Al llenarse la sala se inicia automaticamente. Cada jugador necesita un
+  Zoid distinto del hangar de la partida. Battle admite de 2 a 4 personas.
+  Todos eligen READY en Farm. El anfitrion conserva el progreso, BP y compras.
+  CLOSE ROOM vuelve al modo individual. CLOSE & SAVE abre el guardado normal.
+  Confirmar la misma ranura para conservar los cambios en disco.
+  Actualizar todos los equipos a Squad 35.
+  En combate aparece una barra de vida por aliado abajo a la izquierda.
+  El ping mide la ida y vuelta al anfitrión en ms. En la fila del anfitrión
+  cada invitado ve el tiempo de su propia conexión.
 
 Notas:
   * Los dos necesitan el mismo build y los mismos datos extraidos.

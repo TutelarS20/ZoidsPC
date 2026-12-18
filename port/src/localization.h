@@ -6,6 +6,8 @@ extern "C" {
 char *port_garage_help(void);
 const char *port_model_label(const char *text, char *out, int capacity);
 int port_is_story_line(const char *src);
+void port_story_nameplate(int side, const char *name);
+const char *port_story_body(const char *line);
 void port_locale_init_ui(void);
 void port_locale_init(void);
 int port_locale_count(void);

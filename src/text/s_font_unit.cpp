@@ -230,7 +230,13 @@ void EndeFinWithPump(void (*pump)(void))
         HSD_StartRender(HSD_RP_SCREEN);
         if (sPutFontCamPrologue() != 0) {
             BL_MENU_CAMERA("game_over");
-            sPutStringXYC2("G A M E   O V E R .", 0.0f, 0.0f, -200.0f, 0.6f, 0.7f, (GXColor){ 0xFF, 0xFF, 0xFF, 0xFF },
+#ifdef ZOIDS_PORT64
+            const char *ending = PORT_IS_VS3 && !PORT_IS_BL_CAMPAIGN ?
+                "G A M E   C L E A R ." : "G A M E   O V E R .";
+#else
+            const char *ending = "G A M E   O V E R .";
+#endif
+            sPutStringXYC2((char *)ending, 0.0f, 0.0f, -200.0f, 0.6f, 0.7f, (GXColor){ 0xFF, 0xFF, 0xFF, 0xFF },
                            (GXColor){ 0x00, 0x00, 0x32, 0x00 }, 0, 2, 3);
             sPutStringXYC2("Thank you for your playing!", 0.0f, -50.0f, -250.0f, 0.6f, 0.7f,
                            (GXColor){ 0xFF, 0xFF, 0xFF, 0xFF }, (GXColor){ 0x00, 0x00, 0x32, 0x00 }, 0, 2, 3);

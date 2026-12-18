@@ -30,7 +30,7 @@ struct ImTitleMenu {
 void imgui_publish_title(const ImTitleMenu &m);
 
 struct ImOptions {
-    int shown, cursor, open, row, v[9];
+    int shown, cursor, open, row, v[9], cheats;
 };
 void imgui_publish_options(const ImOptions &o);
 

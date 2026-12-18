@@ -74,6 +74,7 @@ typedef struct ZoidState {
     s32 bullet_power_bonus;
     u8 pad_1F74[0x18];
 } ZoidState;
+static_assert(sizeof(ZoidState) == 0x2230, "VS III weapon owner stride");
 extern ZoidState Zoid[];
 
 typedef struct WeaponInverse3 {
@@ -275,8 +276,6 @@ extern LsrEffectDat Tea_effectdat[];
 static s32 lsr_vs3_lifetime[11];
 
 #ifdef ZOIDS_PORT64
-// VS3: unsure: the separately owned counter helper must use this table
-// rather than the BL-layout link_joint; it currently reads link_joint.
 HSD_JObj *sWeaponCounterJoints_vs3[100];
 #ifdef PORT_GAME_API
 #include "../../port/src/mod/variant_mesh.h"
@@ -633,7 +632,7 @@ void sWeaponFire_vs3(WeaponState3 *weapon)
         if (joint && Tea_bulletdat[bullet].fire_effect > 0)
             sEffectSet(Tea_bulletdat[bullet].fire_effect, 1, 0, joint, 0);
         if (weapon->bullet_kind == 6) {
-            sMissileFire(weapon->owner, weapon->markers[0].target, 0, -1,
+            sMissileFire(weapon->owner, weapon->markers[0].target, 0, weapon->markers[0].object_index,
                          matrix, bullet, damage);
         } else if (weapon->bullet_kind == 1) {
             s32 k;
@@ -653,7 +652,7 @@ void sWeaponFire_vs3(WeaponState3 *weapon)
         } else {
             ZoidState *owner = weapon->owner;
             s32 object = zoid_vs3(owner)->b_1e87 ? zoid_vs3(owner)->object_index_1e89 : -1;
-            sMissileFire(owner, owner->target_pending ? &Zoid[owner->target_slot] : 0,
+            sMissileFire(owner, owner->target_pending && owner->target_slot < 16 ? &Zoid[owner->target_slot] : 0,
                          0, object, matrix, bullet, damage);
         }
 #ifdef PORT_GAME_API
@@ -697,7 +696,7 @@ void sWeaponAnim_vs3(WeaponState3 *weapon)
     part_flags = Tea_partsdat[weapon->type].flags;
     owner = weapon->owner;
     if (owner) {
-        if (owner->target_pending) {
+        if (owner->target_pending && owner->target_slot < 16) {
             target = &Zoid[owner->target_slot];
             if (target->joint && !owner->death_started)
                 target_joint = target->camera_joint ?
@@ -724,10 +723,59 @@ void sWeaponAnim_vs3(WeaponState3 *weapon)
 #endif
 
 #ifdef ZOIDS_PORT64
-extern "C++" void sWeaponSightCom_vs3(WeaponState3 *weapon);
 extern float sqrtf(float);
 extern s32 sWeaponGetBarrel(WeaponState3 *weapon, Vec3 *out, f32 distance);
 extern s32 sWeaponGetBarrelParabola(WeaponState3 *weapon, Vec3 *out, f32 distance);
+// Kind 6 reads marker zero at fire time. Kind 1 owns its separate multi-lock list.
+static void weapon_set_straight_target(WeaponState3 *weapon)
+{
+    if (!weapon->active || weapon->bullet_kind != 6) return;
+    WeaponMarker3 *marker = &weapon->markers[0];
+    marker->target = 0;
+    marker->object_index = -1;
+    ZoidState *owner = weapon->owner;
+    if (!owner || owner->death_started) return;
+
+    ZoidVs3Ext *ext = zoid_vs3(owner);
+    ZoidState *target = 0;
+    HSD_JObj *joint;
+    f32 distance;
+    if (ext->b_1e87) {
+        if (!grdObjAliveN(ext->object_index_1e89)) return;
+        joint = grdObjGetJObj(ext->object_index_1e89);
+        distance = ext->object_distance_1e8c;
+    } else {
+        if (!owner->target_pending || owner->target_slot >= 16) return;
+        target = &Zoid[owner->target_slot];
+        if (target == owner || !target->joint || target->death_started || target->stel_state == 2)
+            return;
+        joint = target->camera_joint ? (HSD_JObj *)target->camera_joint : target->joint;
+        distance = owner->distances[owner->target_slot];
+    }
+    if (!joint || !(distance >= 0 && distance <= weapon->range)) return;
+    Vec3 pos;
+    if (owner->camera) {
+        s32 barrel[2], screen[2];
+        if (!sWeaponGetBarrel(weapon, &pos, distance) ||
+            !sCameraPt2d(owner->camera, &pos, barrel) ||
+            !sCameraJobjPt2d(owner->camera, joint, screen))
+            return;
+        for (int i = 0; i < 2; ++i) {
+            s64 delta = (s64)barrel[i] - screen[i];
+            if (delta < -10 || delta > 10) return;
+        }
+    } else {
+        // CPU units have no viewport. Preserve the PC world-space firing tolerance.
+        if (!sWeaponGetBarrelParabola(weapon, &pos, distance)) return;
+        f32 x = joint->matrix[0][3] - pos.x;
+        f32 y = joint->matrix[1][3] - pos.y;
+        f32 z = joint->matrix[2][3] - pos.z;
+        if (!(x*x + y*y + z*z <= 4.0f)) return;
+    }
+    marker->target = target;
+    if (!target) marker->object_index = ext->object_index_1e89;
+}
+
 static void weapon_follow_mount(WeaponState3 *weapon, HSD_JObj *joint)
 {
     PSMTXCopy(weapon->mount_joint->matrix, joint->matrix);
@@ -951,7 +999,7 @@ void sWeaponMove_vs3(WeaponState3 *weapon)
         return;
     HSD_JObj *target_joint = 0;
     ZoidState *owner = weapon->owner;
-    if (owner && owner->target_pending && !owner->death_started) {
+    if (owner && owner->target_pending && owner->target_slot < 16 && !owner->death_started) {
         ZoidState *target = &Zoid[owner->target_slot];
         if (target->joint)
             target_joint = target->camera_joint ? (HSD_JObj *)target->camera_joint : target->joint;
@@ -965,7 +1013,7 @@ void sWeaponMove_vs3(WeaponState3 *weapon)
     else
         sWeaponTarget(weapon, target_joint);
     sWeaponSight(weapon);
-    sWeaponSightCom_vs3(weapon);
+    weapon_set_straight_target(weapon);
     sWeaponTrace(weapon);
     HSD_JObjSetMtxDirty(joint);
     sMakeMatrix(joint);

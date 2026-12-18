@@ -705,7 +705,9 @@ void draw_farm_slot(ImDrawList *dl, const LayoutTransform &lt,
     const float right = (max.x - lt.x0) / lt.scale;
     const float left = (min.x - lt.x0) / lt.scale;
     const float top = (min.y - lt.y0) / lt.scale;
-    const float badge_w = 94.0f, badge_h = 34.0f;
+    const bool named = snapshot.value.socket_label[0] != 0;
+    const char *label = named ? port_tr(snapshot.value.socket_label) : "SLOT";
+    const float badge_w = named ? 218.0f : 94.0f, badge_h = 34.0f;
     const float badge_x = std::clamp(x + 32.0f <= right - badge_w - 6.0f
         ? x + 32.0f : x - 32.0f - badge_w, left + 6.0f, right - badge_w - 6.0f);
     const float badge_y = std::max(y - 67.0f, top + 6.0f);
@@ -717,7 +719,7 @@ void draw_farm_slot(ImDrawList *dl, const LayoutTransform &lt,
     rect(dl, lt, badge_x, badge_y, badge_w, badge_h, accent);
     border(dl, lt, badge_x, badge_y, badge_w, badge_h, 2, ink);
     auto *font = ImGui::GetFont();
-    draw_box_text(dl, font, 23, "SLOT", lt, badge_x, badge_y, badge_w, badge_h, AlignH::Center, ink);
+    draw_box_text(dl, font, named ? 20 : 23, label, lt, badge_x, badge_y, badge_w, badge_h, AlignH::Center, ink);
 }
 bool farm_glow_debug(float out[5]) {
     (void)out;

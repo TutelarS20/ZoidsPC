@@ -14,7 +14,7 @@ static unsigned shot_shown[NET_SHOT_POOL];
 
 /* Never run missile movement or hit callbacks on these client-side models.
    Use the native display pool so battle teardown also releases their joints. */
-static ZbShotVisual capture_visual(const Missile3 &m)
+static ZbShotVisual capture_visual(const Missile3 &m, bool wide_trails)
 {
     ZbShotVisual v = {};
     v.hit = m.hit > 65535 ? 65535 : m.hit;
@@ -26,16 +26,14 @@ static ZbShotVisual capture_visual(const Missile3 &m)
         const auto *joint = m.beam_joints[j];
         if (!joint) continue;
         v.mask |= 1u << j;
-        for (int k = 0; k < 3; ++k) {
-            const float x = (joint->matrix[k][3] - m.matrix[k][3]) * 64.f;
-            v.offset[j][k] = x >= 32767 ? 32767 : x <= -32768 ? -32768 :
-                             x > 0 ? (short)(x + .5f) : x < 0 ? (short)(x - .5f) : 0;
-        }
+        for (int k = 0; k < 3; ++k) v.point[j][k] = joint->matrix[k][3];
     }
+    const float origin[3] = {m.matrix[0][3], m.matrix[1][3], m.matrix[2][3]};
+    if (v.mask) v.capture(origin, wide_trails);
     return v;
 }
 
-int net_capture_shots(NetShot *out, unsigned *human_shots, int capacity, ZbShotVisual *visuals)
+int net_capture_shots(NetShot *out, unsigned *human_shots, int capacity, ZbShotVisual *visuals, bool wide_trails)
 {
     int n = 0, active = 0;
     for (int i = 0; i < NET_SHOT_POOL; ++i) {
@@ -53,7 +51,7 @@ int net_capture_shots(NetShot *out, unsigned *human_shots, int capacity, ZbShotV
             const int player = zoids_roster_identity_for_slot(m.owner->index);
             if (player >= 0) *human_shots |= 1u << player;
         }
-        if (visuals) visuals[n] = capture_visual(m);
+        if (visuals) visuals[n] = capture_visual(m, wide_trails);
         NetShot &s = out[n++];
         s.id = (shot_generation[i]<<8) | i;
         s.bullet = m.bullet;

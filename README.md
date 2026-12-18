@@ -4,9 +4,13 @@
 
 ![A blue Zoid drifting through the rain at night, sparks flying across the wet pavement](docs/night-drift.jpg)
 
-[**Download for Windows x64**](https://github.com/krisis111/ZoidsPC/releases/download/v0.1.17-alpha/ZoidsPC-v0.1.17-alpha-win64.zip) · [Release notes](https://github.com/krisis111/ZoidsPC/releases/latest)
+[**Download for Windows x64**](https://github.com/TutelarS20/ZoidsPC/releases/download/v0.1.22-alpha/ZoidsPC-v0.1.22-alpha-win64.zip) · [Release notes](https://github.com/TutelarS20/ZoidsPC/releases/latest)
 
-Play **Zoids VS III** on PC. Add **Battle Legends** to unlock its story in Mission Mode. Both stories are single-player.
+Play **Zoids VS III** on PC. Add **Battle Legends** to unlock its story in Mission Mode. Both stories support single-player play and experimental two-player online co-op in this build.
+
+## VS III cheats
+
+Open **Options > Game > Cheats** for pilot and Zoid rewards. Unlock All grants access to rewards without completing stages. Enable Weapons by Mount separately to choose weapons by attachment type in the local garage. Leave Options to save the settings.
 
 ## Paint Workshop and local mods
 
@@ -39,18 +43,32 @@ The launcher checks GitHub on startup. Select **Update** beside the version to d
 
 Choose **Report a bug** in the launcher or **Start → Report a bug** in the game. After a crash, the launcher offers the same form. Review the GitHub draft before posting. Logs, screenshots and saves stay in the local ZIP until you share it.
 
+## Mission Mode · Online co-op
+
+Update both PCs to the same build and game data. Mission Mode now uses story protocol 3. Older co-op builds cannot join. Start the game normally on a LAN or ZeroTier network and open **Mission Mode**.
+
+1. Both players choose **VS III** or **Battle Legends** first. The host selects **Host**, then starts a new story or loads a save. The room opens after the final selection.
+2. The guest selects **Join**, enters the host's IPv4 address and selects **Connect** (UDP 29452). The campaign starts automatically when the two players connect. Press Back to cancel while connecting.
+
+The optional scripts still use `save-lan`. The equivalent command-line options are `--coop-story --host` and `--coop-story --join HOST_IP` with `--direct --game vs3`. For Battle Legends both players also pass `--campaign bl`.
+
+Both players need Battle Legends data for that story. When hosting from the menu, the host controls dialogue and saves in the active profile. Both players use the native Farm. Mission lets the guest borrow a Zoid and parts without consuming the host’s inventory. The host can use **System → Close Room** in Farm to continue solo. Use **Entry** and **Setting** to prepare independently. The Battle shop is unavailable. Select **Ready** on both PCs to deploy. Press A or B while waiting to edit again. The guest keeps their last selection during the session if the next mission allows it. The original lead pilot and escort survival conditions still apply.
+
 ## Zoids Battle · Online co-op
 
 **2–4 players · Normal difficulty · Experimental**
 
 Use the same build on a shared LAN or private VPN. Everyone needs VS III. Battle Legends is optional.
 
-1. Open **Zoids Battle → Online**.
-2. **Host** — Select **Host → Load Game** or **New Game**, choose a save slot and share your PC's LAN or VPN IPv4 address.
-3. **Guests** — Select **Join** and enter the host's IPv4 address.
-4. **Host** — Select **Start Co-op**. A full team starts automatically.
+1. The host selects **Zoids Battle → Load** or **New** and enters Farm.
+2. Select **System → Host Room** and share the host’s LAN or VPN IPv4 address. Press B to cancel while waiting.
+3. Guests select **Zoids Battle → Join** at the title, enter the address and connect. The default port is UDP 29452.
+4. The host presses A to start with the connected players. A full room starts automatically. Each seat requires a different Zoid owned by the host. The room holds up to four players.
+5. Prepare in Farm and select **Ready** on each PC. BP, purchases, installed equipment and campaign progress belong to the host’s active game.
 
-The host keeps the shared save. Choose **Load** to continue. The default port is UDP 29452.
+In combat, the lower left shows one health bar per teammate. Ping is the round-trip time to the host in milliseconds. A guest sees their own round-trip time on the host's row.
+
+**System → Close Room** returns to solo play. **Close & Save** opens the native save screen. Select the same slot and confirm to keep your changes on disk. This path uses the ordinary card and leaves older separate Squad files untouched. Update all PCs to Squad protocol 35.
 
 <details>
 <summary>Graphics and startup options</summary>
