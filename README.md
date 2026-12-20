@@ -6,7 +6,7 @@
 
 [**Download for Windows x64**](https://github.com/TutelarS20/ZoidsPC/releases/download/v0.1.23-alpha/ZoidsPC-v0.1.23-alpha-win64.zip) · [**Download for Android ARM64**](https://github.com/TutelarS20/ZoidsPC/releases/download/v0.1.23-alpha/ZoidsPC-v0.1.23-alpha-android-arm64.apk) · [Release notes](https://github.com/TutelarS20/ZoidsPC/releases/latest)
 
-**Android alpha** requires Android 13 or later, ARM64 and Vulkan 1.3. Open the launcher and import your own VS III ISO, GCM or CISO. The public APK excludes personal Paint Workshop layers. See [Android setup](docs/ANDROID.md).
+**Android alpha** requires Android 13 or later, ARM64 and Vulkan 1.3. Open the launcher and import your own VS III ISO, GCM or CISO. The public APK excludes personal Paint Workshop layers.
 
 Play **Zoids VS III** on PC. Add **Battle Legends** to unlock its story in Mission Mode. Both stories support single-player play and experimental two-player online co-op in this build.
 
