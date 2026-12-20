@@ -1,5 +1,19 @@
 
 #include "vk_fsr.h"
+
+#ifdef __ANDROID__
+/* No desktop SDK or runtime DLL on Android. */
+int port_vk_fsr_active(void) { return 0; }
+int port_vk_fsr_create(PortVkCore *core, const VkSwapchainCreateInfoKHR *info, PortVkSwapchain *swap, float hz) { return 0; }
+void port_vk_fsr_destroy(PortVkCore *core, PortVkSwapchain *swap) {}
+void port_vk_fsr_wait(PortVkSwapchain *swap) {}
+struct GfxTexture *port_vk_fsr_hudless(PortVkSwapchain *swap, unsigned slot) { return 0; }
+void port_vk_fsr_prepare(PortVkCore *core, PortVkSwapchain *swap, VkCommandBuffer cmd,
+    const PortFsrFrame *frame, const PortVkImage *depth, const PortVkImage *velocity,
+    const PortVkImage *hudless, int x, int y, int w, int h) {}
+void port_vk_fsr_finish_capture(PortVkCore *core, PortVkSwapchain *swap) {}
+uint64_t port_vk_fsr_present_count(const PortVkSwapchain *swap) { return 0; }
+#else
 #include "../gfx_gpu.h"
 #include "../port.h"
 #include "../port_debug.h"
@@ -448,4 +462,4 @@ uint64_t port_vk_fsr_present_count(const PortVkSwapchain *swap)
 {
     return swap->fsr && swap->fsr->presents ? swap->fsr->presents(swap->handle) : 0;
 }
-
+#endif

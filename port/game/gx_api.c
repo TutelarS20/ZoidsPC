@@ -683,6 +683,10 @@ void GXCopyDisp(void *destination, u8 clear)
     (void)destination;
     flush();
     port_zoid_dump_finish();
+#ifdef __ANDROID__
+    extern void port_android_frame_clock(void);
+    port_android_frame_clock();
+#endif
     port_gfx_copy_disp(clear);
     camera_frame++;
     layer_2d = 1;

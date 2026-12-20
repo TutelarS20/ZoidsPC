@@ -3,6 +3,10 @@
    port/assets/ui by the build).
 
    It draws the battle HUD, menus, OPTION screen and the F1 PC overlay. */
+#ifdef __ANDROID__
+#include "android_touch.h"
+#endif
+#include "../src/config_file.h"
 #include <cstdio>
 #include <cstring>
 #include <cmath>
@@ -757,7 +761,7 @@ extern "C" int port_ui_init(GfxDevice *gpu, GfxTextureFormat format, SDL_Window 
     if (!gpu) return 0;
     window = win;
     paint_shop_set_window(win);
-    const char *base = SDL_GetBasePath();
+    const char *base = port_resource_base();
     dir = std::string(base ? base : "") + "ui/";
     opt_lock = SDL_CreateMutex();
     imgui_ready = opt_lock && imgui_layer_init(gpu, format, dir);
@@ -789,6 +793,9 @@ extern "C" int port_ui_event(SDL_Event *ev)
 {
     if (!ui_ready)
         return 0;
+#ifdef __ANDROID__
+    if (window && android_touch_event(window, *ev)) return 1;
+#endif
     if (window && !tw::editing() && menu_ui_event(window, *ev)) return 1;
     if (window && tw::event(window,*ev)) return 1;
 #ifdef ENABLE_DEBUG_MENU

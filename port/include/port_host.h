@@ -306,6 +306,8 @@ int port_config_shadow_map_size(void);
 float port_config_csm_distance(void);
 float port_config_csm_lambda(void);
 int port_config_csm_stagger(void);
+#ifdef __ANDROID__
+#endif
 void port_gfx_shadow_set(int cascade);
 
 /* textures (port/src/gfx_tex.c). A loaded GX texture as the texture unit sees it: data and

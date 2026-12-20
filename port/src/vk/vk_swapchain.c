@@ -71,7 +71,16 @@ int port_vk_swapchain_recreate(PortVkCore *core, PortVkSwapchain *s,
         port_log("vulkan: swapchain images lack transfer destination or color attachment support\n");
         return -1;
     }
+    VkSurfaceTransformFlagBitsKHR transform = caps.currentTransform;
     VkExtent2D extent = caps.currentExtent;
+#ifdef __ANDROID__
+    /* Our projection and touch coordinates are already in SDL window space.
+       Let Android rotate the buffer to the display's natural orientation. */
+    if (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) {
+        transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+        extent.width = UINT32_MAX; /* use the drawable size below */
+    }
+#endif
     if (extent.width == UINT32_MAX) {
         extent.width = (uint32_t)width;
         extent.height = (uint32_t)height;
@@ -150,7 +159,7 @@ int port_vk_swapchain_recreate(PortVkCore *core, PortVkSwapchain *s,
         .surface = core->surface, .minImageCount = image_count, .imageFormat = format.format,
         .imageColorSpace = format.colorSpace, .imageExtent = extent, .imageArrayLayers = 1,
         .imageUsage = usage, .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .preTransform = caps.currentTransform, .compositeAlpha = alpha, .presentMode = mode,
+        .preTransform = transform, .compositeAlpha = alpha, .presentMode = mode,
         .clipped = VK_TRUE, .oldSwapchain = s->handle };
     /* Presentation stays on loader-native entry points: kFeatureDLSS does not
        install a present hook, and FidelityFX's replacement swapchain must never
@@ -198,6 +207,12 @@ int port_vk_swapchain_recreate(PortVkCore *core, PortVkSwapchain *s,
         if (!VK_CHECK(vkCreateImageView(core->device, &view, NULL, &next.views[i])))
             goto fail;
     }
+#ifdef __ANDROID__
+    next.compositor_rotation = transform != caps.currentTransform;
+    port_log("vulkan: swapchain %llu %ux%u, surface transform=%u, preTransform=%u\n",
+             (unsigned long long)next.generation, extent.width, extent.height,
+             caps.currentTransform, transform);
+#endif
     next.dirty = 0;
     *s = next;
     return 1;

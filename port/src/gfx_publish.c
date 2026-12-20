@@ -33,6 +33,10 @@
 static int efb_clear = 1;
 /* The title menu also draws the battle world. Keep its menu effects. */
 static int recorded_battle;
+#ifdef __ANDROID__
+static int native_battle_hud;
+void port_android_mark_hud(void) { native_battle_hud = 1; }
+#endif
 static int recorded_loading;
 static PortBootProgress boot_progress;
 void port_boot_progress(PortBootPhase phase, int done, int total)
@@ -226,6 +230,9 @@ static void reset_lists(void)
 #endif
     recorded_garage = (PortGarageView){0};
     recorded_battle = 0;
+#ifdef __ANDROID__
+    native_battle_hud = 0;
+#endif
     recorded_loading = 0;
     garage_end_batch = 0;
     garage_boundary_published = 0;
@@ -564,6 +571,9 @@ void port_gfx_copy_disp(int clear)
     f->portrait_precache_hash = requested_portrait_precache_hash;
     f->garage = recorded_garage;
     f->battle_scene = recorded_battle;
+#ifdef __ANDROID__
+    f->native_battle_hud = native_battle_hud;
+#endif
     f->loading_screen = recorded_loading;
     f->boot = recorded_loading ? boot_progress : (PortBootProgress){0};
     /* FARM keeps the selected lens tint without emitting light or bloom. */

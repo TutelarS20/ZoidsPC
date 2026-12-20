@@ -73,6 +73,11 @@ static const char *base_dir;                 /* the executable's folder, with th
 static char mods_dir[PORT_CONFIG_PATH_SIZE];
 
 static int vk_fsr, vk_hidden;
+#ifdef __ANDROID__
+enum { has_fsr_runtime = 0 };
+#else
+enum { has_fsr_runtime = 1 };
+#endif
 static SDL_AtomicInt fsr_preference;
 static SDL_AtomicInt active_fsr;
 static int renderer_vulkan, vk_validation, vk_clear_only, gpu_tl, voice_jp, post_fx, volumetric_fog;
@@ -129,8 +134,16 @@ static SDL_AtomicInt live_interp, live_post, live_bloom, live_emissive_glow, liv
 int port_config_interpolate(void) { return SDL_GetAtomicInt(&live_interp); }
 int port_config_garage_fx(void) { return 1; }
 int port_config_zi_sky(void) { return SDL_GetAtomicInt(&live_zi_sky); }
+#ifdef __ANDROID__
+static int android_profile_selected(void);
+static SDL_AtomicInt live_android_profile;
+int port_config_android_profile(void) { return SDL_GetAtomicInt(&live_android_profile); }
+#endif
 static void publish_live_options(void)
 {
+#ifdef __ANDROID__
+    SDL_SetAtomicInt(&live_android_profile, android_profile_selected());
+#endif
     SDL_SetAtomicInt(&live_interp, g_port.interpolate);
     SDL_SetAtomicInt(&live_zi_sky, zi_sky);
     SDL_SetAtomicInt(&live_post, post_fx);
@@ -553,7 +566,11 @@ void port_config_load(int argc, char **argv)
             file = argv[i + 1];
     port_locale_init();
     port_locale_set("auto");
-    base_dir = SDL_GetBasePath(); /* the executable's directory, with the separator */
+#ifdef __ANDROID__
+    base_dir = SDL_GetPrefPath("ZoidsPC", "Port");
+#else
+    base_dir = port_resource_base();
+#endif
     if (!base_dir)
         base_dir = "";
     if (!file) {
@@ -562,6 +579,11 @@ void port_config_load(int argc, char **argv)
     } else
         snprintf(ini_path, sizeof ini_path, "%s", file);
     port_ini_load(file, set_key, NULL, port_log);
+#ifdef __ANDROID__
+    /* The desktop ini enables raw GPU T&L. On Adreno 725 that path loses
+       the world. CPU T&L also lets GX coalesce adjacent geometry. */
+    gpu_tl = 0;
+#endif
     port_config_apply_atmosphere(cloud_quality, effective_fog_divisor());
     if (!volfog_temporal_seen && volfog_steps == 32) {
         volfog_steps = 12; /* pre-temporal ini: old default 32 -> new default 12 */
@@ -643,7 +665,12 @@ void port_config_load(int argc, char **argv)
         renderer_vulkan = 1;
     if (upscaler < 0)
         upscaler = renderer_vulkan ? PORT_UPSCALE_FXAA : PORT_UPSCALE_OFF;
-    available_upscalers = (1 << SDL_arraysize(upscaler_keys)) - 1;
+    if (!has_fsr_runtime) {
+        vk_fsr = 0;
+        port_config_set_upscaler_support(0, 0);
+    } else {
+        available_upscalers = (1 << SDL_arraysize(upscaler_keys)) - 1;
+    }
     port_config_apply_upscaler(upscaler);
     SDL_SetAtomicInt(&pending_upscaler, -1);
     SDL_SetAtomicInt(&active_fsr, vk_fsr);
@@ -814,7 +841,8 @@ static int pc_option_change(int row, int dir)
    selectors and start at native resolution if a saved choice cannot run. */
 void port_config_set_upscaler_support(int xess, int dlss)
 {
-    available_upscalers = (1 << PORT_UPSCALE_OFF) | (1 << PORT_UPSCALE_FSR) | (1 << PORT_UPSCALE_FXAA);
+    available_upscalers = (1 << PORT_UPSCALE_OFF) | (1 << PORT_UPSCALE_FXAA);
+    if (has_fsr_runtime) available_upscalers |= 1 << PORT_UPSCALE_FSR;
     if (xess) available_upscalers |= 1 << PORT_UPSCALE_XESS;
     if (dlss) available_upscalers |= 1 << PORT_UPSCALE_DLSS;
     if (!(available_upscalers & (1 << upscaler))) {
@@ -857,6 +885,7 @@ int port_pc_option_change(int row, int dir)
         return 1;
     }
     if (row == PC_OPTION_FRAME_GENERATION) {
+        if (!has_fsr_runtime) return 0;
         const int current = SDL_GetAtomicInt(&fsr_preference);
         const int next = dir > 0;
         SDL_SetAtomicInt(&fsr_preference, next);
@@ -893,7 +922,7 @@ int port_pc_option_can(int row, int dir)
     case 3: return g_port.vsync != (dir < 0);
     case 4: return g_port.interpolate != (dir < 0);
     case PC_OPTION_FRAME_GENERATION:
-        return SDL_GetAtomicInt(&fsr_preference) != (dir > 0);
+        return has_fsr_runtime && SDL_GetAtomicInt(&fsr_preference) != (dir > 0);
     case PC_OPTION_UPSCALER:
         return next_upscaler(dir) != upscaler;
     case PC_OPTION_UPSCALE_PRESET:
@@ -1037,32 +1066,38 @@ enum {
 
 /* One table drives both application and recognition after edits or INI reload.
    Resolution, reconstruction, frame generation, glare and HUD are independent. */
-enum { GRAPHICS_LOW, GRAPHICS_MEDIUM, GRAPHICS_HIGH, GRAPHICS_ULTRA, GRAPHICS_COUNT };
-static const char *const graphics_names[GRAPHICS_COUNT] = {"LOW", "MEDIUM", "HIGH", "ULTRA"};
+enum { GRAPHICS_LOW, GRAPHICS_MEDIUM, GRAPHICS_HIGH, GRAPHICS_ULTRA, GRAPHICS_ANDROID,
+       GRAPHICS_TOTAL };
+#ifdef __ANDROID__
+enum { GRAPHICS_COUNT = GRAPHICS_TOTAL };
+#else
+enum { GRAPHICS_COUNT = GRAPHICS_ANDROID };
+#endif
+static const char *const graphics_names[GRAPHICS_TOTAL] = {"LOW", "MEDIUM", "HIGH", "ULTRA", "ANDROID 60"};
 static const struct {
     int *setting;
-    int value[GRAPHICS_COUNT];
+    int value[GRAPHICS_TOTAL];
 } graphics_profiles[] = {
-    {&post_fx,          {0, 1, 1, 1}},
-    {&ssgi,             {0, 0, 0, 2}},
-    {&local_lights,     {0, 0, 0, 1}},
-    {&shadow_mode,      {PORT_DBG_SHADOW_OFF, PORT_DBG_SHADOW_CSM, PORT_DBG_SHADOW_CSM, PORT_DBG_SHADOW_CSM}},
-    {&shadow_map_size,  {2048, 1024, 2048, 4096}},
-    {&gtao,             {0, 0, 1, 1}},
-    {&env_cubemap,      {0, 0, 1, 1}},
-    {&procedural_sky,   {0, 1, 1, 1}},
-    {&cloud_quality,    {0, 1, 2, 3}},
-    {&zi_sky,           {0, 0, 1, 1}},
-    {&g_port.rain_mode, {2, 0, 1, 1}},
-    {&volumetric_fog,   {0, 0, 1, 1}},
-    {&volfog_steps,     {12, 12, 12, 24}},
-    {&volfog_temporal,  {1, 1, 1, 1}},
-    {&volfog_divisor,   {4, 4, 4, 2}},
-    {&fog_godrays,      {0, 0, 1, 1}},
-    {&bloom,            {0, 1, 1, 1}},
-    {&emissive_glow,    {0, 1, 2, 3}},
+    {&post_fx,          {0, 1, 1, 1, 1}},
+    {&ssgi,             {0, 0, 0, 2, 0}},
+    {&local_lights,     {0, 0, 0, 1, 1}},
+    {&shadow_mode,      {PORT_DBG_SHADOW_OFF, PORT_DBG_SHADOW_CSM, PORT_DBG_SHADOW_CSM, PORT_DBG_SHADOW_CSM, PORT_DBG_SHADOW_OFF}},
+    {&shadow_map_size,  {2048, 1024, 2048, 4096, 1024}},
+    {&gtao,             {0, 0, 1, 1, 0}},
+    {&env_cubemap,      {0, 0, 1, 1, 0}},
+    {&procedural_sky,   {0, 1, 1, 1, 1}},
+    {&cloud_quality,    {0, 1, 2, 3, 0}},
+    {&zi_sky,           {0, 0, 1, 1, 1}},
+    {&g_port.rain_mode, {2, 0, 1, 1, 1}},
+    {&volumetric_fog,   {0, 0, 1, 1, 0}},
+    {&volfog_steps,     {12, 12, 12, 24, 12}},
+    {&volfog_temporal,  {1, 1, 1, 1, 1}},
+    {&volfog_divisor,   {4, 4, 4, 2, 4}},
+    {&fog_godrays,      {0, 0, 1, 1, 0}},
+    {&bloom,            {0, 1, 1, 1, 1}},
+    {&emissive_glow,    {0, 1, 2, 3, 3}},
 };
-static const float graphics_distance[GRAPHICS_COUNT] = {500, 1000, 1500, 2000};
+static const float graphics_distance[GRAPHICS_TOTAL] = {500, 1000, 1500, 2000, 1000};
 
 static int graphics_profile(void)
 {
@@ -1076,11 +1111,15 @@ static int graphics_profile(void)
     return -1;
 }
 
+#ifdef __ANDROID__
+static int android_profile_selected(void) { return graphics_profile() == GRAPHICS_ANDROID; }
+#endif
+
 static int step_graphics_profile(int dir)
 {
     if (!dir) return 0;
     int p = graphics_profile();
-    if (p < 0) p = dir > 0 ? GRAPHICS_LOW : GRAPHICS_ULTRA;
+    if (p < 0) p = dir > 0 ? GRAPHICS_LOW : GRAPHICS_COUNT - 1;
     else p = (p + dir + GRAPHICS_COUNT) % GRAPHICS_COUNT;
     for (int i = 0; i < COUNT(graphics_profiles); ++i)
         *graphics_profiles[i].setting = graphics_profiles[i].value[p];
@@ -1261,7 +1300,7 @@ static void get_scene_option(int tab, int row, PortMenuSetting *o)
         if (row == SCENE_DISPLAY_FSR_SHARPNESS) {
             o->label = "FSR SHARPNESS";
             o->description = "RCAS sharpening after FSR 3.1 reconstruction. 0 turns it off; DLSS and XeSS ignore it.";
-            o->kind = PORT_SETTING_SLIDER;
+            o->kind = has_fsr_runtime ? PORT_SETTING_SLIDER : PORT_SETTING_DISABLED;
             o->fraction = SDL_clamp(fsr_sharpness, 0.0f, 1.0f);
             snprintf(o->value, sizeof o->value, "%.2f", fsr_sharpness);
             return;
@@ -1278,7 +1317,7 @@ static void get_scene_option(int tab, int row, PortMenuSetting *o)
         if (row == SCENE_DISPLAY_FRAME_GENERATION) {
             o->label = "FRAME GENERATION";
             o->description = "Generate one intermediate frame with FSR 3.1 on Vulkan. Switching rebuilds the swapchain.";
-            o->kind = PORT_SETTING_CHOICE;
+            o->kind = has_fsr_runtime ? PORT_SETTING_CHOICE : PORT_SETTING_DISABLED;
             int restart;
             snprintf(o->value, sizeof o->value, "%s", port_pc_option_value(PC_OPTION_FRAME_GENERATION, &restart));
             o->restart = restart;
@@ -1409,6 +1448,10 @@ static void get_scene_option(int tab, int row, PortMenuSetting *o)
             o->label = "GRAPHICS PRESET";
             o->kind = PORT_SETTING_CHOICE;
             o->description = "Sets effects, shadows and sky. Resolution and upscaling stay unchanged.";
+#ifdef __ANDROID__
+            if (p == GRAPHICS_ANDROID)
+                o->description = "Targets 60 FPS with a 384p world, 720p HUD and Planet Zi sky.";
+#endif
             snprintf(o->value, sizeof o->value, "%s", p < 0 ? "CUSTOM" : graphics_names[p]);
             return;
         }
@@ -1659,6 +1702,7 @@ int port_menu_setting_change(int tab, int row, int dir, int confirm)
             return port_pc_option_change(PC_OPTION_UPSCALE_PRESET, dir);
         }
         if (row == SCENE_DISPLAY_FSR_SHARPNESS) {
+            if (!has_fsr_runtime) return 0;
             if (confirm)
                 dir = fsr_sharpness >= 0.999f ? -20 : 1;
             float next = SDL_clamp(fsr_sharpness + (float)dir * 0.05f, 0.0f, 1.0f);
@@ -1700,9 +1744,16 @@ int port_menu_setting_change(int tab, int row, int dir, int confirm)
     int changed = menu_setting_change(tab, row, dir, confirm);
     if (changed && (tab == 2 || tab == 4)) {
         extern void port_window_request_options(void);
+#ifdef __ANDROID__
+        const int was_mobile = port_config_android_profile();
+#endif
         publish_live_options();
         /* Posting only: caller holds the menu lock. Never wait for the owner. */
-        if (tab == 4 && (row == SCENE_GFX_SHADOW_MODE || row == SCENE_GFX_SHADOW_SIZE ||
+        if (tab == 4 && (
+#ifdef __ANDROID__
+                         was_mobile != port_config_android_profile() ||
+#endif
+                         row == SCENE_GFX_SHADOW_MODE || row == SCENE_GFX_SHADOW_SIZE ||
                          row == SCENE_GFX_PRESET || row == SCENE_GFX_CLOUD_QUALITY ||
                          row == SCENE_GFX_FOG_RESOLUTION))
             request_render_options();

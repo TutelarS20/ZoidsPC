@@ -97,6 +97,9 @@ void port_musyx_pump(u32 retrace_count)
     static int stats = -1;
     static u64 stats_start, pump_total, pump_max;
     static u32 pump_count, frames_total, frames_max, prio_last;
+#ifdef __ANDROID__
+    static u32 empty, minimum = RATE;
+#endif
     u64 pump_start = 0;
     if (stats < 0) {
         const char *env = getenv("ZOIDS_AUDIO_STATS");
@@ -117,10 +120,24 @@ void port_musyx_pump(u32 retrace_count)
     /* keep the output 30-150 ms ahead: the game's 60 Hz and the device's clock drift apart */
     s32 queued = port_audio_musyx_queued();
     if (queued >= 0) {
+#ifdef __ANDROID__
+        /* Prime enough DMA blocks for a slow frame. Bound latency after
+           loads instead of pushing half a second of stale audio. */
+        if (stats) {
+            if ((u32)queued < minimum) minimum = queued;
+            if (!queued) ++empty;
+        }
+        const u32 target = RATE * 7 / 100;
+        u32 needed = (u32)queued < target ? (target - queued + frames - 1) / frames : 0;
+        u32 limit = (u32)queued < RATE / 8 ? (RATE / 8 - queued) / frames : 0;
+        if (n < needed) n = needed;
+        if (n > limit) n = limit;
+#else
         if (queued > RATE * 15 / 100 && n)
             n--;
         else if (queued < RATE * 3 / 100)
             n++;
+#endif
     }
     u32 ran = 0;
     while (n-- && dma_callback) {
@@ -148,6 +165,12 @@ void port_musyx_pump(u32 retrace_count)
                      port_musyx_active_voices(),
                      port_musyx_dsp_voices(), port_audio_musyx_queued_ms(),
                      port_musyx_prio_rebuilds - prio_last);
+#ifdef __ANDROID__
+            port_log("audio: DMA minimum before refill %u ms, empty checks %u/%u\n",
+                     minimum * 1000 / RATE, empty, pump_count);
+            minimum = RATE;
+            empty = 0;
+#endif
             stats_start = SDL_GetTicksNS();
             pump_total = pump_max = 0;
             pump_count = frames_total = frames_max = 0;

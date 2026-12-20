@@ -67,6 +67,18 @@ void port_ui_joint_group(int group);
 #include "../../port/game/ttl_main_garage_portraits_internal.h"
 #define lit_3646 " %s"
 
+#ifdef __ANDROID__
+// Publish the actual game state even when no buttons are rendered. This
+// covers both mission and battle FARM, including a physical Y press.
+static void publish_hidden_farm()
+{
+    PortFarm hidden = {};
+    hidden.screen = PORT_FARM_HIDDEN;
+    for (int &guide : hidden.guide) guide = -1;
+    port_ui_farm(&hidden);
+}
+#endif
+
 static void menu_sDispBattleFarm_impl(s32 vs3)
 {
     s32 a = 0;
@@ -247,6 +259,9 @@ static void menu_sDispBattleFarm_impl(s32 vs3)
             port_farm_ui = 0;
 #endif
         } else {
+#ifdef __ANDROID__
+            publish_hidden_farm();
+#endif
             ttljobjcopyposdispall(GetChild(((MenuArchive *)menu1p)->joints[1], 0, 2, -1, -1, -1), GetChild(((MenuArchive *)menu1p)->joints[1], 0, 1, 5, -1, -1));
             ttljobjcopyposdispall(GetChild(((MenuArchive *)menu1p)->joints[1], 0, 1, 2, -1, -1), GetChild(((MenuArchive *)menu1p)->joints[1], 0, 4, 7, -1, -1));
         }
@@ -926,6 +941,9 @@ static void menu_sDispMisFarm_vs3(void)
             menu_sDispDetailAll();
             menu_sDispYesNoMenu();
         } else {
+#ifdef __ANDROID__
+            publish_hidden_farm();
+#endif
             ttljobjcopyposdispall(GetChild(((MenuArchive *)menu1p)->joints[1], 0, 2, -1, -1, -1), GetChild(((MenuArchive *)menu1p)->joints[1], 0, 1, 5, -1, -1));
             ttljobjcopyposdispall(GetChild(((MenuArchive *)menu1p)->joints[1], 0, 1, 2, -1, -1), GetChild(((MenuArchive *)menu1p)->joints[1], 0, 4, 7, -1, -1));
         }
@@ -997,6 +1015,9 @@ void menu_sDispMisFarm(void)
             menu_sDispDetailAll();
             menu_sDispYesNoMenu();
         } else {
+#ifdef __ANDROID__
+            publish_hidden_farm();
+#endif
             ttljobjcopyposdispall(GetChild(((MenuArchive *)menu1p)->joints[1], 0, 2, -1, -1, -1), GetChild(((MenuArchive *)menu1p)->joints[1], 0, 1, 5, -1, -1));
             ttljobjcopyposdispall(GetChild(((MenuArchive *)menu1p)->joints[1], 0, 1, 2, -1, -1), GetChild(((MenuArchive *)menu1p)->joints[1], 0, 4, 7, -1, -1));
         }

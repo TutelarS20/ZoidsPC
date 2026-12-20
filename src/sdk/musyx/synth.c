@@ -24,7 +24,7 @@ typedef struct SND_AUX_INFO SND_AUX_INFO;
 typedef void (*SND_AUX_CALLBACK)(u8 reason, SND_AUX_INFO *info, void *user);
 
 extern u8 sndActive;
-extern unsigned long synthMasterFaderActiveFlags;
+extern u32 synthMasterFaderActiveFlags;
 extern u32 synthFlags;
 extern u8 synthJobTableIndex;
 static u32 synthTicksPerSecond[9][16];
@@ -680,7 +680,7 @@ u32 synthStartSound(u16 id, u8 prio, u8 max,
 extern void macHandle(u32 deltaTime);
 extern u8 hwGetTimeOffset(void);
 extern void hwFrameDone(void);
-extern unsigned long synthMasterFaderPauseActiveFlags;
+extern u32 synthMasterFaderPauseActiveFlags;
 extern u8 synthAuxAMIDISet[8], synthAuxBMIDISet[8];
 extern void *synthAuxAUser[8], *synthAuxBUser[8];
 extern u8 synthTrackVolume[64];
@@ -711,7 +711,7 @@ extern u32 sndGetPitch(u8 key, u32 sample);
 extern u16 sndPitchUpOne(u16 pitch);
 extern void hwSetPitch(u32 index, u16 pitch);
 extern void hwSetVolume(u32 index, u8 table, f32 volume, u32 pan, u32 span, f32 auxA, f32 auxB);
-extern void sndConvertMs(unsigned long *time);
+extern void sndConvertMs(u32 *time);
 #pragma auto_inline on
 #pragma fp_contract off
 void *synthAuxAUser[8];
@@ -727,8 +727,10 @@ static inline void UpdateTimeMIDICtrl(SYNTH_VOICE *sv) {
   sv->midiDirtyFlags = 0x1fff;
 }
 
-static inline unsigned long apply_portamento(SYNTH_VOICE *svoice, unsigned long ccents, unsigned long deltaTime) {
-  unsigned long old_portCurPitch;
+/* Pitch, pan and envelope accumulators wrap at 32 bits. In particular,
+   descending ramps must compare as signed 32-bit values after crossing zero. */
+static inline u32 apply_portamento(SYNTH_VOICE *svoice, u32 ccents, u32 deltaTime) {
+  u32 old_portCurPitch;
   if ((svoice->cFlags & CFLAG_PORTAMENTO) != 0 && (int)((svoice->portDuration - svoice->portTime) >> 8) > 0) {
     old_portCurPitch = svoice->portCurPitch;
     svoice->portCurPitch += (int)deltaTime * ((int)(ccents - svoice->portCurPitch) >> 8) /
@@ -744,9 +746,9 @@ static inline unsigned long apply_portamento(SYNTH_VOICE *svoice, unsigned long 
   return ccents;
 }
 
-static inline unsigned long convert_cents(SYNTH_VOICE *svoice, unsigned long ccents) {
-  unsigned long curDetune;
-  unsigned long cpitch;
+static inline u32 convert_cents(SYNTH_VOICE *svoice, u32 ccents) {
+  u32 curDetune;
+  u32 cpitch;
   cpitch = sndGetPitch(ccents / 65536, svoice->sampleInfo) * 65536;
   if ((curDetune = ccents & 0xffff) != 0) {
     cpitch += curDetune * ((sndPitchUpOne(cpitch / 65536) & 0xffff) - (cpitch / 65536));
@@ -754,7 +756,7 @@ static inline unsigned long convert_cents(SYNTH_VOICE *svoice, unsigned long cce
   return cpitch;
 }
 
-static inline void SetupFader(SYNTH_MASTER_FADER *smf, u8 volume, unsigned long time, u8 seqMode, unsigned long seqId) {
+static inline void SetupFader(SYNTH_MASTER_FADER *smf, u8 volume, u32 time, u8 seqMode, u32 seqId) {
   smf->action = seqMode;
   smf->sequence = seqId;
   if (time != 0) {
@@ -773,20 +775,20 @@ static inline void SetupFader(SYNTH_MASTER_FADER *smf, u8 volume, unsigned long 
 #pragma force_active on
 
 static void LowPrecisionHandler(u32 i) {
-  unsigned long j;
-  signed long pbend;
-  unsigned long ccents;
-  unsigned long cpitch;
+  u32 j;
+  s32 pbend;
+  u32 ccents;
+  u32 cpitch;
   u16 Modulation;
   u16 portamento;
-  unsigned long lowDeltaTime;
+  u32 lowDeltaTime;
   SYNTH_VOICE *sv;
-  unsigned long cntDelta;
-  unsigned long addFactor;
+  u32 cntDelta;
+  u32 addFactor;
   u16 adsr_start;
   u16 adsr_delta;
-  signed long vrange;
-  signed long voff;
+  s32 vrange;
+  s32 voff;
   sv = &synthVoice[i];
   if (!hwIsActive(i) && sv->macro == NULL) {
     goto end;
@@ -833,12 +835,12 @@ static void LowPrecisionHandler(u32 i) {
       continue;
     }
     sv->panTime[j] -= lowDeltaTime;
-    if ((signed long)sv->panTime[j] <= 0) {
+    if ((s32)sv->panTime[j] <= 0) {
       sv->panCurrent[j] = sv->panTarget[j];
       sv->panTime[j] = 0;
     } else {
       sv->panCurrent[j] = sv->panTarget[j] - (sv->panTime[j] / 256) * sv->panDelta[j];
-      sv->panCurrent[j] = CLAMP_INV((signed long)sv->panCurrent[j], 0, 0x7f0000u);
+      sv->panCurrent[j] = CLAMP_INV((s32)sv->panCurrent[j], 0, 0x7f0000u);
     }
     sv->cFlags |= CFLAG_PAN_UPDATE;
   }
@@ -909,18 +911,18 @@ end:
 
 static void ZeroOffsetHandler(u32 i) {
   SYNTH_VOICE *sv;
-  unsigned long lowDeltaTime;
+  u32 lowDeltaTime;
   u16 Modulation;
   f32 vol;
   f32 auxa;
   f32 auxb;
   f32 f;
   f32 voiceVol;
-  unsigned long volUpdate;
+  u32 volUpdate;
   f32 lfo;
   f32 scale;
   f32 mscale;
-  signed long pan;
+  s32 pan;
   f32 preVol;
   f32 postVol;
   sv = &synthVoice[i];
@@ -932,11 +934,11 @@ static void ZeroOffsetHandler(u32 i) {
   if ((sv->cFlags & CFLAG_ENVELOPE) != 0) {
     sv->envCurrent += sv->envDelta * (lowDeltaTime >> 8);
     if (sv->envDelta < 0) {
-      if ((signed long)sv->envTarget >= (signed long)sv->envCurrent) {
+      if ((s32)sv->envTarget >= (s32)sv->envCurrent) {
         sv->envCurrent = sv->envTarget;
         sv->cFlags &= ~CFLAG_ENVELOPE;
       }
-    } else if ((signed long)sv->envTarget <= (signed long)sv->envCurrent) {
+    } else if ((s32)sv->envTarget <= (s32)sv->envCurrent) {
       sv->envCurrent = sv->envTarget;
       sv->cFlags &= ~CFLAG_ENVELOPE;
     }
@@ -1010,7 +1012,7 @@ static void ZeroOffsetHandler(u32 i) {
     hwSetVolume(i, sv->volumeTable, postVol, sv->lastPan, sv->lastSurroundPan, auxa, auxb);
   }
   if (sv->priorityTime != 0) {
-    if ((signed long)(sv->priorityTime -= sv->ageSpeed * lowDeltaTime) < 0) {
+    if ((s32)(sv->priorityTime -= sv->ageSpeed * lowDeltaTime) < 0) {
       sv->priorityTime = 0;
     }
     hwSetPriority(i, sv->priority << 24 | sv->priorityTime >> 15);
@@ -1117,7 +1119,7 @@ void synthHandle(unsigned long deltaTime) {
 }
 
 void synthVolume(u8 volume, u16 time, u8 vGroup, u8 seqMode, unsigned long seqId) {
-  unsigned long ltime;
+  u32 ltime;
   unsigned long i;
   u8 type;
   SYNTH_MASTER_FADER *smf;

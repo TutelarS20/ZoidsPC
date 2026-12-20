@@ -1,6 +1,10 @@
 /* Paint pack/palette manager and non-Vulkan CPU fallback.
    Derived packs are never game-data writes. */
+#include "config_file.h"
 #include "paint.h"
+#ifdef __ANDROID__
+#include <unistd.h>
+#endif
 #include "paint_internal.h"
 #include "lens.h"
 #include "port.h"
@@ -11,7 +15,6 @@ _Static_assert(sizeof(PortPaintParams) == 240, "PortPaintParams std140 size");
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <process.h>
 
 static unsigned generation;
 static int initialized;
@@ -962,6 +965,10 @@ static SDL_Surface *image(const char *dir, const char *name)
 {
     char path[2048];
     snprintf(path, sizeof path, "%s/%s.png", dir, name);
+#ifdef __ANDROID__
+    // Missing optional masks are normal. Avoid the SDL APK asset fallback.
+    if (access(path, F_OK)) return NULL;
+#endif
     SDL_Surface *s = SDL_LoadPNG(path);
     SDL_Surface *rgba = s ? SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32) : NULL;
     SDL_DestroySurface(s);
@@ -984,7 +991,7 @@ static void load_palettes(unsigned p)
     char dir[2048], path[2100], line[96];
     const char *override = getenv("ZOIDS_PAINT_DIR");
     if (override && *override) return;
-    snprintf(dir,sizeof dir,"%s_internal/uv_channels/v8/%s",SDL_GetBasePath(),packs[p].model);
+    snprintf(dir,sizeof dir,"%s_internal/uv_channels/v8/%s",port_resource_base(),packs[p].model);
     snprintf(path,sizeof path,"%s/palettes.txt",dir);
     FILE *f = fopen(path,"rb");
     if (!f) return;
@@ -1034,7 +1041,7 @@ static void pack_load_visor_mask(unsigned p, const char *dir)
 static void paint_root(char *out, size_t size)
 {
     const char *root = getenv("ZOIDS_PAINT_DIR");
-    snprintf(out, size, "%s%s", root && *root ? root : SDL_GetBasePath(),
+    snprintf(out, size, "%s%s", root && *root ? root : port_resource_base(),
              root && *root ? "/" : "paint/");
 }
 
@@ -1229,7 +1236,7 @@ static int load_paint(const char *spec, int logo_on)
     }
     strcpy(preset, colon+1);
     const char *root = getenv("ZOIDS_PAINT_DIR");
-    snprintf(dir, sizeof dir, "%s%s%s", root && *root ? root : SDL_GetBasePath(),
+    snprintf(dir, sizeof dir, "%s%s%s", root && *root ? root : port_resource_base(),
              root && *root ? "/" : "paint/", model);
     snprintf(path, sizeof path, "%s/runtime.txt", dir);
     FILE *f = fopen(path, "rb");

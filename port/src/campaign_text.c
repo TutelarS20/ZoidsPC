@@ -11,6 +11,7 @@ extern short menudemomsg, menudemoselmsg[2];
 extern char menudispwinstr[400], menudemoselstr1[80], menudemoselstr2[80];
 static uintptr_t map_base;
 static int mission;
+static char map_prefix;
 static char help_source[sizeof menudispwinstr];
 
 // The native mission and garage share menudispwinstr. Keep the original
@@ -94,8 +95,19 @@ const char *port_model_label(const char *text, char *out, int capacity) {
 }
 
 void port_locale_map(const void *base, int mode, int number) {
-    map_base = mode == 1 ? (uintptr_t)base : 0;
+    // Same order as rdMapStr in s_file_unit.cpp. BL only uses mission data.
+    map_prefix = (unsigned)mode < 6 ? "BMDVFQ"[mode] : 0;
+    map_base = map_prefix && (mode == 1 || (PORT_IS_VS3 && !PORT_IS_BL_CAMPAIGN))
+        ? (uintptr_t)base : 0;
     mission = number;
+}
+
+const char *port_tutorial_text(int page) {
+    if (!PORT_IS_VS3 || PORT_IS_BL_CAMPAIGN || map_prefix != 'M' || page < 0)
+        return NULL;
+    char key[48];
+    snprintf(key, sizeof key, "vs3.M%03d.help%d", mission, page);
+    return port_translation(key);
 }
 
 const char *port_campaign_text(const char *src) {
@@ -121,14 +133,20 @@ const char *port_campaign_text(const char *src) {
                             : offset == 0xdc ? "loss"
                                              : NULL;
         if (field) {
-            snprintf(key, sizeof key, "%s.M%03d.%s", game, mission, field);
+            snprintf(key, sizeof key, "%s.%c%03d.%s", game, map_prefix, mission, field);
         } else {
-            if (offset < 0x240)
+            if (offset < 0x12c)
                 return NULL;
-            unsigned slot = (unsigned)(offset - 0x240) / 0x24c, part = (offset - 0x240) % 0x24c;
-            if (slot >= 18 || (part != 0 && part != 50))
-                return NULL;
-            snprintf(key, sizeof key, "%s.M%03d.%s%u", game, mission, part ? "info" : "name", slot);
+            unsigned slot = (unsigned)(offset - 0x12c) / 0x24c;
+            switch ((offset - 0x12c) % 0x24c) {
+                case 0: field = "unit"; break;
+                case 0x4c: field = "text"; break;
+                case 0x114: field = "name"; break;
+                case 0x146: field = "info"; break;
+                default: return NULL;
+            }
+            if (slot >= 18) return NULL;
+            snprintf(key, sizeof key, "%s.%c%03d.%s%u", game, map_prefix, mission, field, slot);
         }
     }
     return port_translation(key);

@@ -1,5 +1,4 @@
-#include <winsock2.h>
-#include <ws2tcpip.h>
+#include "socket_host.h"
 #include <stdlib.h>
 #include "net_internal.h"
 
@@ -19,29 +18,34 @@ static unsigned short lan_port(void)
 void net_udp_close(void)
 {
     if (sock != INVALID_SOCKET) {
-        closesocket(sock);
+        socket_close(sock);
         sock = INVALID_SOCKET;
-        WSACleanup();
+        sockets_stop();
     }
 }
 
 int net_udp_open(const char *join_ip, NetEndpoint *server)
 {
-    WSADATA w;
     struct sockaddr_in a = {0};
     unsigned short port = htons(lan_port());
+    if (!sockets_start()) return 0;
+#ifdef _WIN32
     u_long nonblocking = 1;
-    if (WSAStartup(MAKEWORD(2, 2), &w)) return 0;
     sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+#else
+    sock = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, IPPROTO_UDP);
+#endif
     if (sock == INVALID_SOCKET) {
-        WSACleanup();
+        sockets_stop();
         return 0;
     }
     a.sin_family = AF_INET;
     a.sin_port = join_ip ? 0 : port;
-    if (bind(sock, (struct sockaddr *)&a, sizeof a) == SOCKET_ERROR ||
-        ioctlsocket(sock, FIONBIO, &nonblocking) == SOCKET_ERROR)
+    if (bind(sock, (struct sockaddr *)&a, sizeof a) == SOCKET_ERROR)
         goto fail;
+#ifdef _WIN32
+    if (ioctlsocket(sock, FIONBIO, &nonblocking) == SOCKET_ERROR) goto fail;
+#endif
     if (join_ip) {
         if (inet_pton(AF_INET, join_ip, &a.sin_addr) != 1) goto fail;
         server->addr = a.sin_addr.s_addr;
@@ -62,6 +66,7 @@ int net_udp_receive(NetEndpoint *from, unsigned char *data, int cap)
 int net_udp_receive_status(NetEndpoint *from, unsigned char *data, int cap)
 {
     struct sockaddr_in a;
+#ifdef _WIN32
     int size = sizeof a;
     int n = recvfrom(sock, (char *)data, cap, 0, (struct sockaddr *)&a, &size);
     if (n < 0) {
@@ -72,6 +77,20 @@ int net_udp_receive_status(NetEndpoint *from, unsigned char *data, int cap)
         default: return NET_UDP_ERROR;
         }
     }
+#else
+    socklen_t size = sizeof a;
+    ssize_t n;
+    do {
+        n = recvfrom(sock, data, cap, MSG_TRUNC, (struct sockaddr *)&a, &size);
+    } while (n < 0 && errno == EINTR);
+    if (n > cap) return NET_UDP_DISCARDED;
+    if (n < 0) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK) return NET_UDP_EMPTY;
+        if (errno == EMSGSIZE || errno == ECONNRESET || errno == ECONNREFUSED)
+            return NET_UDP_DISCARDED;
+        return NET_UDP_ERROR;
+    }
+#endif
     from->addr = a.sin_addr.s_addr;
     from->port = a.sin_port;
     return n;

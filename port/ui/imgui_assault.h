@@ -33,8 +33,9 @@ void as_bar(ImDrawList *dl, const LayoutTransform &lt, float x, float y,
             float size, float alpha, HudColorRole role = HudColorRole::Action);
 void as_tile(ImDrawList *dl, const LayoutTransform &lt, float x, float y,
              float s, AsIcon icon, AsState state, float alpha);
+struct StairStyle { float icon=92, width=340, height=46, font=28; };
 void as_stair_item(ImDrawList *dl, const LayoutTransform &lt, float x, float y,
-                   const char *label, AsIcon icon, AsState state, float alpha);
+                   const char *label, AsIcon icon, AsState state, float alpha, StairStyle style = {});
 void as_footer(ImDrawList *dl, const LayoutTransform &lt, const char *text, float alpha);
 
 } // namespace imk

@@ -46,6 +46,7 @@ int port_config_detect_game(const char *data);
 void port_config_resolve_data(char *data, size_t size, const char *base, const char *configured, int *game);
 const char *port_config_vs1_data_dir(void);
 const char *port_config_base_dir(void);
+const char *port_resource_base(void);
 
 #ifdef __cplusplus
 }

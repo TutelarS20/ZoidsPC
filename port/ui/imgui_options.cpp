@@ -545,6 +545,9 @@ static void draw_pc_options(ImDrawList *dl, const LayoutTransform &right, const 
         }
         const int option = port_pc_menu_option(row);
         if (o.row == row) rect(dl, right, x, y, width, 49.0f, COL_ROW_CUR);
+#ifdef __ANDROID__
+        android_touch_row(right.to_px(x,y),right.to_px(x+width,y+49),row-o.row);
+#endif
         draw_label(dl, right, labels[option], x + 18, AlignH::Left, y + 24,
                    27, 2, COL_WHITE, COL_OUTLINE, 1.0f, 2.0f, true);
         int restart = 0;
@@ -603,6 +606,10 @@ void draw_options(ImDrawList *dl, const LayoutTransform &lt, const ImOptions &o,
     for (int i = 0; i < sec_count; ++i) {
         bool lit = (o.open == -1) ? (o.cursor == i) : (o.open == i);
         section(left,70,y,sec_h,lit);
+#ifdef __ANDROID__
+        if (o.open == -1) android_touch_row(left.to_px(70,y),left.to_px(463,y+sec_h),i-o.cursor);
+        else if (lit) android_touch_area(left.to_px(70,y),left.to_px(463,y+sec_h),0x200);
+#endif
         draw_label(dl, left, sections[i], 98.0f, AlignH::Left, y + sec_h * 0.5f,
                    32.0f, 3.0f, COL_WHITE, COL_OUTLINE, 1.0f, 2.0f, true);
         y += sec_step;
@@ -662,6 +669,9 @@ void draw_options(ImDrawList *dl, const LayoutTransform &lt, const ImOptions &o,
     if (o.open != cfg_ctrl && o.open != cfg_mods && o.open != cfg_pc && o.open != cfg_cheats) {
         bool exit_sel = (o.open == -1 && o.cursor == cfg_exit);
         section(right,970,888,51,exit_sel);
+#ifdef __ANDROID__
+        android_touch_area(right.to_px(970,888),right.to_px(1363,939),0x200);
+#endif
         draw_label(dl, right, "EXIT", 970.0f + 393.0f - 33.0f, AlignH::Right, 888.0f + 25.5f,
                    32.0f, 3.0f, COL_WHITE, COL_OUTLINE, 1.0f, 2.0f, true);
     }

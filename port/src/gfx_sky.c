@@ -127,7 +127,14 @@ int sky_resize_cache(int quality)
     const int w = profiles[quality].width, h = profiles[quality].height;
     const char *override = getenv("ZOIDS_CLOUD_PHASES");
     int n = override ? atoi(override) : 0;
-    if (n != 4 && n != 8 && n != 12 && n != 16) n = profiles[quality].phases;
+    if (n != 4 && n != 8 && n != 12 && n != 16) {
+        n = profiles[quality].phases;
+#ifdef __ANDROID__
+        /* Amortize the 2K cloud bake over the existing 4x4 reprojection
+           grid. A 2x2 phase alone took over 40 ms on Adreno 725. */
+        if (w == 2048) n = 16;
+#endif
+    }
     const int gx = n == 4 ? 2 : 4, gy = n / gx;
     const int pw = (w + gx - 1) / gx, ph = (h + gy - 1) / gy;
     const int resize = !sky_cache[0] || !sky_cache[1] || w != sky_cache_w || h != sky_cache_h;

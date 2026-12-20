@@ -643,3 +643,13 @@ void port_config_resolve_data(char *data, size_t size, const char *base, const c
     if (*game < 0)
         *game = PORT_GAME_BL;
 }
+
+/* Read-only files extracted by the activity before SDL_main. */
+const char *port_resource_base(void)
+{
+#ifdef __ANDROID__
+    return getenv("ZOIDS_RESOURCE_BASE");
+#else
+    return SDL_GetBasePath();
+#endif
+}

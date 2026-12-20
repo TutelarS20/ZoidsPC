@@ -1,3 +1,6 @@
+#ifdef __ANDROID__
+#include "android_menu.h"
+#endif
 #include "imgui_screens.h"
 #include "imgui_assault.h"
 #include <algorithm>
@@ -50,6 +53,32 @@ void draw_prompt(ImDrawList *dl, const LayoutTransform &lt, const char *text,
     const float left = (lo.x - lt.x0) / lt.scale, top = (lo.y - lt.y0) / lt.scale;
     const float width = (hi.x - lo.x) / lt.scale, height = (hi.y - lo.y) / lt.scale;
     body = text_font(body, text);
+#ifdef __ANDROID__
+    if (!preview) {
+        mobile_ui::Canvas c(dl);
+        int first=dl->VtxBuffer.Size;
+        float w=std::min(c.w-64,buttons ? 380.f : 500.f), x=(c.w-w)/2;
+        float size=21*c.scale, wrap=(w-44)*c.scale;
+        auto measure=[&]() {return body->CalcTextSizeA(size,FLT_MAX,wrap,text).y/c.scale;};
+        while (measure()>228 && size>c.scale*8) size-=c.scale;
+        float h=std::clamp(measure()+148.f,192.f,384.f), y=(412-h)/2;
+        dl->AddRectFilled(lo,hi,IM_COL32(0,0,0,145));
+        c.box(x,y,w,h,c.legends ? IM_COL32(30,25,21,255) : IM_COL32(19,30,48,255),0,c.line);
+        c.bar(x,y,w,40,true,port_tr(buttons?"CONFIRM":"MESSAGE"),19,HudColorRole::Header);
+        dl->AddText(body,size,c.p(x+22,y+54),c.white,text,nullptr,wrap);
+        float bw=buttons ? (w-54)/2 : w-40;
+        for (int i=0;i<(buttons?2:1);++i) {
+            bool active=!buttons || (i==0)==yes;
+            float a=x+20+i*(bw+14), b=y+h-72;
+            c.bar(a,b,bw,52,active);
+            c.label(port_tr(buttons ? (i?"NO":"YES") : "OK"),a,b+26,bw,18,c.white,true);
+            if (alpha>.9f) android_touch_prompt(c.p(a,b),c.p(a+bw,b+52),active,i==0);
+        }
+        for (int i=first;i<dl->VtxBuffer.Size;++i)
+            dl->VtxBuffer[i].col=scale_alpha(dl->VtxBuffer[i].col,alpha);
+        return;
+    }
+#endif
     const float natural = body->CalcTextSizeA(lt.len_px(43), FLT_MAX, 0, text).x / lt.scale;
     const float limit = std::max(81.f, std::min(width - 112.f, preview ? 760.f : 1200.f));
     const float w = std::min(limit, std::max(preview ? 480.f : 560.f, natural + 88.f));
@@ -113,6 +142,10 @@ void draw_prompt(ImDrawList *dl, const LayoutTransform &lt, const char *text,
             as_bar(dl, lt, bx, by, bw, 60, nullptr, AsState::Selected, AlignH::Center, 0, 1);
         else
             dl->AddRect(lt.to_px(bx, by), lt.to_px(bx + bw, by + 60), AS_BAR, 0, 0, lt.len_px(2));
+#ifdef __ANDROID__
+        if (alpha > .9f)
+            android_touch_prompt(lt.to_px(bx, by), lt.to_px(bx+bw, by+60), selected, i == 0);
+#endif
         e.begin("message.button_label");
         draw_box_text(dl, ImGui::GetFont(), e.font(29), buttons ? (i ? "NO" : "YES") : "OK",
                       lt, bx, by, bw, 60, AlignH::Center, selected ? AS_TEXT_DK : AS_TEXT);

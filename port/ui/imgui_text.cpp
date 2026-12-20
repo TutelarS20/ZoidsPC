@@ -1,3 +1,6 @@
+#ifdef __ANDROID__
+#include "android_menu.h"
+#endif
 #include "imgui_screens.h"
 #include <atomic>
 #include "imgui_assault.h"
@@ -76,6 +79,24 @@ extern "C" int port_setting_take_pointer(int *confirm) {
     return event < 0 ? -1 : event / 2;
 }
 
+#ifdef __ANDROID__
+void android_setting_choose(int row) {
+    setting_pointer.store(row*2+1);
+}
+
+static void mobile_setting_row(ImDrawList *dl, const PortButton &b, int row) {
+    mobile_ui::Canvas ui(dl);
+    // The model name and its live stats occupy the gap below ZOIDS.
+    bool side=row>=5;
+    float x=side ? ui.w-164 : 18, y=side ? 222+(row-5)*52 : row ? 130+(row-1)*50 : 57;
+    float w=side ? 148 : 194, h=row ? 46 : 33;
+    unsigned rgb=b.rgba>>8;
+    bool selected=((rgb>>16)&255)+((rgb>>8)&255)+(rgb&255)>=400;
+    ui.bar(x,y,w,h,selected,port_tr(b.label),17);
+    android_touch_setting(ui.p(x,y),ui.p(x+w,y+h),row);
+}
+#endif
+
 static void setting_pointer_input(const LayoutTransform &lt, const PortButton &b, int index) {
     const auto &io = ImGui::GetIO();
     const bool click = ImGui::IsMouseClicked(0);
@@ -128,6 +149,12 @@ void draw_text(ImDrawList *dl, const LayoutTransform &base, const ImGarageFrame 
         if (!draw[i]) continue;
         const auto &b=g.buttons[i];
         auto lt=space(b.owner);
+#ifdef __ANDROID__
+        if (g.setting_end-g.setting_first==5 && i>=g.setting_first && i<g.setting_end+2) {
+            mobile_setting_row(dl,b,i-g.setting_first);
+            continue;
+        }
+#endif
         if (i>=g.setting_first && i<g.setting_end)
             setting_pointer_input(lt,b,i-g.setting_first);
         auto label=caption(b.label);

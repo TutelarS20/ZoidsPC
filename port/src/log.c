@@ -1,9 +1,20 @@
 #include <stdarg.h>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "port.h"
+
+#ifndef _WIN32
+int port_ai_trace_enabled(void)
+{
+    const char *value = getenv("ZOIDS_AI_TRACE");
+    return value && *value && *value != '0';
+}
+#endif
 
 /* Separate, opt-in diagnostic stream. Read the environment only once. */
 static FILE *ai_log_file;
@@ -195,6 +206,9 @@ void port_vlog(const char *fmt, va_list ap)
     int n = vsnprintf(buf, sizeof buf, fmt, ap);
     if (n < 0)
         return;
+#ifdef __ANDROID__
+    __android_log_write(ANDROID_LOG_INFO, "ZoidsPC", buf);
+#endif
     log_append(buf, (size_t)n < sizeof buf ? (size_t)n : sizeof buf - 1);
 }
 
@@ -214,6 +228,9 @@ _Noreturn void port_fatal(const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(msg, sizeof msg, fmt, ap);
     va_end(ap);
+#ifdef __ANDROID__
+    __android_log_write(ANDROID_LOG_ERROR, "ZoidsPC", msg);
+#endif
     fputs("FATAL: ", stderr);
     fputs(msg, stderr);
     fflush(stderr);

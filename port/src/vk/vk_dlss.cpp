@@ -2,6 +2,33 @@
    NVIDIA Streamline 2.14.16 DLSS Super Resolution integration.
    Keep NVIDIA headers and ABI details out of the C renderer. */
 #include "vk_dlss.h"
+
+#ifdef __ANDROID__
+/* No desktop SDK or runtime DLL on Android. */
+int port_vk_dlss_startup(void) { return 0; }
+void port_vk_dlss_shutdown(void) {}
+void *port_vk_dlss_instance_proc_addr(void) { return 0; }
+int port_vk_dlss_active(void) { return 0; }
+int port_vk_dlss_supported(void) { return 0; }
+uint32_t port_vk_dlss_instance_extensions(const char ***names) { *names = NULL; return 0; }
+uint32_t port_vk_dlss_device_extensions(const char ***names) { *names = NULL; return 0; }
+uint32_t port_vk_dlss_compute_queues(void) { return 0; }
+uint32_t port_vk_dlss_graphics_queues(void) { return 0; }
+int port_vk_dlss_merge_features(VkPhysicalDeviceVulkan12Features *features12,
+                                VkPhysicalDeviceVulkan13Features *features13) { return 0; }
+int port_vk_dlss_adapter_supported(VkPhysicalDevice physical) { return 0; }
+int port_vk_dlss_device_ready(VkInstance instance, VkPhysicalDevice physical,
+                              VkDevice device, uint32_t graphics_family,
+                              uint32_t graphics_index, uint32_t compute_family,
+                              uint32_t compute_index) { return 0; }
+void port_vk_dlss_set_preset(int preset, int model) {}
+int port_vk_dlss_optimal_size(int preset, unsigned w, unsigned h, unsigned *input_w, unsigned *input_h) { return 0; }
+int port_vk_dlss_dispatch(VkCommandBuffer cmd, const PortFsrFrame *frame,
+                          const PortVkImage *color, const PortVkImage *depth,
+                          const PortVkImage *velocity, const PortVkImage *output,
+                          float jitter_x, float jitter_y) { return 0; }
+void port_vk_dlss_free_resources(void) {}
+#else
 #include "../port.h"
 
 #include <sl.h>
@@ -517,3 +544,4 @@ extern "C" int port_vk_dlss_dispatch(VkCommandBuffer cmd,const PortFsrFrame *fra
     if(!logged_success) { port_log("dlss: first SR frame evaluated\n"); logged_success=true; }
     return 1;
 }
+#endif

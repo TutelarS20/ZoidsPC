@@ -14,9 +14,10 @@
 
 #include <SDL3/SDL.h>
 
-#define WIN32_LEAN_AND_MEAN
-#include <winsock2.h>
+#include "socket_host.h"
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include "port.h"
 #include "port_debug.h"
@@ -140,7 +141,12 @@ static signed char held_x, held_y;
 static int send_all(SOCKET s, const char *buf, size_t n)
 {
     while (n > 0) {
+#ifdef _WIN32
         int r = send(s, buf, (int)n, 0);
+#else
+        int r = send(s, buf, n, MSG_NOSIGNAL);
+        if (r < 0 && errno == EINTR) continue;
+#endif
         if (r <= 0)
             return 0;
         buf += r;
@@ -327,6 +333,7 @@ static void cmd_state(SOCKET s)
     send_all(s, buf, prefix + n + 2);
 }
 
+#ifdef _WIN32
 /* the game window's client area as an uncompressed 24-bit bottom-up BMP */
 static int save_bmp(HDC dc, HBITMAP bmp, int w, int h, const char *path)
 {
@@ -421,13 +428,17 @@ static int capture_window(HWND hwnd, const char *path, float scale, int *out_w, 
     return ok;
 }
 
+#endif
+
 static void cmd_shot(SOCKET s, char *arg)
 {
+#ifdef _WIN32
     HWND hwnd = port_config_vk_hidden() ? NULL : (HWND)port_window_hwnd();
     if (!hwnd && !g_port.headless && !port_config_vk_hidden()) {
         reply(s, "err no window\n");
         return;
     }
+#endif
     /* the path is the rest of the line, except an optional final token in (0,1] (the scale) */
     size_t len = strlen(arg);
     while (len > 0 && (arg[len - 1] == ' ' || arg[len - 1] == '\t'))
@@ -451,7 +462,11 @@ static void cmd_shot(SOCKET s, char *arg)
     }
     int w, h;
     if (getenv("ZOIDS_LABEL_TRACE")) port_gfx_trace_pictures();
+#ifdef _WIN32
     int rc = hwnd ? capture_window(hwnd, arg, scale, &w, &h) : port_gfx_debug_shot(arg, scale, &w, &h);
+#else
+    int rc = port_gfx_debug_shot(arg, scale, &w, &h);
+#endif
     if (rc <= 0) {
         reply(s, rc < 0 ? "err timeout\n" : "err shot failed\n");
         return;
@@ -779,15 +794,14 @@ static void handle_client(SOCKET s)
 static int server_thread(void *arg)
 {
     int port = (int)(intptr_t)arg;
-    WSADATA wsa;
-    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
+    if (!sockets_start()) {
         port_log("debug server: WSAStartup failed\n");
         return 1;
     }
     SOCKET srv = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (srv == INVALID_SOCKET) {
         port_log("debug server: socket failed\n");
-        WSACleanup();
+        sockets_stop();
         return 1;
     }
     struct sockaddr_in addr;
@@ -797,14 +811,14 @@ static int server_thread(void *arg)
     addr.sin_port = htons((u_short)port);
     if (bind(srv, (struct sockaddr *)&addr, sizeof addr) == SOCKET_ERROR) {
         port_log("debug server: bind 127.0.0.1:%d failed\n", port);
-        closesocket(srv);
-        WSACleanup();
+        socket_close(srv);
+        sockets_stop();
         return 1;
     }
     if (listen(srv, 1) == SOCKET_ERROR) {
         port_log("debug server: listen failed\n");
-        closesocket(srv);
-        WSACleanup();
+        socket_close(srv);
+        sockets_stop();
         return 1;
     }
     port_log("debug server: listening on 127.0.0.1:%d\n", port);
@@ -813,7 +827,7 @@ static int server_thread(void *arg)
         if (client == INVALID_SOCKET)
             continue;
         handle_client(client);
-        closesocket(client);
+        socket_close(client);
     }
 }
 

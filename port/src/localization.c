@@ -1,3 +1,4 @@
+#include "config_file.h"
 #include "localization.h"
 #include <SDL3/SDL.h>
 #include <string.h>
@@ -17,10 +18,10 @@ typedef struct {
 } Entry;
 typedef struct {
     char *file;
-    Entry entries[5120];
+    Entry entries[5376];
     int count;
 } Catalog;
-static Catalog catalogs[LANGUAGES], campaigns[LANGUAGES];
+static Catalog catalogs[LANGUAGES], campaigns[LANGUAGES], vs3_english;
 
 static int SDLCALL by_key(const void *a, const void *b) {
     return strcmp(((const Entry *)a)->key, ((const Entry *)b)->key);
@@ -30,7 +31,7 @@ static void load_catalog(Catalog *c, const char *folder, int i, int optional) {
     if (c->file)
         return;
     char path[2048];
-    SDL_snprintf(path, sizeof path, "%s%s/%s.ini", SDL_GetBasePath(), folder, codes[i]);
+    SDL_snprintf(path, sizeof path, "%s%s/%s.ini", port_resource_base(), folder, codes[i]);
     c->file = SDL_LoadFile(path, NULL);
     if (!c->file) {
         if (!optional)
@@ -77,6 +78,7 @@ void port_locale_init_ui(void) {
 
 void port_locale_init(void) {
     port_locale_init_ui();
+    load_catalog(&vs3_english, "ui/i18n/vs3", EN, 1);
     for (int i = EN; i < LANGUAGES; ++i)
         load_catalog(&campaigns[i], "translations", i, 1);
 }
@@ -105,7 +107,8 @@ int port_locale_step(int dir) {
 
 static int language(void) {
     int lang = SDL_GetAtomicInt(&selection);
-    return lang == AUTO ? (SDL_GetAtomicInt(&japanese_disc) ? JA : EN) : lang;
+    if (lang != AUTO) return lang;
+    return SDL_GetAtomicInt(&japanese_disc) && !vs3_english.count ? JA : EN;
 }
 
 static const char *find_entry(const Catalog *c, const char *key) {
@@ -114,7 +117,27 @@ static const char *find_entry(const Catalog *c, const char *key) {
     return e ? e->value : NULL;
 }
 
-const char *port_translation(const char *key) { return find_entry(&campaigns[language()], key); }
+// Keep custom translations first. A Latin disc already supplies its own
+// script. Some patched discs still need individual Japanese names and bios.
+static const char *disc_english(const char *key) {
+    if (language() == JA || !SDL_GetAtomicInt(&japanese_disc))
+        return NULL;
+    return find_entry(&vs3_english, key);
+}
+
+const char *port_translation(const char *key) {
+    const char *value = find_entry(&campaigns[language()], key);
+    return value ? value : disc_english(key);
+}
+
+const char *port_detail_translation(int kind, int id) {
+    if (language() == JA) return NULL;
+    char key[48];
+    SDL_snprintf(key, sizeof key, "vs3.detail.%s.%d",
+                 kind == 6 ? "pilot" : kind <= 2 ? "zoid" : "part", id);
+    const char *value = find_entry(&campaigns[language()], key);
+    return value ? value : find_entry(&vs3_english, key);
+}
 
 static const char *lookup(const char *key) { return find_entry(&catalogs[language()], key); }
 
@@ -148,6 +171,7 @@ const char *port_name_translation(const char *kind, int id, const char *source, 
         char key[32];
         SDL_snprintf(key, sizeof key, "vs3.%s.%d", kind, id);
         const char *label = lookup(key);
+        if (!label) label = find_entry(&vs3_english, key);
         // The bundled Latin-script Zoid catalog uses the same model names in EN and ES.
         // A patched disc already supplied its own Latin name and bypasses this branch.
         if (!label && language() == EN && !strcmp(kind, "zoid"))
@@ -223,6 +247,7 @@ void port_menu_text(char *out, int capacity, const char *src) {
             char key[24];
             SDL_snprintf(key, sizeof key, "menu.%d", i);
             const char *translated = lookup(key);
+            if (!translated) translated = disc_english(key);
             if (translated) {
                 SDL_utf8strlcpy(out, translated, capacity);
                 return;

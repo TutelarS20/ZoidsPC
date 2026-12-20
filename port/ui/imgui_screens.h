@@ -1,4 +1,7 @@
 #pragma once
+#ifdef __ANDROID__
+#include "android_touch.h"
+#endif
 #include "imgui_layer.h"
 #include "imgui_kit.h"
 #include "imgui_online_farm.h"

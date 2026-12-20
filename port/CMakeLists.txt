@@ -105,7 +105,11 @@ endif()
 # SDL3 (window, GPU, input). Windows: the mingw development package from
 # https://github.com/libsdl-org/SDL/releases (SDL3-devel-<version>-mingw.zip), unpacked next to
 # the repository by default, or anywhere with -DZOIDS_SDL3_DIR=<package>/x86_64-w64-mingw32
-set(ZOIDS_SDL3_DIR "${ZOIDS_DEPS_DIR}/SDL3-3.4.20/x86_64-w64-mingw32" CACHE PATH "SDL3 install prefix")
+if(ANDROID)
+    set(ZOIDS_SDL3_DIR "${ZOIDS_DEPS_DIR}/sdl-android-arm64" CACHE PATH "SDL3 install prefix")
+else()
+    set(ZOIDS_SDL3_DIR "${ZOIDS_DEPS_DIR}/SDL3-3.4.20/x86_64-w64-mingw32" CACHE PATH "SDL3 install prefix")
+endif()
 list(APPEND CMAKE_PREFIX_PATH "${ZOIDS_SDL3_DIR}")
 find_package(SDL3 CONFIG REQUIRED)
 target_link_libraries(port PRIVATE SDL3::SDL3)
@@ -117,7 +121,7 @@ set(ZOIDS_VMA_SRC "${ZOIDS_DEPS_DIR}/VulkanMemoryAllocator-3.5.0/include" CACHE 
 target_sources(port PRIVATE "${ZOIDS_VOLK_SRC}/volk.c" src/vk/vk_mem.cpp src/vk/vk_core.c src/vk/vk.c src/vk/vk_graph.c src/vk/vk_resource.c src/vk/vk_pipeline.c
     src/vk/vk_swapchain.c src/vk/vk_frame.c src/vk/vk_fsr.c src/vk/vk_upscale.c src/vk/vk_dlss.cpp)
 target_include_directories(port SYSTEM PRIVATE "${ZOIDS_VULKAN_HEADERS}" "${ZOIDS_VOLK_SRC}" "${ZOIDS_VMA_SRC}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/streamline/include")
+    "$<$<PLATFORM_ID:Windows>:${CMAKE_CURRENT_SOURCE_DIR}/third_party/streamline/include>")
 target_compile_definitions(port PRIVATE VK_NO_PROTOTYPES $<$<PLATFORM_ID:Windows>:VK_USE_PLATFORM_WIN32_KHR>)
 
 # shaders: GLSL compiled to SPIR-V at build time by glslang (Khronos release binaries,
@@ -220,7 +224,7 @@ add_library(port_ui OBJECT ${UI_SRC} ${IMGUI_CORE_SRC})
 target_include_directories(port_ui PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${ZOIDS_IMGUI_SRC}" "${ZOIDS_IMGUI_SRC}/backends")
-if(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
+if(NOT ANDROID AND NOT CMAKE_BUILD_TYPE STREQUAL "Release")
     target_compile_definitions(port_ui PRIVATE ZOIDS_UI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/")
 endif()
 target_compile_definitions(port_ui PRIVATE IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS)
@@ -237,7 +241,27 @@ add_dependencies(port_ui zoids_shaders)
 target_include_directories(port_ui PRIVATE "${SHADER_OUT}")
 
 # ---- executable -------------------------------------------------------------------------
-add_executable(zoids_bl $<TARGET_OBJECTS:zoids_game> $<TARGET_OBJECTS:port> $<TARGET_OBJECTS:port_ui>)
+set(ZOIDS_OBJECTS $<TARGET_OBJECTS:zoids_game> $<TARGET_OBJECTS:port> $<TARGET_OBJECTS:port_ui>)
+if(ANDROID)
+    if(ZOIDS_ALLOW_UNDEFINED)
+        message(FATAL_ERROR "Android requires strict linkage")
+    endif()
+    add_library(zoids_import SHARED extract/extract_main.c extract/gcm_unpack.c
+        extract/raw_convert.c extract/hsd_convert.c)
+    set_target_properties(zoids_import PROPERTIES C_VISIBILITY_PRESET hidden)
+    target_compile_options(zoids_import PRIVATE -Wall -Wno-unused-parameter)
+    target_sources(port_ui PRIVATE ui/android_touch.cpp)
+    add_library(zoids_bl SHARED ${ZOIDS_OBJECTS})
+    set_target_properties(zoids_bl PROPERTIES OUTPUT_NAME main LINKER_LANGUAGE CXX)
+    set_target_properties(zoids_game port port_ui lua54 PROPERTIES
+        C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
+    set(exports "${CMAKE_CURRENT_SOURCE_DIR}/android.map")
+    target_link_options(zoids_bl PRIVATE -Wl,-z,defs "-Wl,--version-script=${exports}")
+    set_property(TARGET zoids_bl APPEND PROPERTY LINK_DEPENDS "${exports}")
+    target_link_libraries(zoids_bl PRIVATE SDL3::SDL3 lunasvg::lunasvg lua54 log android)
+    return()
+endif()
+add_executable(zoids_bl ${ZOIDS_OBJECTS})
 set_target_properties(zoids_bl PROPERTIES LINKER_LANGUAGE CXX)
 # no C++ runtime DLLs next to the game
 target_link_options(zoids_bl PRIVATE -static-libstdc++ -static-libgcc)
@@ -298,7 +322,7 @@ if(WIN32)
         "${ZOIDS_IMGUI_SRC}" "${ZOIDS_IMGUI_SRC}/backends")
     target_include_directories(zoids_launcher SYSTEM PRIVATE "${ZOIDS_VULKAN_HEADERS}" "${ZOIDS_VOLK_SRC}")
     target_compile_definitions(zoids_launcher PRIVATE IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS VK_NO_PROTOTYPES)
-    target_compile_definitions(zoids_launcher PRIVATE ZOIDS_WORKSHOP_I18N ZOIDS_LAUNCHER_VERSION="0.1.22-alpha")
+    target_compile_definitions(zoids_launcher PRIVATE ZOIDS_WORKSHOP_I18N ZOIDS_LAUNCHER_VERSION="0.1.23-alpha")
     if(ENABLE_DEBUG_MENU)
         target_compile_definitions(zoids_launcher PRIVATE ZOIDS_LAUNCHER_DEBUG_MENU=1)
     endif()
@@ -369,7 +393,7 @@ add_executable(zoids_shots_test tests/zoids_shots_test.cpp)
 target_compile_options(zoids_shots_test PRIVATE -UNDEBUG)
 
 add_executable(zoids_party_test tests/zoids_party_test.c src/net_menu_session.c src/net_udp.c)
-target_link_libraries(zoids_party_test PRIVATE SDL3::SDL3 ws2_32)
+target_link_libraries(zoids_party_test PRIVATE SDL3::SDL3 $<$<PLATFORM_ID:Windows>:ws2_32>)
 target_compile_options(zoids_party_test PRIVATE -std=gnu11 -UNDEBUG)
 
 add_executable(zoids_pause_test tests/zoids_pause_test.c)

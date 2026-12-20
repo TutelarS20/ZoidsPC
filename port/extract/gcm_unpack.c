@@ -118,6 +118,11 @@ static char *join_disc_name(const char *dir, const char *name)
     if (utf8)
         path = join(dir, utf8);
     free(utf8);
+#elif defined(__ANDROID__)
+    char *utf8 = import_disc_name(name);
+    if (utf8 && *utf8 && strcmp(utf8, ".") && strcmp(utf8, "..") && !strpbrk(utf8, "/\\:"))
+        path = join(dir, utf8);
+    free(utf8);
 #else
     if (*name && strcmp(name, ".") && strcmp(name, "..") && !strpbrk(name, "/\\:"))
         path = join(dir, name);
@@ -182,6 +187,9 @@ static int unpack(const char *image, const char *dest, int voices)
         goto out;
     }
     fst_size = be32(header + 0x428);
+#ifdef __ANDROID__
+    if (fst_size > 16 * 1024 * 1024) goto out;
+#endif
     if (fst_size < 12 || !(fst = malloc(fst_size)) ||
         !disc_read(d, be32(header + 0x424), fst, fst_size)) {
         fprintf(stderr, "invalid or unreadable disc FST\n");
@@ -202,6 +210,9 @@ static int unpack(const char *image, const char *dest, int voices)
         for (i = 1; i < count; i++)
             if (fst[i * 12] == 0)
                 total += be32(fst + i * 12 + 8);
+#ifdef __ANDROID__
+    if (count > 65536 || total > 1600000000ULL) goto out;
+#endif
     if (u8_mkdir(dest)) {
         fprintf(stderr, "cannot create %s (it may already exist): %s\n", dest, strerror(errno));
         goto out;
@@ -280,6 +291,12 @@ static int unpack(const char *image, const char *dest, int voices)
             }
         }
         path = join_disc_name(dirs[depth], name);
+#ifdef __ANDROID__
+        if (path && (depth > 48 || strlen(path) > 900)) {
+            free(path);
+            path = NULL;
+        }
+#endif
         if (!path) {
             fprintf(stderr, "invalid disc FST path or out of memory unpacking disc\n");
             goto out;
@@ -312,6 +329,9 @@ static int unpack(const char *image, const char *dest, int voices)
                 offset += n;
                 left -= n;
                 done += n;
+#ifdef __ANDROID__
+                import_progress(1, (unsigned)done, (unsigned)total);
+#endif
                 while (total && next_progress <= 100 && done * 100 / total >= next_progress) {
                     printf("unpacking %u%%\n", next_progress);
                     fflush(stdout);

@@ -176,6 +176,15 @@ float port_gfx_upscale_lod_bias(void)
 
 unsigned apply_upscale_preset(int mode, float aspect, float *world, float *output)
 {
+#ifdef __ANDROID__
+    /* Separate 3D cost from the HUD. Leave the configured desktop scale
+       intact so switching presets restores it without rewriting the ini. */
+    if (port_config_android_profile()) {
+        *world = 384.f / 480.f;
+        *output = 720.f / 480.f;
+        return wide_width(*world, aspect);
+    }
+#endif
     const int preset = port_config_upscale_preset();
     /* During a live switch the active mode still belongs to the previous frame. */
     if (!port_upscale_temporal(mode) || preset == PORT_UPSCALE_PRESET_CUSTOM) {

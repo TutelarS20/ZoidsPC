@@ -478,8 +478,8 @@ u16 _GetInputValue(SYNTH_VOICE *svoice, CTRL_DEST *inp, u8 midi, u8 midiSet) {
   u32 i;
   u32 value;
   u8 ctrl;
-  signed long tmp;
-  signed long vtmp;
+  s32 tmp;
+  s32 vtmp;
   u32 sign;
   value = 0;
   for (i = 0; i < inp->numSource; ++i) {

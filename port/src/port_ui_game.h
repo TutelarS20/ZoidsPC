@@ -96,6 +96,10 @@ void port_picture_frame_rect(float x, float y, float w, float h);
 void port_picture_portrait_hash(unsigned long long hash);
 void port_picture_occlude(void);
 int port_frame_is_battle(void);
+#ifdef __ANDROID__
+void port_android_mark_hud(void);
+int port_frame_native_hud(void);
+#endif
 int port_frame_is_loading(void);
 const struct PortPicture *port_frame_pictures(int *count);
 enum { PORT_SHOP_BUY_ROWS = 5 };
@@ -312,7 +316,7 @@ struct PortFarm {
     struct PortOnlineFarmState online_state;
 };
 void port_ui_farm(const struct PortFarm *f);
-enum { PORT_FARM_HEADER_ONLY = 7 };
+enum { PORT_FARM_HEADER_ONLY = 7, PORT_FARM_HIDDEN = 8 };
 enum { PORT_TITLE_ENTRY = 1, PORT_TITLE_SETUP = 11, PORT_TITLE_GALLERY };
 enum { PORT_GUIDE_VARIANT = 10 };
 void port_menu_header(int title);

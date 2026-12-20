@@ -1,3 +1,4 @@
+#include "config_file.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <string.h>
@@ -50,7 +51,7 @@ void net_join_begin(int version)
     stats.active = 1;
     stats.start = stats.last_rx = SDL_GetTicks();
     char *path = NULL;
-    const char *base = SDL_GetBasePath();
+    const char *base = port_config_base_dir();
     if (base && SDL_asprintf(&path, "%szoids_join.txt", base) >= 0) {
         stats.file = SDL_IOFromFile(path, "ab");
         SDL_free(path);

@@ -8,6 +8,11 @@
 #include <limits.h>
 
 #include <SDL3/SDL.h>
+#ifdef __ANDROID__
+#include <SDL3/SDL_main.h>
+#include <unistd.h>
+#include "config_file.h"
+#endif
 
 #include "port.h"
 #include "localization.h"
@@ -69,6 +74,7 @@ static int game_thread(void *unused)
 
 extern void port_vs3_loading_frame(void (*capture)(void));
 static int prepare_at_boot;
+#ifdef _WIN32
 static SDL_AtomicInt paint_job; /* 0 idle, 1 preparing, 2 stop requested */
 
 int port_boot_cancel_paint(void)
@@ -145,6 +151,12 @@ static int prepare_workshop(void)
     return !status;
 }
 
+#else
+/* Android can read existing packs but cannot run the Windows workshop tool. */
+int port_boot_cancel_paint(void) { return 0; }
+static int prepare_workshop(void) { return 1; }
+#endif
+
 void port_boot_prepare_paint(void)
 {
     if (prepare_at_boot && !prepare_workshop()) {
@@ -155,8 +167,38 @@ void port_boot_prepare_paint(void)
     port_vs3_loading_frame(NULL);
 }
 
+#ifdef __ANDROID__
+static int startup_error(const char *message)
+{
+    port_log("%s\n", message);
+    port_log_flush();
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Zoids PC", message, NULL);
+    return 1;
+}
+#endif
+
 int main(int argc, char **argv)
 {
+#ifdef __ANDROID__
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    const char *files = SDL_GetAndroidInternalStoragePath();
+    const char *external = SDL_GetAndroidExternalStoragePath();
+    static char disc[1024], save[1024];
+    if (!files || chdir(files) || !freopen("game.log", "w", stderr))
+        return startup_error("No se pudo abrir el almacenamiento interno.");
+    if (!port_resource_base())
+        return startup_error("Faltan los recursos de la aplicacion.");
+    if (!external || SDL_snprintf(disc, sizeof disc, "%s/data-vs3", external) >= sizeof disc ||
+        port_config_detect_game(disc) != PORT_GAME_VS3)
+        return startup_error("Faltan los datos de Zoids VS III. Copia data-vs3 en "
+                             "Android/data/org.zoidspc.app/files/ y vuelve a abrir la aplicacion.");
+    SDL_snprintf(save, sizeof save, "%s/save-vs3", files);
+    g_port.disc_root = disc;
+    g_port.save_root = save;
+    port_game = PORT_GAME_VS3;
+    port_log("Android: %s\n", disc);
+#endif
     int direct = 0;
     int role = NET_OFF;
     int coop = 0;
@@ -312,6 +354,10 @@ int main(int argc, char **argv)
     if (dbg_list)
         port_dbg_parse(dbg_list);
     port_config_load(argc, argv);
+#ifdef __ANDROID__
+    g_port.fullscreen = 1;
+    setenv("ZOIDS_AUDIO_STATS", "1", 1);
+#endif
     port_config_paths();
     if (lobby_debug) {
         if (role || coop || mission || solo_debug || dvd_path_test) goto bad_lobby_debug;
@@ -364,7 +410,13 @@ int main(int argc, char **argv)
             port_log("LAN: mission coop requested: M%03d (host/join)\n", net_mission());
         else if (net_coop())
             port_log("LAN: coop requested: game_type=5, roster=4 Shield Liger (2 human team 0, 2 AI team 1)\n");
-        if (!net_story_enabled()) _putenv_s("ZOIDS_MENU_SCENE", "0");
+        if (!net_story_enabled()) {
+#ifdef _WIN32
+            _putenv_s("ZOIDS_MENU_SCENE", "0");
+#else
+            setenv("ZOIDS_MENU_SCENE", "0", 1);
+#endif
+        }
         g_port.skip_movies = 1;
     }
     if (battle_debug) g_port.skip_movies = 1;
@@ -387,8 +439,13 @@ int main(int argc, char **argv)
     const char *dash_log = getenv("ZOIDS_DASH_LOG");
     port_dash_log_enabled = dash_log && !strcmp(dash_log, "1");
     if (!g_port.headless && !port_window_init()) {
+#ifdef __ANDROID__
+        return startup_error("No se pudo iniciar la ventana o Vulkan 1.3 con las funciones "
+                             "requeridas. Consulta game.log para ver el motivo.");
+#else
         port_log("no window: running headless\n");
         g_port.headless = 1;
+#endif
     }
     /* without a window the renderer still runs when frames are to be captured */
     if (g_port.headless && g_port.shot_frame > 0)

@@ -10,7 +10,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
 #include <process.h>
+#define paint_pid _getpid
+#else
+#include <unistd.h>
+#define paint_pid getpid
+#endif
 
 #define LENS_MAX 64
 #define LENS_MODEL 32
@@ -446,7 +452,7 @@ int port_lens_save(void)
     memcpy(snapshot, file_table, sizeof snapshot);
     SDL_UnlockSpinlock(&lens_lock);
 
-    snprintf(temp, sizeof temp, "%s.%d.%llu.tmp", path, _getpid(),
+    snprintf(temp, sizeof temp, "%s.%d.%llu.tmp", path, paint_pid(),
              (unsigned long long)SDL_GetPerformanceCounter());
     SDL_IOStream *file = SDL_IOFromFile(temp, "wb");
     int ok = file != NULL && write_text(file, "version = 1\n", sizeof "version = 1\n" - 1);

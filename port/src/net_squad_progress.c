@@ -1,5 +1,16 @@
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include <errno.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <stdio.h>
+#endif
 #include <SDL3/SDL.h>
 #include <string.h>
 #include "port.h"
@@ -46,9 +57,14 @@ int squad_read(int slot, SquadProgress *p, int *exists)
     uint8_t *data = SDL_LoadFile(path, &n);
     if (exists) *exists = data != NULL;
     if (!data) {
+#ifdef _WIN32
         if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) return -1;
         DWORD error = GetLastError();
         if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND) return -1;
+#else
+        struct stat st;
+        if (!stat(path, &st) || errno != ENOENT) return -1;
+#endif
         return squad_import_pair(slot, p);
     }
     const int version = n >= 20 && !memcmp(data, "Z4P", 3) ? data[3] - '0' : 0;
@@ -83,11 +99,25 @@ int squad_read(int slot, SquadProgress *p, int *exists)
     return ok ? 1 : -1;
 }
 
+static int publish_save(const char *tmp, const char *path, int create)
+{
+#ifdef _WIN32
+    return MoveFileExA(tmp, path, MOVEFILE_WRITE_THROUGH | (create ? 0 : MOVEFILE_REPLACE_EXISTING));
+#else
+    return renameat2(AT_FDCWD, tmp, AT_FDCWD, path, create ? RENAME_NOREPLACE : 0) == 0;
+#endif
+}
+
 int squad_save(int slot, const SquadProgress *p, int create)
 {
     char path[1024], tmp[1100];
     if (!save_path(slot, path) || !SDL_CreateDirectory(g_port.save_root)) return 0;
-    SDL_snprintf(tmp, sizeof tmp, "%s.%lu.tmp", path, (unsigned long)GetCurrentProcessId());
+#ifdef _WIN32
+    unsigned long pid = GetCurrentProcessId();
+#else
+    unsigned long pid = getpid();
+#endif
+    SDL_snprintf(tmp, sizeof tmp, "%s.%lu.tmp", path, pid);
     uint8_t data[20 + STOCK_BYTES + ZOIDS_CAMPAIGN_FLAG_BYTES] = {'Z', '4', 'P', '6'};
     zoids_put32(data + 4, p->stage);
     zoids_put32(data + 8, p->bp);
@@ -98,12 +128,15 @@ int squad_save(int slot, const SquadProgress *p, int create)
     stock_encode(&p->stock, data + 16);
     memcpy(data + 16 + STOCK_BYTES, p->flags, sizeof p->flags);
     zoids_put32(data + sizeof data - 4, SDL_crc32(0, data, sizeof data - 4));
-    if (SDL_SaveFile(tmp, data, sizeof data) &&
-        MoveFileExA(tmp, path, MOVEFILE_WRITE_THROUGH | (create ? 0 : MOVEFILE_REPLACE_EXISTING))) {
+    if (SDL_SaveFile(tmp, data, sizeof data) && publish_save(tmp, path, create)) {
         port_log("SQUAD: saved slot=%d wins=%u bp=%u\n", slot, p->stage, p->bp);
         return 1;
     }
+#ifdef _WIN32
     DeleteFileA(tmp);
+#else
+    unlink(tmp);
+#endif
     return 0;
 }
 

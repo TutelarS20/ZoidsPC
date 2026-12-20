@@ -142,6 +142,11 @@ int port_vk_frame(void)
     int rc = port_window_threaded() ? 1 : port_vk_prepare_swapchain();
     if (rc <= 0) return rc;
     if (!port_gfx_apply_vk_upscaler(&core, &swapchain)) return -1;
+#ifdef __ANDROID__
+    /* Give the producer time to publish before replaying an unchanged scene. */
+    if (last_source && port_window_threaded() && !port_config_interpolate() && !port_vk_fsr_active())
+        port_gfx_vk_wait_source(last_source);
+#endif
     if (port_vk_fsr_active() && port_window_threaded() && !port_gfx_vk_wait_source(last_source))
         return 0;
     rc = port_vk_frame_begin(&core, &swapchain, &frames, clear_only);

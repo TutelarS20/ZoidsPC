@@ -12,7 +12,7 @@ extern __SIZE_TYPE__ fread(void *, __SIZE_TYPE__, __SIZE_TYPE__, void *);
 extern double strtod(const char *, char **);
 extern void OSReport(const char *, ...);
 extern int port_menu_scene_active(void);
-extern const char *SDL_GetBasePath(void);
+extern const char *port_resource_base(void);
 extern void HSD_JObjSetMtxDirtySub(HSD_JObj *);
 extern float sinf(float), cosf(float), sqrtf(float), atan2f(float, float);
 
@@ -159,7 +159,7 @@ static void load(void)
     if (path && !strcmp(path, "off")) return;
     if (!path || !*path) {
         if ((motion && *motion) || (path && !*path)) return;
-        base = SDL_GetBasePath();
+        base = port_resource_base();
         if (!base) base = "";
         {
             __SIZE_TYPE__ n=0;

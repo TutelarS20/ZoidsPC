@@ -1,5 +1,9 @@
 #ifdef ZOIDS_PORT64
 #include "../../port/src/port_menu_scope.h"
+#include "../../port/src/localization.h"
+#ifdef __ANDROID__
+#include "../../port/src/port_ui_game.h"
+#endif
 extern "C" {
 #include "../../port/src/net_internal.h"
 #include "../../port/src/net_zoids.h"
@@ -177,6 +181,10 @@ void sDisp1pA_vs3(DispCamera *camera)
             sDispFrame_vs3(camera, joint);
             if (gameEndF >= 3) return;
 #ifdef ZOIDS_PORT64
+#ifdef __ANDROID__
+            if (!pause && !gameEndF && !zoids_lobby_paused() && !port_zoids_result_active())
+                port_android_mark_hud();
+#endif
             s32 port_hud = port_ui_game_ready() && !port_ui_panels_off() && sCamNN == 1;
             struct PortHud h = {}; /* lives to the block's end; s1pWeapon fills its part */
             port_hud_out = port_hud ? &h : 0;
@@ -841,7 +849,19 @@ static void dispMsgHelpPage_vs3(void)
     jobjDispAll(root);
     GXColor white = {255, 255, 255, 255};
     GXColor clear = {0, 0, 0, 0};
-    sPutFontRect((char *)(data + page * 0x110 + 0x10), top, bottom, white, clear, 0, 2);
+    char *message = (char *)(data + page * 0x110 + 0x10);
+    char translated[256];
+    if (const char *line = port_tutorial_text(page)) {
+        unsigned i = 0;
+        // DrawFontChar00 uses CR for a new line, the catalogs use LF.
+        while (i + 1 < sizeof translated && line[i]) {
+            translated[i] = line[i] == '\n' ? '\r' : line[i];
+            ++i;
+        }
+        translated[i] = 0;
+        message = translated;
+    }
+    sPutFontRect(message, top, bottom, white, clear, 0, 2);
     // Page validation may have replaced the picture archive.
     getMsgHelpDisplayState_vs3(&data, &page, &frame, &picture);
     if (picture) {

@@ -1,3 +1,6 @@
+#ifdef __ANDROID__
+#include "android_menu.h"
+#endif
 #include "imgui_entry_style.h"
 #include "../include/port_host.h"
 #include <cstdio>
@@ -15,6 +18,15 @@ void card(ImDrawList *dl, const LayoutTransform &lt, const PortEntryHud &entry,
     const char *art = entry.has_partner && entry.mode < 5
         ? (side ? "entry.partner_preview" : "entry.player_preview") : "entry.pilot_preview";
     const float zx = x+501, top = y+90;
+#ifdef __ANDROID__
+    if (entry.mode < 5) {
+        int vertical = side ? 4 : 8;
+        android_touch_select(lt.to_px(x,y),lt.to_px(zx,y+411),TouchPage::Roster,side*2,
+                             focus ? (entry.action ? 1 : 0) : entry.action==2 ? 1 : vertical);
+        android_touch_select(lt.to_px(zx,y),lt.to_px(zx+501,y+411),TouchPage::Roster,side*2+1,
+                             focus ? (entry.action ? 0 : 2) : entry.action==2 ? 1 : vertical);
+    }
+#endif
     const auto idle = vs3_colors() ? VS3_NAVY : bl_palette::green;
     const auto header = entry.mode >= 5 || (focus && !entry.action) ? head() : idle;
     pilot_card(dl,lt,x,y,side != 0,data.pilot[0] ? data.pilot : nullptr,data.stat,now,header);
@@ -55,6 +67,10 @@ void selection_list(ImDrawList *dl, const LayoutTransform &lt, const PortEntryHu
     rect(dl,lt,x,259,393,590,panel());
     for (int i = 0; i < entry.count; ++i) {
         const float y = 259+72*i;
+#ifdef __ANDROID__
+        android_touch_select(lt.to_px(x,y),lt.to_px(x+393,y+72),TouchPage::RosterList,
+                             entry.first+i,i==entry.selected ? 0 : i>entry.selected ? 4 : 8);
+#endif
         rect(dl,lt,x,y,393,72,row_border());
         rect(dl,lt,x+5,y,383,68,panel());
         const auto &row = entry.rows[i];
@@ -99,6 +115,14 @@ bool draw_entry_hud(ImDrawList *dl, const imk::LayoutTransform &lt)
     } else {
         const float x = team ? right : 814+lt.edge_shift, y = 882;
         const bool exit = entry->action == 2;
+#ifdef __ANDROID__
+        mobile_ui::Canvas ui(dl);
+        float a=ui.w-184;
+        ui.bar(a,327,164,52,exit);
+        ui.label("EXIT",a,353,164,18,ui.white,true);
+        android_touch_area(ui.p(a,327),ui.p(a+164,379),0x200);
+        return true;
+#endif
         rect(dl,lt,x,y,396,54,exit ? COL_WHITE : (vs3_colors() ? VS3_NAVY : bl_palette::green));
         border(dl,lt,x,y,396,54,2,line);
         draw_label(dl,lt,"EXIT",x+358,AlignH::Right,y+27,33,3,exit ? ink_dark : COL_WHITE,0,1);

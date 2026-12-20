@@ -1,3 +1,6 @@
+#ifdef __ANDROID__
+#include "android_menu.h"
+#endif
 #include "imgui_screens.h"
 #include "imgui_assault.h"
 #include "../src/port_menu_settings.h"
@@ -161,6 +164,12 @@ const char *guide_caption(int kind) {
 
 void guide_icon(ImDrawList *dl, const LayoutTransform &lt, float x, float y, int kind)
 {
+#ifdef __ANDROID__
+    if (guide_caption(kind)) {
+        static const int bits[] = {0x100,0x200,0x400,0x800,0x10,0x40,0x20};
+        android_touch_area(lt.to_px(x-32,y-40),lt.to_px(x+220,y+40),bits[guides[kind].action]);
+    }
+#endif
     input_icon(dl,lt,x,y,kind,nullptr);
 }
 
@@ -180,6 +189,17 @@ void menu_guide(ImDrawList *dl, const LayoutTransform &lt, int slot, int kind, c
 {
     if (!caption) caption = guide_caption(kind);
     if (!caption || slot < 0 || slot >= 6) return;
+#ifdef __ANDROID__
+    if (guide_caption(kind)) {
+        static const int bits[] = {0x100,0x200,0x400,0x800,0x10,0x40,0x20};
+        mobile_ui::Canvas ui(dl);
+        float gx=ui.w-106-(2-slot%3)*104, gy=6+(slot<3 ? 0 : 34);
+        ui.bar(gx,gy,100,32,false,port_tr(caption),15);
+        if (kind==2) android_touch_detail(ui.p(gx,gy),ui.p(gx+100,gy+32));
+        else android_touch_area(ui.p(gx,gy),ui.p(gx+100,gy+32),bits[guides[kind].action]);
+    }
+    return;
+#endif
     const float x = slot < 3 ? 754 : 1026, y = 72 + 36*(slot%3);
     const float width = slot < 3 ? 198 : 268;
     tw::Elements e(dl);

@@ -260,7 +260,11 @@ void port_paint_shop_run(bool pad_confirm)
             view.ready = temp->joint && port_paint_preview_owned(
                 Tea_zoiddat[save.owned_zoids[slot]].file, save.zoid_color[slot], 0, view.rgb, port_paint_hangar_owner(&save, slot));
             view.has_visor = view.ready && port_paint_preview_get_visor(view.visor);
+#ifdef __ANDROID__
+            strcpy(view.message, view.ready ? "" : "Faltan las capas de pintura de este Zoid.");
+#else
             strcpy(view.message, view.ready ? "" : "Close the game and run PrepararPintura.exe.");
+#endif
             ++view.revision;
         }
         if (refresh_presets) {

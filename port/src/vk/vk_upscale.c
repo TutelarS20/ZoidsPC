@@ -1,4 +1,21 @@
 #include "vk_upscale.h"
+
+#ifdef __ANDROID__
+/* No desktop SDK or runtime DLL on Android. */
+int port_vk_xess_instance_extensions(uint32_t *count, const char *const **names) { *count = 0; *names = NULL; return 0; }
+int port_vk_xess_device_extensions(PortVkCore *core, uint32_t *count, const char *const **names) { *count = 0; *names = NULL; return 0; }
+int port_vk_xess_device_features(PortVkCore *core, void **features) { *features = NULL; return 0; }
+int port_vk_xess_optimal_size(PortVkCore *core, int preset, unsigned w, unsigned h,
+                              unsigned *input_w, unsigned *input_h) { return 0; }
+int port_vk_upscale_ready(PortVkCore *core, unsigned w, unsigned h, unsigned out_w, unsigned out_h) { return 0; }
+int port_vk_upscale_jitter_phase_count(unsigned render_w, unsigned display_w) { return 1; }
+int port_vk_upscale_cached(uint64_t serial) { return 0; }
+int port_vk_upscale_dispatch(VkCommandBuffer cmd, const PortFsrFrame *frame,
+    const PortVkImage *color, const PortVkImage *depth, const PortVkImage *velocity,
+    const PortVkImage *reactive, const PortVkImage *output, float jitter_x, float jitter_y) { return 0; }
+void port_vk_upscale_destroy(void) {}
+void port_vk_upscale_reset(void) {}
+#else
 #include "vk_dlss.h"
 #include "../port.h"
 #include "../../third_party/xess/xess_vk.h"
@@ -358,3 +375,4 @@ int port_vk_upscale_dispatch(VkCommandBuffer cmd, const PortFsrFrame *frame,
     last_serial = frame->serial;
     return 1;
 }
+#endif

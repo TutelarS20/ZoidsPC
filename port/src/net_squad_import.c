@@ -1,7 +1,15 @@
 // Read-only bridge for pre-v24 two-player saves. Saving always creates a
 // separate squad file, and a squad file takes precedence on future loads.
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <errno.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <stdio.h>
+#endif
 #include <SDL3/SDL.h>
 #include <string.h>
 #include "port.h"
@@ -55,7 +63,14 @@ int squad_import_pair(int slot, SquadProgress *progress)
     enum { HEADER = 24, BYTES = HEADER + SAVE_REC_SIZE + ZOIDS_CAMPAIGN_FLAG_BYTES };
     size_t length;
     uint8_t *bytes = SDL_LoadFile(path, &length);
-    if (!bytes) return GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES ? 0 : -1;
+    if (!bytes) {
+#ifdef _WIN32
+        return GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES ? 0 : -1;
+#else
+        struct stat st;
+        return stat(path, &st) < 0 && errno == ENOENT ? 0 : -1;
+#endif
+    }
     GameSaveRecord save;
     int valid = length == BYTES && !memcmp(bytes, "ZBC2", 4) &&
         zoids_get32(bytes + 20) == SDL_crc32(SDL_crc32(0, bytes, 20), bytes + HEADER, BYTES - HEADER);

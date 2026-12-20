@@ -74,6 +74,7 @@ static void heap_check_all(const char *where)
     }
 }
 
+#ifdef _WIN32
 /* return addresses of the current stack, skipping the first SKIP frames */
 static void capture_stack(void **out, int max, int skip)
 {
@@ -85,6 +86,8 @@ static void capture_stack(void **out, int max, int skip)
         out[k] = (void *)(uintptr_t)pcs[i];
 }
 
+#endif
+
 static void *port_alloc_checked(unsigned long long size, void *caller)
 {
     heap_check_all("alloc");
@@ -92,14 +95,19 @@ static void *port_alloc_checked(unsigned long long size, void *caller)
     if (!b)
         port_fatal("out of memory (%llu bytes)\n", size);
     b->size = size;
+#ifdef _WIN32
     (void)caller;
     capture_stack(b->caller, 16, 3);
+#else
+    b->caller[0] = caller;
+#endif
     memset((unsigned char *)(b + 1) + size, GUARD_BYTE, GUARD);
     b->next = check_head.next, b->prev = &check_head;
     check_head.next->prev = b, check_head.next = b;
     return b + 1;
 }
 
+#ifdef _WIN32
 /* ZOIDS_HEAPCHECK=page: every block ends where an inaccessible page begins (8-byte aligned),
    so a write past its end faults at the writing instruction (run under lldb); page:N aligns
    blocks to N bytes instead (page:1 or page:4 also catch overflows of a few bytes) */
@@ -118,16 +126,24 @@ static void *page_alloc(unsigned long long size)
     return p;
 }
 
+#endif
+
 void *port_alloc(unsigned long long size)
 {
     if (heapcheck < 0) {
         const char *e = getenv("ZOIDS_HEAPCHECK");
+#ifdef _WIN32
         heapcheck = !e ? 0 : !strncmp(e, "page", 4) ? 2 : 1;
         if (heapcheck == 2 && e[4] == ':' && atoi(e + 5) > 0)
             page_align = (unsigned long long)atoi(e + 5);
+#else
+        heapcheck = e != NULL;
+#endif
     }
+#ifdef _WIN32
     if (heapcheck == 2)
         return page_alloc(size);
+#endif
     if (heapcheck)
         return port_alloc_checked(size, __builtin_return_address(0));
     /* calloc (16-byte aligned on x64) so AddressSanitizer builds can track every block */
@@ -139,6 +155,7 @@ void *port_alloc(unsigned long long size)
 
 void port_free(void *p)
 {
+#ifdef _WIN32
     if (heapcheck == 2 && p) {
         unsigned long long magic;
         unsigned char *base;
@@ -149,6 +166,7 @@ void port_free(void *p)
         VirtualFree(base, 0, MEM_RELEASE);
         return;
     }
+#endif
     if (heapcheck > 0 && p) {
         heap_check_all("free");
         CheckBlock *b = (CheckBlock *)p - 1;
@@ -404,7 +422,11 @@ long long port_dvd_read(int entry, void *dst, long long offset, long long length
     FILE *f = fopen(entries[entry].path, "rb");
     if (!f)
         return -1;
+#ifdef _WIN32
     _fseeki64(f, offset, SEEK_SET);
+#else
+    fseeko(f, offset, SEEK_SET);
+#endif
     long long got = (long long)fread(dst, 1, (size_t)length, f);
     fclose(f);
     return got;

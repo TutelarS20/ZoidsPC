@@ -406,10 +406,10 @@ void as_tile(ImDrawList *dl, const LayoutTransform &lt, float x, float y,
 }
 
 void as_stair_item(ImDrawList *dl, const LayoutTransform &lt, float x, float y,
-                   const char *label, AsIcon icon, AsState state, float alpha) {
+                   const char *label, AsIcon icon, AsState state, float alpha, StairStyle style) {
     if (!dl) return;
-    as_tile(dl,lt,x,y,92,icon,state,alpha);
-    as_bar(dl,lt,x+102,y,340,46,label,state,AlignH::Left,28,alpha,
+    as_tile(dl,lt,x,y,style.icon,icon,state,alpha);
+    as_bar(dl,lt,x+style.icon+10,y,style.width,style.height,label,state,AlignH::Left,style.font,alpha,
            icon == AsIcon::Battle ? HudColorRole::Battle : HudColorRole::Action);
 }
 

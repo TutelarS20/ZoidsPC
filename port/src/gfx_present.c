@@ -7,6 +7,7 @@
 #include "gfx_render_internal.h"
 #include "gfx_replay_internal.h"
 
+#include <stdlib.h>
 #include <string.h>
 #include "config_file.h"
 #include "port_ui_game.h"
@@ -30,6 +31,9 @@ static int portrait_cache_attempted;
    after that time is always finished (one frame plus the game's own frame time). */
 Frame slots[NSLOTS];
 const Frame *ui_frame; /* only accessed by the presentation thread */
+#ifdef __ANDROID__
+int port_frame_native_hud(void) { return ui_frame && ui_frame->native_battle_hud; }
+#endif
 int port_frame_is_battle(void)
 {
     return ui_frame && ui_frame->battle_scene;
@@ -302,8 +306,13 @@ int port_gfx_vk_wait_source(uint64_t submitted)
     SDL_LockMutex(gfx_lock);
     /* The producer publishes under the same lock. Bound the wait so the
        main thread still pumps window events if the game stalls. */
+#ifdef __ANDROID__
+    const int timeout_ms = 16;
+#else
+    const int timeout_ms = 8;
+#endif
     if ((uint64_t)frame_serial == submitted && fsr_frame_ready)
-        SDL_WaitConditionTimeout(fsr_frame_ready, gfx_lock, 8);
+        SDL_WaitConditionTimeout(fsr_frame_ready, gfx_lock, timeout_ms);
     const int ready = (uint64_t)frame_serial != submitted;
     SDL_UnlockMutex(gfx_lock);
     if (!ready && !fsr_frame_ready)

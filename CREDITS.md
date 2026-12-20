@@ -172,6 +172,10 @@ THE SOFTWARE.
 - **Source:** https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16
 - **Used for:** the Vulkan port loads only DLSS Super Resolution through manual hooking; DLSS Frame Generation and Reflex are not loaded. SDK headers and the applicable licenses are kept in `port/third_party/streamline/`. The build copies the four signed runtime files (`sl.interposer.dll`, `sl.common.dll`, `sl.dlss.dll`, `nvngx_dlss.dll`) beside `zoids_bl.exe` from the local `ZOIDS_STREAMLINE_RUNTIME_DIR` (defaults to ignored `build-rel/`); these binaries are not committed. Keep the license texts with any packaged binaries and distribute the SDK only as incorporated into the game, not as a standalone package.
 
+## Zoids VS III English text
+
+[English translation by Jumar Macato](https://github.com/jmacato/ZoidsVSThree/tree/8d298a8ab47cadee8237c79fcf2890cb624fec77/translation), copyright 2026 Jumar Macato, AGPL-3.0-only. The port converts the English JSON fields to keys for its runtime text renderer. To regenerate from that revision, run `python tools/port/vs3_english.py PATH/TO/ZoidsVSThree/translation`. Add `--verify PATH/TO/data-vs3` to check the source fields against an extracted Japanese disc.
+
 ## Zoids VS III English patch v1.00
 
 - **Author:** Traceytrace (2023)

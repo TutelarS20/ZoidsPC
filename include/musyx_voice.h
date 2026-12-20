@@ -57,7 +57,7 @@ typedef struct SYNTH_VOICE {
     u8 reserved0A9;
     u16 loop;
     s32 variable[16];
-    unsigned long nextID;
+    u32 nextID; /* Voice links use the 32-bit 0xFFFFFFFF terminator, also on LP64. */
     u32 prevID;
     u32 id;
     VID_LIST *vidList;

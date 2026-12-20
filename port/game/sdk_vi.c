@@ -91,20 +91,29 @@ extern u64 sCamera[];
 static void nan_watch(void)
 {
     static int state = -1;
+#if defined(__x86_64__) || defined(__i386__)
     static u32 trap_at;
+#endif
     s32 cam, i;
     if (state < 0) {
         const char *e = getenv("ZOIDS_FPE");
         state = e != 0;
+#if defined(__x86_64__) || defined(__i386__)
         trap_at = e ? (u32)strtol(e, 0, 0) : 0;
+#else
+        if (state)
+            OSReport("[fpe] SSE trap unavailable on this architecture; watching cameras for NaNs\n");
+#endif
     }
     if (!state)
         return;
+#if defined(__x86_64__) || defined(__i386__)
     if (state == 1 && retraces >= trap_at) {
         __builtin_ia32_ldmxcsr(__builtin_ia32_stmxcsr() & ~0x80u); /* unmask invalid operation */
         OSReport("[fpe] trapping NaNs from retrace %u\n", retraces);
         state = 2;
     }
+#endif
     for (cam = 0; cam < 4; cam++) {
         f32 *v = (f32 *)((u8 *)sCamera + cam * 0x5B0 + 0x204);
         for (i = 0; i < 12; i++) {
@@ -117,10 +126,28 @@ static void nan_watch(void)
     }
 }
 
+#ifdef __ANDROID__
+/* A slow draw can skip VIWaitForRetrace entirely. Keep DMA on the game
+   thread and service each clock interval at most once. */
+void port_android_frame_clock(void)
+{
+    static u32 serviced = (u32)-1;
+    u32 now = retraces_by_clock();
+    if (now == serviced) return;
+    serviced = now;
+    port_vi_retrace(start_ticks + (s64)now * TICKS_PER_RETRACE_NUM / TICKS_PER_RETRACE_DEN);
+    port_musyx_pump(now);
+}
+#endif
+
 static void present_retrace(void)
 {
+#ifdef __ANDROID__
+    port_android_frame_clock();
+#else
     port_vi_retrace(start_ticks + (s64)retraces * TICKS_PER_RETRACE_NUM / TICKS_PER_RETRACE_DEN);
     port_musyx_pump(retraces);
+#endif
     port_game_api_frame();
     port_present_frame();
 }

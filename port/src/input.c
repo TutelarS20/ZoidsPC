@@ -20,6 +20,9 @@
    reads from then on ("A@300/120": A at 300, 420, 540, ...). Buttons: A B X Y Z L R
    START UP DOWN LEFT RIGHT. STICK_UP holds the analog stick forward;
    CSTICK_RIGHT holds the C-stick right. */
+#ifdef __ANDROID__
+#include "../ui/android_touch.h"
+#endif
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -577,6 +580,9 @@ static int pad_read(int chan, PortPad *pad)
         if (!editing && !wait_for_enter_release) read_keyboard(pad);
         if (pads[0])
             read_gamepad(pads[0], pad, 1);
+#ifdef __ANDROID__
+        android_touch_merge(pad);
+#endif
     }
     pad->buttons |= dbg_buttons;
     if (scripted_y) pad->stick_y = scripted_y;

@@ -7,7 +7,14 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#ifdef _WIN32
 #include <direct.h>
+#define card_mkdir _mkdir
+#define card_seek _fseeki64
+#else
+#define card_mkdir(path) mkdir(path, 0700)
+#define card_seek fseeko
+#endif
 
 #include "port.h"
 #include "port_host.h"
@@ -20,9 +27,9 @@ static void slot_dir(int chan, char *out, size_t n)
 static void ensure_dirs(int chan)
 {
     char d[1024];
-    _mkdir(g_port.save_root);
+    card_mkdir(g_port.save_root);
     slot_dir(chan, d, sizeof d);
-    _mkdir(d);
+    card_mkdir(d);
 }
 
 static int safe_char(int c)
@@ -129,7 +136,7 @@ long long port_card_io(int chan, const char *name, void *buf, long long offset, 
     if (!f)
         return -1;
     long long done = -1;
-    if (!_fseeki64(f, offset, SEEK_SET))
+    if (!card_seek(f, offset, SEEK_SET))
         done = (long long)(write ? fwrite(buf, 1, (size_t)length, f) : fread(buf, 1, (size_t)length, f));
     fclose(f);
     return done;

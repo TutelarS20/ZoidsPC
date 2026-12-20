@@ -405,6 +405,15 @@ void match_previous(void)
         coherent_edges();
     }
     stat_match_total += nverts;
+#ifdef __ANDROID__
+    /* Without a temporal consumer, prevpos already has the current
+       positions. Invalidate the history instead of copying it again. */
+    if (!port_config_interpolate() && !port_vk_fsr_active() &&
+        !port_upscale_temporal(port_config_upscaler())) {
+        last_nb = 0;
+        return;
+    }
+#endif
     last_pos = grow(last_pos, &cap_last_pos, nverts + 1, sizeof *last_pos);
     for (unsigned i = 0; i < nverts; i++)
         memcpy(last_pos[i], verts[i].pos, sizeof last_pos[i]);

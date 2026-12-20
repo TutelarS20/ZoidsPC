@@ -101,6 +101,9 @@ int port_config_interpolate(void);
 int port_pc_option_can(int row, int dir);
 const char *port_pc_option_value(int row, int *restart);
 void port_config_save(void); /* resolves auto; never narrower than 4:3 */
+#ifdef __ANDROID__
+int port_config_android_profile(void);
+#endif
 float port_config_render_scale(void); /* resolves auto; 1..8 */
 void port_config_paths(void);  /* disc_root / save_root when the command line gives none */
 void port_config_load_mods(void);

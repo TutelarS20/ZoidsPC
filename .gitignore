@@ -63,3 +63,16 @@ zoids_last.log
 
 # OpenCode local config (registers the zoids MCP bridge)
 opencode.json
+
+# Android / Gradle
+/android/.gradle/
+/android/build/
+/android/.cxx/
+/android/local.properties
+/android/.idea/
+/android/*.iml
+*.apk
+*.aab
+*.keystore
+*.jks
+/build-android-*/

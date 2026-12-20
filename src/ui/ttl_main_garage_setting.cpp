@@ -409,6 +409,18 @@ s32 menufncZoidBattle_BattleMenuSet_impl(bool vs3)
         if (vs3) {
             int clicked = 0;
             const int row = port_setting_take_pointer(&clicked);
+#ifdef __ANDROID__
+            // The two right-hand slots follow the five workshop rows.
+            if ((row==port_setting_paint_row+1 || row==port_setting_paint_row+2) && port_setting_can_paint()) {
+                int choice=row-port_setting_paint_row-1;
+                // RESET must be highlighted before it can be confirmed.
+                pointer_confirm=clicked && (choice==1 || (menumode==1 && menusetcl[1]==choice));
+                menumode=1;
+                menusetsl[1]=menusetcl[1]=choice;
+                menusetst[1]=0;
+                menuZoidBattleSettingmenubuttonset();
+            } else
+#endif
             if (row >= 0 && row <= port_setting_paint_row && port_setting_can_paint()) {
                 menumode = 2;
                 menusetsl[2] = menusetcl[2] = row;
@@ -416,6 +428,11 @@ s32 menufncZoidBattle_BattleMenuSet_impl(bool vs3)
                 menuZoidBattleSettingmenubuttonset();
                 pointer_confirm = clicked != 0;
             }
+#ifdef __ANDROID__
+            // Pointer navigation may have switched between columns.
+            row_count=menusetmn[menumode];
+            visible_rows=menusetmh[menumode];
+#endif
             port_paint_shop_run();
             sPad2->field_47 = 0;
             sPad2->field_62 = 0;

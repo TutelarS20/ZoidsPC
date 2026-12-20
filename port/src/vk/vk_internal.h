@@ -49,6 +49,9 @@ typedef struct PortVkSwapchain {
     VkImageView *views;
     uint32_t image_count;
     uint64_t generation;
+#ifdef __ANDROID__
+    bool compositor_rotation;
+#endif
     int dirty;
     int vsync;
     int readback;

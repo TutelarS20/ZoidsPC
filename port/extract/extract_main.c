@@ -358,6 +358,9 @@ static void walk(const char *rel, int count_only)
                 if (g.progress) {
                     g.converted++;
                     if (g.converted % 16 == 0 || g.converted == g.total) {
+#ifdef __ANDROID__
+                        import_progress(2, g.converted, g.total);
+#endif
                         printf("PROGRESS %u/%u\n", g.converted, g.total);
                         fflush(stdout);
                     }
@@ -504,6 +507,66 @@ int wmain(int argc, wchar_t **wide_argv)
         free(argv[--i]);
     free(argv);
     return result;
+}
+#elif defined(__ANDROID__)
+#include <jni.h>
+// The Android launcher serializes imports. These references live only for this call.
+static _Thread_local JNIEnv *env;
+static _Thread_local jobject receiver;
+static _Thread_local jmethodID report, decode;
+static _Thread_local int last_progress;
+
+void import_progress(int phase, unsigned done, unsigned total)
+{
+    if (!total) return;
+    int percent = (unsigned long long)done * 100 / total;
+    if (last_progress == phase * 101 + percent) return;
+    last_progress = phase * 101 + percent;
+    (*env)->CallVoidMethod(env, receiver, report, phase, percent);
+}
+
+char *import_disc_name(const char *name)
+{
+    size_t len = strlen(name);
+    if (len > 255) return NULL;
+    for (size_t i = 0; i < len; ++i) {
+        if ((unsigned char)name[i] < 128) continue;
+        jbyteArray bytes = (*env)->NewByteArray(env, len);
+        if (!bytes) return NULL;
+        (*env)->SetByteArrayRegion(env, bytes, 0, len, (const jbyte *)name);
+        jstring text = (*env)->CallObjectMethod(env, receiver, decode, bytes);
+        (*env)->DeleteLocalRef(env, bytes);
+        if (!text) return NULL;
+        const char *p = (*env)->GetStringUTFChars(env, text, NULL);
+        char *copy = p ? strdup(p) : NULL;
+        if (p) (*env)->ReleaseStringUTFChars(env, text, p);
+        (*env)->DeleteLocalRef(env, text);
+        return copy;
+    }
+    return strdup(name);
+}
+
+JNIEXPORT jboolean JNICALL Java_org_zoidspc_app_DiscImport_convert(
+    JNIEnv *e, jobject self, jstring image, jstring output, jboolean bl)
+{
+    env = e;
+    receiver = self;
+    last_progress = -1;
+    jclass cls = (*e)->GetObjectClass(e, self);
+    report = (*e)->GetMethodID(e, cls, "progress", "(II)V");
+    decode = (*e)->GetMethodID(e, cls, "decode", "([B)Ljava/lang/String;");
+    if (!report || !decode) return JNI_FALSE;
+    const char *in = (*e)->GetStringUTFChars(e, image, NULL);
+    const char *out = (*e)->GetStringUTFChars(e, output, NULL);
+    char *args[] = {"zoids_extract", (char *)in, (char *)out, "--progress", "--bl-content"};
+    int ok = in && out && !extract(bl ? 5 : 4, args);
+    free(g.agg);
+    memset(&g, 0, sizeof g);
+    if (in) (*e)->ReleaseStringUTFChars(e, image, in);
+    if (out) (*e)->ReleaseStringUTFChars(e, output, out);
+    env = NULL;
+    receiver = NULL;
+    return ok;
 }
 #else
 int main(int argc, char **argv) { return extract(argc, argv); }

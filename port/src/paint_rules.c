@@ -2,10 +2,17 @@
 #include "paint_internal.h"
 #include "port.h"
 #include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
 #include <process.h>
+#define paint_pid _getpid
+#else
+#include <unistd.h>
+#define paint_pid getpid
+#endif
 
 static const char *const owner_names[] = {"player1", "player2", "cpu"};
 
@@ -134,12 +141,21 @@ void rules_file_load(void)
     rules_file_writable = 0;
     char *path = paint_file_path();
     if (!path) return;
+#ifdef __ANDROID__
+    const int missing = access(path, F_OK) != 0 && errno == ENOENT;
+    SDL_IOStream *file = missing ? NULL : SDL_IOFromFile(path, "rb");
+#else
     SDL_IOStream *file = SDL_IOFromFile(path, "rb");
+#endif
     if (!file) {
         /* A missing file represents an empty table. Existing unreadable files
            are left alone. */
+#ifdef __ANDROID__
+        if (missing) {
+#else
         SDL_PathInfo info;
         if (!SDL_GetPathInfo(path, &info)) {
+#endif
             rules_file_writable = 1;
             SDL_LockSpinlock(&rule_lock);
             memset(rules, 0, sizeof rules);
@@ -242,7 +258,7 @@ int rules_file_save(const char *preset_name, const char *preset_spec)
         SDL_free(path);
         return 0;
     }
-    SDL_asprintf(&temp, "%s.%d.%llu.tmp", path, _getpid(),
+    SDL_asprintf(&temp, "%s.%d.%llu.tmp", path, paint_pid(),
                  (unsigned long long)SDL_GetPerformanceCounter());
     SDL_IOStream *file = temp ? SDL_IOFromFile(temp, "wb") : NULL;
     int ok = file && paint_write(file, "version = 1\n", sizeof "version = 1\n" - 1);

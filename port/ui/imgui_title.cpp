@@ -66,6 +66,13 @@ void draw_title(ImDrawList *dl, const LayoutTransform &lt, const ImTitleMenu &m,
             float d = std::fabs(off);
             if (d >= 2) continue;
             bool selected = i == nearest;
+#ifdef __ANDROID__
+            if (menu && d < 1.5f) {
+                float y = 672 + off*74;
+                android_touch_area(lt.to_px(380,y-37),lt.to_px(1060,y+37),
+                                   i == last.cursor ? 0x100 : off < 0 ? 8 : 4);
+            }
+#endif
             e.begin("title.menu_label");
             draw_label(dl, lt, last.labels[i], 720, AlignH::Center, 672 + off * 74, e.font(44), 5,
                              selected ? highlight : IM_COL32(0xa8,0xc4,0xbc,255),
@@ -74,6 +81,9 @@ void draw_title(ImDrawList *dl, const LayoutTransform &lt, const ImTitleMenu &m,
         }
     }
     if (fresh(m.press_tick, now)) {
+#ifdef __ANDROID__
+        android_touch_area(lt.to_px(280,630),lt.to_px(1160,846),0x1000);
+#endif
         float blink = .625f + .375f * cosine_pulse(now, 1800);
         e.begin("title.press_start");
         draw_label(dl, lt, "PRESS START", 720, AlignH::Center, 738, e.font(48), 6,

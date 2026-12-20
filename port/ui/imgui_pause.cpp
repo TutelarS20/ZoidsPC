@@ -1,3 +1,6 @@
+#ifdef __ANDROID__
+#include "android_menu.h"
+#endif
 #include "imgui_screens.h"
 #include "imgui_menu_style.h"
 #include <cmath>
@@ -12,9 +15,29 @@ void draw_pause(ImDrawList *dl, const LayoutTransform &lt, const ImSnapshot<Port
     float a = std::min(1.f, (now-opened)/150.f);
     const auto &state = p.value;
     const char *second = state.online ? (state.ready ? "RETRY READY" : "RETRY") : "EXIT GAME";
+#ifdef __ANDROID__
+    mobile_ui::Canvas ui(dl);
+    const float left=ui.w*.5f-186;
+    dl->AddRectFilled(dl->GetClipRectMin(),dl->GetClipRectMax(),IM_COL32(0,0,0,120));
+    ui.bar(left+16,70,340,44,true,"PAUSE",21,HudColorRole::Header);
+    for (int i=0;i<PORT_PAUSE_COUNT;++i) {
+        float y=126+i*64;
+        bool selected=state.sel==i;
+        ui.bar(left+16,y,340,54,selected);
+        ui.label(port_tr(i==0 ? "RETURN GAME" : i==1 ? second : "REPORT A BUG"),
+                 left+16,y+27,340,18,ui.white,true);
+        android_touch_row(ui.p(left+16,y),ui.p(left+356,y+54),i-state.sel);
+    }
+    if (state.online) ui.label(state.peer_ready ? "TEAM READY" : "WAITING FOR TEAM",
+                               left,325,372,14,ui.muted,true);
+    return;
+#endif
     auto report_button = [&](float x, float y, float width) {
         const bool selected = state.sel == PORT_PAUSE_REPORT;
         auto lo = lt.to_px(x,y), hi = lt.to_px(x+width,y+52);
+#ifdef __ANDROID__
+        android_touch_row(lo,hi,PORT_PAUSE_REPORT-state.sel);
+#endif
         dl->AddRectFilled(lo,hi,scale_alpha(selected ? IM_COL32(192,38,47,255) : IM_COL32(82,21,29,240),a));
         dl->AddRect(lo,hi,scale_alpha(selected ? COL_WHITE : IM_COL32(236,77,82,255),a),0,0,lt.len_px(selected ? 3.f : 1.f));
         draw_label(dl,lt,"REPORT A BUG",720,AlignH::Center,y+26,28,1,
@@ -25,6 +48,9 @@ void draw_pause(ImDrawList *dl, const LayoutTransform &lt, const ImSnapshot<Port
         draw_label(dl,lt,"PAUSE",720,AlignH::Center,429,30,3,AS_CYAN_HI,IM_COL32_BLACK,a);
         for (int i=0; i<2; ++i) {
             const float y=464+60*i;
+#ifdef __ANDROID__
+            android_touch_row(lt.to_px(466,y),lt.to_px(974,y+56),i-state.sel);
+#endif
             if (i==state.sel) menu_style::focus(dl,lt,466,y,508,56,a);
             draw_label(dl,lt,i ? second : "RETURN GAME",720,AlignH::Center,y+28,33,2,
                        i==state.sel ? AS_TEXT : menu_style::muted,IM_COL32_BLACK,a);

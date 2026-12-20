@@ -1,3 +1,4 @@
+#include "../src/config_file.h"
 #include "imgui_screens.h"
 #include "imgui_impl_gfx.h"
 #include "imgui_kit.h"
@@ -25,7 +26,7 @@ void ensure_document()
 {
     if (loaded) return;
     loaded = true;
-    const char *base = SDL_GetBasePath();
+    const char *base = port_resource_base();
     if (base) {
         document = lunasvg::Document::loadFromFile(std::string(base) + "ui/hud/hud.svg");
     }

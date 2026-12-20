@@ -178,6 +178,9 @@ typedef struct Frame {
     int portrait_precache_valid;
     unsigned long long portrait_precache_hash;
     int battle_scene;
+#ifdef __ANDROID__
+    int native_battle_hud;
+#endif
     int loading_screen;
     PortBootProgress boot;
     PortGarageView garage;

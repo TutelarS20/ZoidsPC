@@ -1,3 +1,6 @@
+#ifdef __ANDROID__
+#include "android_menu.h"
+#endif
 #include "imgui_screens.h"
 #include "imgui_vs_layout.h"
 #include "imgui_picture_labels.h"
@@ -222,6 +225,24 @@ void terminal_shell(ImDrawList *dl, const LayoutTransform &lt, const TerminalLay
 
 void terminal_footer(ImDrawList *dl, const LayoutTransform &lt, const TerminalLayout &p, int guides)
 {
+#ifdef __ANDROID__
+    {
+        mobile_ui::Canvas ui(dl);
+        constexpr int types[]={0,1,2,5};
+        constexpr int bits[]={0x100,0x200,0x10,0x20};
+        float step=(p.width-24)/std::max(guides,1);
+        for (int i=0;i<guides && i<4;++i) {
+            float x=p.left+12+i*step, y=p.footer_y+3;
+            auto lo=lt.to_px(x,y), hi=lt.to_px(x+step-10,p.bottom);
+            as_bar(dl,lt,x,y,step-10,p.bottom-y,nullptr,i==0 ? AsState::Selected : AsState::Normal,
+                   AlignH::Center,32,1);
+            draw_box_text(dl,font_stats,32,port_tr(guide_caption(types[i])),lt,x,y,
+                          step-10,p.bottom-y,AlignH::Center,ui.white);
+            android_touch_area(lo,hi,bits[i]);
+        }
+        return;
+    }
+#endif
     rect(dl, lt, p.left + 3, p.footer_y + 3, p.width - 6, p.bottom - p.footer_y - 6,
          IM_COL32(14, 41, 52, 255));
     as_scan_lines(dl, lt, p.left + 4, p.footer_y + 6, p.width - 8, p.bottom - p.footer_y - 10,
@@ -239,6 +260,13 @@ void terminal_footer(ImDrawList *dl, const LayoutTransform &lt, const TerminalLa
 void terminal_card(ImDrawList *dl, const LayoutTransform &lt, float x, float y, float w, float h, bool active)
 {
     const bool battle_legends = port_config_hud_palette() == PORT_HUD_PALETTE_BATTLE_LEGENDS;
+#ifdef __ANDROID__
+    mobile_ui::Canvas ui(dl);
+    auto radius=lt.len_px(std::min(21.f,h*.2f));
+    dl->AddRectFilled(lt.to_px(x,y),lt.to_px(x+w,y+h),active ? ui.tile : ui.panel,radius);
+    dl->AddRect(lt.to_px(x,y),lt.to_px(x+w,y+h),active ? ui.accent : ui.line,radius,0,lt.len_px(active?4:2));
+    return;
+#endif
     const ImU32 select = battle_legends ? bl_palette::mint : AS_CYAN_HI;
     const ImU32 fill = battle_legends ? IM_COL32(5, 67, 56, 255) : IM_COL32(14, 58, 72, 255);
     rect(dl, lt, x, y, w, h, active ? fill : battle_legends ? IM_COL32_BLACK : IM_COL32(10, 27, 36, 255));
@@ -351,6 +379,11 @@ void draw_shop_buy(ImDrawList *dl, const LayoutTransform &lt, const PortShopBuy 
         const bool active = row == selected;
         const float card_w = nav_w - 20;
         const float card_h = row_h - 10;
+#ifdef __ANDROID__
+        if (menu) android_touch_select(lt.to_px(nav_x+10,y),lt.to_px(nav_x+10+card_w,y+card_h),
+                                       TouchPage::Shop,row,active ? 0 : row>selected ? 4 : 8);
+        else android_touch_row(lt.to_px(nav_x+10,y),lt.to_px(nav_x+10+card_w,y+card_h),row-selected);
+#endif
         const float icon_size = std::min(116.0f, card_h - 8);
         if (bl && menu)
             as_bar(dl, lt, nav_x + 10, y, card_w, card_h, nullptr,
@@ -469,6 +502,9 @@ void draw_save_terminal(ImDrawList *dl, const LayoutTransform &lt, const PortSav
         const auto &row = save.rows[i];
         const float y = row_y + step * i, h = step - 10;
         const bool active = save.selected == i;
+#ifdef __ANDROID__
+        android_touch_row(lt.to_px(x,y),lt.to_px(x+w,y+h),i-save.selected);
+#endif
         terminal_card(dl, lt, x, y, w, h, active);
         const float inset = 24, divider = w * .24f;
         const float info_x = x + divider + inset, info_w = w - divider - 2 * inset;
@@ -531,9 +567,16 @@ void draw_setting_zoid_list(ImDrawList *dl, const LayoutTransform &lt, const Por
                   AlignH::Right, AS_TEXT);
     for (int i = 0; i < list.count; ++i) {
         const float top = y + heading + 3 + i * row_h;
+#ifdef __ANDROID__
+        if (list.museum) android_touch_select(lt.to_px(x,top),lt.to_px(x+width,top+row_h),
+            TouchPage::Museum,list.first+i,i==list.selected ? 0 : i>list.selected ? 4 : 8);
+        else android_touch_row(lt.to_px(x,top),lt.to_px(x+width,top+row_h),i-list.selected);
+        terminal_card(dl,lt,x+4,top,width-8,row_h-4,i==list.selected);
+#else
         rect(dl, lt, x + 4, top, width - 8, row_h - 4, bl ? IM_COL32_BLACK : IM_COL32(5, 19, 27, 232));
         border(dl, lt, x + 4, top, width - 8, row_h - 4, i == list.selected ? 3 : 1,
                i == list.selected ? (bl ? bl_palette::gold : AS_CYAN_HI) : AS_CYAN_DK);
+#endif
         const int owner = list.rows[i].owner;
         const float available = width - icon_size - 31;
         draw_box_text(dl, font, 23, list.rows[i].name, lt, x + 16, top, available - (owner ? 60 : 0),
@@ -564,8 +607,22 @@ const char *detail_parameter(int kind, int row)
     return row >= 0 && row < 9 && kind >= 1 && kind < 7 ? labels[kind][row] : nullptr;
 }
 
+const char *translated_detail(int kind, int id)
+{
+    if (const char *line = port_detail_translation(kind, id)) return line;
+    using namespace detail_english;
+    const char *english = kind == 6 ? find(pilots, id) :
+                          kind <= 2 ? find(zoids, id) : find(parts, id);
+    return english ? english : "No English description is available.";
+}
+
 std::string detail_comment(const PortDetailComment &comment, int kind)
 {
+    if (!SDL_strcmp(port_locale_code(), "ja")) {
+        char original[1200];
+        port_disc_text(original, sizeof original, comment.text, sizeof comment.text);
+        if (*original) return original;
+    }
 #ifdef _WIN32
     wchar_t wide[400];
     const int length = MultiByteToWideChar(932, 0, comment.text, -1, wide, 400);
@@ -577,13 +634,7 @@ std::string detail_comment(const PortDetailComment &comment, int kind)
                    (c >= 0xff66 && c <= 0xff9f) || c == L'\u2161' ||
                    c == L'\u03b1' || c == L'\u03b2' || c == L'\ufffd';
         });
-    if (needs_translation) {
-        using namespace detail_english;
-        const char *english = kind == 6 ? find(pilots, comment.source_id) :
-                              kind <= 2 ? find(zoids, comment.source_id) :
-                                          find(parts, comment.source_id);
-        return english ? english : "No English description is available.";
-    }
+    if (needs_translation) return translated_detail(kind, comment.source_id);
 
     const auto padding = [](wchar_t c) {
         return c == L' ' || c == L'\u3000' || c == L'\t' || c == L'\r';
@@ -607,7 +658,18 @@ std::string detail_comment(const PortDetailComment &comment, int kind)
                                      utf8, sizeof utf8, nullptr, nullptr);
     return std::string(utf8, n);
 #else
-    return comment.text;
+    // Disc strings are CP932. Patched English records can still contain
+    // full-width spaces and punctuation. Never pass CP932 bytes to ImGui.
+    if (kind == 6 && comment.source_id == 15)
+        return translated_detail(kind, comment.source_id);
+    std::string text;
+    for (auto p = reinterpret_cast<const unsigned char *>(comment.text); *p; ++p) {
+        if (*p < 0x80) text += static_cast<char>(*p);
+        else if (*p == 0x81 && p[1] >= 0x40 && p[1] <= 0x42)
+            text += " ,."[*++p - 0x40];
+        else return translated_detail(kind, comment.source_id);
+    }
+    return text;
 #endif
 }
 
@@ -627,9 +689,15 @@ void draw_detail_panel(ImDrawList *dl, const LayoutTransform &lt, const PortDeta
     as_bar(dl, lt, x, y - 46, w, 46, nullptr, AsState::Normal, AlignH::Left, 0, 1);
     draw_box_text(dl, ImGui::GetFont(), 27, "DETAIL", lt, x + 18, y - 46,
                   w - 240, 46, AlignH::Left, AS_TEXT);
+#ifdef __ANDROID__
+    draw_box_text(dl, ImGui::GetFont(), 25,
+                  android_detail_pinned() ? "TOCA PARA VOLVER" : "SUELTA PARA VOLVER",
+                  lt, x + w - 430, y - 46, 410, 46, AlignH::Right, AS_TEXT);
+#else
     guide_icon(dl, lt, x + w - 290, y - 23, 2);
     draw_box_text(dl, ImGui::GetFont(), 21, "RELEASE TO RETURN", lt, x + w - 246, y - 46,
                   229, 46, AlignH::Right, AS_TEXT);
+#endif
     const auto origin = lt.to_px(x - source_x * scale, y - source_y * scale);
     const LayoutTransform content{lt.len_px(scale), origin.x, origin.y};
     dl->PushClipRect(lt.to_px(x,y), lt.to_px(x + w,y + h), true);

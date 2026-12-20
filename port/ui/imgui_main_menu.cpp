@@ -1,4 +1,7 @@
 #include "imgui_screens.h"
+#ifdef __ANDROID__
+#include "android_menu.h"
+#endif
 #include "imgui_menu_style.h"
 #include "join_address.h"
 #include "../src/config_file.h"
@@ -44,6 +47,9 @@ struct Menu {
     bool classic_battle = false, online_load = false, hosting = false;
     JoinAddress address;
     std::string nickname;
+#ifdef __ANDROID__
+    std::string saved_pilot;
+#endif
     int letter = 0;
     const char *name_error = nullptr;
     bool keypad = false;
@@ -131,6 +137,13 @@ MenuLayout menu_layout(const View &v, const LayoutTransform &lt) {
     const bool slots = v.page == SaveList || v.page == OnlineSlots;
     const bool join = v.page == OnlineIP;
     const bool grid = v.page == BattleChoice;
+#ifdef __ANDROID__
+    if (v.page == Main) {
+        const float screen = 1440+2*lt.edge_shift;
+        constexpr float width=612, step=108;
+        return {screen-lt.edge_shift-width/2-62,width,1048-count(v)*step,step};
+    }
+#endif
     const float width = join ? 408.f : grid ? 560.f : 468.f;
     const float screen = 1440+2*lt.edge_shift;
     const float cx = std::min(screen*.84f,screen-width*.5f-36)-lt.edge_shift;
@@ -392,6 +405,12 @@ extern "C" void port_main_menu_reset(void) {
     const int mode = menu.open_mode, lobby_mode = menu.view.mode, campaign = menu.view.campaign;
     const bool classic = menu.classic_battle;
     menu = {};
+#ifdef __ANDROID__
+    port_ini_load_section(port_config_ini_path(), "[squad]", [](const char *key,const char *value,void *) {
+        if (!strcmp(key,"name") && strlen(value)<SQUAD_NAME_BYTES && port_squad_name_valid(value))
+            menu.saved_pilot=value;
+    },nullptr);
+#endif
     editing_name = false;
     if (in_lobby) {
         menu.online = online;
@@ -448,6 +467,9 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
     back |= menu.mouse == 2;
     menu.mouse = 0;
     if (v.page == PilotName) {
+#ifdef __ANDROID__
+        if (menu.mouse_dir) { horizontal=menu.mouse_dir; menu.mouse_dir=0; }
+#endif
         if (back) { change({Main, pilot_row}); return 3; }
         if (step) v.cursor = (v.cursor + step + count(v)) % count(v);
         menu.view = v;
@@ -473,6 +495,9 @@ extern "C" int port_main_menu_update(int step, int horizontal, int tab, int conf
             menu.name_error = "CANNOT SAVE NAME";
             return 3;
         }
+#ifdef __ANDROID__
+        menu.saved_pilot=name;
+#endif
         change({Main, pilot_row});
         return 2;
     }
@@ -794,8 +819,223 @@ static void graphics_details(ImDrawList *dl, const LayoutTransform &lt, float x,
         paragraph(font_stats,21,876,accent,"RESTART REQUIRED");
 }
 
+static PortMenuSetting setting_at(int tab, int r) {
+    PortMenuSetting s{};
+    if (tab == PORT_CONFIG_CHEATS) {
+        s.label = port_voice_cheat_label(r);
+        s.kind = PORT_SETTING_ACTION;
+        std::snprintf(s.value, sizeof s.value, "%s", r == PORT_CHEAT_WEAPONS ?
+                      (menu.cheats & (1 << r) ? "ON" : "OFF") :
+                      (menu.cheats & (1 << r) ? "UNLOCKED" : "UNLOCK"));
+    } else if (tab == PORT_CONFIG_GAMEPLAY && r == cheats_row) {
+        s.label = "CHEATS";
+        s.kind = PORT_SETTING_ACTION;
+        std::snprintf(s.value, sizeof s.value, ">");
+    } else if (tab==PORT_CONFIG_GAMEPLAY) {
+        static const char *labels[]={"RUMBLE","VS TIME LIMIT","VS MODE","BP LIMIT"};
+        static const int options[]={3,4,5,6};
+        int option=options[r], val=port_vcfg_get(option);
+        s.label=labels[r]; s.kind=PORT_SETTING_CHOICE;
+        std::snprintf(s.value,sizeof s.value,"%s",port_vcfg_value_label(option,val));
+        if (option==4)
+            for (char *p=s.value;*p;++p) *p=(char)std::toupper((unsigned char)*p);
+    } else if (tab==PORT_CONFIG_AUDIO && r<3) {
+        static const char *labels[]={"MUSIC","VOICES","SOUND EFFECTS"};
+        s.label=labels[r]; s.kind=PORT_SETTING_SLIDER;
+        int val=port_vcfg_get(r); std::snprintf(s.value,sizeof s.value,"%d",val);
+        s.fraction=val/10.f;
+    } else if (int page = graphics_page(tab, r); page >= 0) {
+        s.kind = PORT_SETTING_ACTION;
+        s.label = config_tabs[page];
+        s.description = graphics_help[page - PORT_CONFIG_MAIN_COUNT];
+        std::snprintf(s.value, sizeof s.value, ">");
+    } else {
+        port_menu_setting_get(tab,tab==PORT_CONFIG_AUDIO?r-3:r,&s);
+    }
+    return s;
+}
+
+#ifdef __ANDROID__
+static void android_submenu(ImDrawList *dl) {
+    mobile_ui::Canvas c(dl);
+    const View &v=menu.view;
+    const bool pilot=v.page==PilotName, ip=v.page==OnlineIP;
+    const bool slots=v.page==SaveList || v.page==OnlineSlots;
+    const bool keypad=ip && menu.keypad;
+    const bool compact=!pilot && !ip && !slots;
+    const float width=compact ? 280.f : 404.f;
+    const float x=c.w-width-40;
+    // Keep back within the same thumb arc as the choices.
+    if (compact) {
+        c.bar(x+width-116,352,132,48,false);
+        c.label(port_tr("BACK"),x+width-82,376,88,17,c.white,true);
+        const float bx=x+width-94;
+        for (int d : {-1,1}) dl->AddLine(c.p(bx-5,376),c.p(bx+4,376+d*9),c.white,2*c.scale);
+        if (c.tap(x+width-116,352,132,48)) menu.mouse=2;
+    } else {
+        c.back(x-40,10);
+        if (c.tap(x-40,10,48,48)) menu.mouse=2;
+    }
+    if (ImGui::IsMouseClicked(1)) menu.mouse=2;
+    const float top=compact ? 156.f-count(v)*27.f : 14.f;
+    const char *title=pilot ? "PILOT NAME" : ip ? "JOIN  /  HOST IPV4" : port_tr(breadcrumb(v));
+    c.bar(x+16,top,width,40,true,title,19,HudColorRole::Header);
+    if (pilot || ip) {
+        auto field=pilot ? menu.nickname+"|" : menu.address.text;
+        c.box(x+16,68,404,48,c.tile,10,c.line);
+        c.label(field.empty()?"IPV4":field.c_str(),x+26,92,384,20,c.white,true);
+    }
+    auto choose=[&](int i) { menu.hover=i; menu.mouse=1; };
+    for (int i=0;i<count(v);++i) {
+        bool active=i==v.cursor;
+        int cols=keypad ? 4 : 1;
+        float w=(width+8)/cols-8, h=keypad ? 46 : pilot || ip ? 50 : slots ? 64 : 48;
+        float a=x+16+(i%cols)*(w+8);
+        float y=(pilot || ip ? 126 : slots ? 68 : top+52)+(i/cols)*(h+8);
+        if (keypad && i<2) { a=x+16+i*206; w=198; }
+        if (keypad && i>=2) { a=x+16+((i-2)%4)*103; y=180+((i-2)/4)*54; }
+        if (v.page==BattleChoice) {
+            static const AsIcon icons[]={AsIcon::Load,AsIcon::Zoid,AsIcon::Entry,AsIcon::Battle};
+            c.icon(a,y,h,icons[i],active);
+            c.bar(a+h+5,y,w-h-5,h,active,port_tr(row_label(v,i)),20);
+            if (c.tap(a,y,w,h)) choose(i);
+            continue;
+        }
+        c.bar(a,y,w,h,active);
+        ImU32 ink=c.white;
+        if (slots) {
+            char name[32],info[96];
+            std::snprintf(name,sizeof name,"%s %d",port_tr("SLOT"),i+1);
+            if (v.page==SaveList) {
+                int index=(v.mode==0 ? 0 : v.campaign ? 8 : 4)+i;
+                const auto &save=menu.save_info[index];
+                if (menu.saves & (1u<<index))
+                    std::snprintf(info,sizeof info,"STAGE %02d   ZOIDS %02d   %d BP    %02d:%02d   %04d-%02d-%02d",
+                        save.stage,save.zoids,save.money,save.play_time/3600,(save.play_time/60)%60,save.year,save.month,save.day);
+                else std::snprintf(info,sizeof info,"%s",port_tr("EMPTY SLOT"));
+            } else {
+                const auto &slot=menu.online.slots[i];
+                if (slot.status>0) std::snprintf(info,sizeof info,"%s %u / 10    %u BP",
+                    port_tr(slot.stage==10?"CLEAR - REPLAY WITH GEAR":"STAGE"),slot.stage,slot.bp);
+                else std::snprintf(info,sizeof info,"%s",port_tr(slot.status?"UNREADABLE":"EMPTY SLOT"));
+            }
+            c.label(name,a+16,y+21,w-32,17,ink);
+            c.label(info,a+16,y+45,w-32,16,c.white,false,true);
+        } else if (pilot && i==1) {
+            char letter[]={letters[menu.letter],0};
+            c.label("<",a,y+25,66,24,ink,true);
+            c.label(*letter==' '?port_tr("SPACE"):letter,a+66,y+25,w-132,20,ink,true);
+            c.label(">",a+w-66,y+25,66,24,ink,true);
+            if (c.tap(a,y,w,h)) {
+                menu.hover=i;
+                if (c.tap(a,y,66,h)) menu.mouse_dir=-1;
+                else if (c.tap(a+w-66,y,66,h)) menu.mouse_dir=1;
+                else menu.mouse=1;
+            }
+            continue;
+        } else c.label(port_tr(row_label(v,i)),a+10,y+h/2,w-20,19,ink,true);
+        if (c.tap(a,y,w,h)) choose(i);
+    }
+    const char *hint=pilot ? (menu.name_error ? menu.name_error : "Toca la letra para añadirla") :
+        ip && menu.address.error ? menu.address.error :
+        menu.message ? port_tr("NO SAVED GAME FOUND FOR THIS CAMPAIGN") :
+        v.page==NewOptions ? port_tr(new_option_description(v)) :
+        (v.page==Online || ip || v.page==OnlineSlots) && menu.online.message[0] ? menu.online.message :
+        nullptr;
+    if (hint && *hint) {
+        float y=compact ? std::min(314.f,top+52+56*count(v)) : 364;
+        c.box(x+16,y,width,34,c.panel,0);
+        c.label(hint,x+22,y+17,width-12,17,c.white,true,true);
+    }
+}
+
+static void android_settings(ImDrawList *dl) {
+    mobile_ui::Canvas c(dl);
+    bool listening=port_input_listening()>=0;
+    dl->AddRectFilled(dl->GetClipRectMin(),dl->GetClipRectMax(),
+                      c.legends ? IM_COL32(18,16,14,255) : IM_COL32(14,23,36,255));
+    c.back(16,12);
+    c.label("CONFIG",76,28,148,22,c.white);
+    c.label(menu.tab>=PORT_CONFIG_MAIN_COUNT ? "Volver" : "Guardar y volver",76,49,148,14,c.muted,false,true);
+    if (!listening && (c.tap(16,12,210,48) || ImGui::IsMouseClicked(1))) menu.mouse=2;
+    int tab=menu.tab;
+    for (int i=0;i<PORT_CONFIG_MAIN_COUNT;++i) {
+        float y=70+i*47;
+        bool active=main_tab(tab)==i;
+        c.bar(16,y,198,43,active);
+        c.label(port_tr(config_tabs[i]),31,y+21,169,17,c.white);
+        if (!listening && c.tap(16,y,198,43)) menu.clicked_tab=i;
+    }
+    const float x=228, width=c.w-x-16, end=x+width;
+    c.box(x,14,width,384,c.legends ? c.panel : IM_COL32(19,30,48,255),0,c.line);
+    const int n=config_rows(tab), cursor=menu.view.cursor, per=5;
+    const int first=cursor/per*per;
+    c.label(port_tr(config_tabs[tab]),x+18,40,width-210,18,c.accent);
+    if (n>per) {
+        char page[32];
+        std::snprintf(page,sizeof page,"%d / %d",first/per+1,(n+per-1)/per);
+        c.label(page,end-125,40,68,15,c.white,true);
+        for (int dir : {-1,1}) {
+            float a=end-113+dir*56;
+            c.bar(a,20,44,40,false);
+            c.label(dir<0?"<":">",a,40,44,21,c.accent,true);
+            if (!listening && c.tap(a,20,44,40))
+                menu.hover=dir<0 ? (first ? first-per : (n-1)/per*per) : first+per<n ? first+per : 0;
+        }
+    }
+    for (int r=first;r<std::min(n,first+per);++r) {
+        PortMenuSetting s=setting_at(tab,r);
+        float y=65+58*(r-first), a=end-230;
+        bool active=r==cursor, disabled=s.kind==PORT_SETTING_DISABLED;
+        bool adjust=s.kind==PORT_SETTING_CHOICE || s.kind==PORT_SETTING_SLIDER;
+        if (active) c.box(x+8,y,width-16,54,c.tile,0,c.accent);
+        c.label(port_tr(s.label),x+18,y+27,width-262,17,disabled ? c.muted : c.white);
+        if (adjust) {
+            for (int dir : {-1,1}) {
+                float b=dir<0 ? a : end-60;
+                c.bar(b,y+5,44,44,false);
+                c.label(dir<0?"<":">",b,y+27,44,20,c.accent,true);
+            }
+            if (s.kind==PORT_SETTING_SLIDER) {
+                c.box(a+52,y+38,110,4,c.panel,2);
+                c.box(a+52,y+38,110*s.fraction,4,c.accent,2);
+            }
+        }
+        const char *value=s.value[0] ? port_tr(s.value) : ">";
+        if (s.kind==PORT_SETTING_TOGGLE) {
+            bool on=!strcmp(s.value,"ON");
+            c.box(end-84,y+11,64,32,on ? c.accent : c.tile,16,c.line);
+            dl->AddCircleFilled(c.p(end-(on ? 36 : 68),y+27),11*c.scale,on ? c.dark : c.white);
+        } else c.label(value,a+(adjust?48:0),y+26,adjust?118:214,16,c.accent,true);
+        if (!listening && !disabled && c.tap(x+8,y,width-16,54)) {
+            menu.hover=r;
+            if (adjust && c.tap(a,y,214,54))
+                menu.mouse_dir=c.tap(a,y,65,54) ? -1 : 1;
+            else if (!adjust) menu.mouse=1;
+        }
+        if (active) {
+            const char *hint=listening ? "Pulsa una tecla o un botón del mando" :
+                s.restart ? "Requiere reiniciar el juego" :
+                tab==PORT_CONFIG_CHEATS ? port_voice_cheat_detail(r) :
+                s.description ? port_tr(s.description) : "A  Confirmar     B  Volver";
+            c.label(hint,x+18,374,width-36,15,c.muted,false,true);
+        }
+    }
+}
+#endif
+
 static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 now, bool terminal) {
     if (!terminal && port_scene_fade_alpha() > 0.f) { menu.revealed = 0; return; }
+#ifdef __ANDROID__
+    if (menu.view.page!=Main && menu.view.page!=Config) { android_submenu(dl); return; }
+    if (menu.view.page==Config) {
+        if (!terminal && port_input_preview_held() &&
+            (main_tab(menu.tab)==PORT_CONFIG_GRAPHICS || menu.tab==PORT_CONFIG_RENDERING ||
+             menu.tab==PORT_CONFIG_DISPLAY)) return;
+        android_settings(dl);
+        return;
+    }
+#endif
     if (!menu.revealed) menu.revealed = now;
     float alpha = terminal ? 1.f : ease(float(now-menu.revealed)/350.f);
     float w = 1440 + 2*lt.edge_shift, edge = -lt.edge_shift;
@@ -885,38 +1125,7 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
             config_focus(dl,lt,left-32+offset,yy-(graphics?6.f:8.f),
                               list_width+32,cheats ? 48.f : row_height-2,opacity*alpha);
             for (int r=first;r<std::min(n,first+visible);++r) {
-                PortMenuSetting s{};
-                if (tab == PORT_CONFIG_CHEATS) {
-                    s.label = port_voice_cheat_label(r);
-                    s.kind = PORT_SETTING_ACTION;
-                    std::snprintf(s.value, sizeof s.value, "%s", r == PORT_CHEAT_WEAPONS ?
-                                  (menu.cheats & (1 << r) ? "ON" : "OFF") :
-                                  (menu.cheats & (1 << r) ? "UNLOCKED" : "UNLOCK"));
-                } else if (tab == PORT_CONFIG_GAMEPLAY && r == cheats_row) {
-                    s.label = "CHEATS";
-                    s.kind = PORT_SETTING_ACTION;
-                    std::snprintf(s.value, sizeof s.value, ">");
-                } else if (tab==PORT_CONFIG_GAMEPLAY) {
-                    static const char *labels[]={"RUMBLE","VS TIME LIMIT","VS MODE","BP LIMIT"};
-                    static const int options[]={3,4,5,6};
-                    int option=options[r], val=port_vcfg_get(option);
-                    s.label=labels[r]; s.kind=PORT_SETTING_CHOICE;
-                    std::snprintf(s.value,sizeof s.value,"%s",port_vcfg_value_label(option,val));
-                    if (option==4)
-                        for (char *p=s.value;*p;++p) *p=(char)std::toupper((unsigned char)*p);
-                } else if (tab==PORT_CONFIG_AUDIO && r<3) {
-                    static const char *labels[]={"MUSIC","VOICES","SOUND EFFECTS"};
-                    s.label=labels[r]; s.kind=PORT_SETTING_SLIDER;
-                    int val=port_vcfg_get(r); std::snprintf(s.value,sizeof s.value,"%d",val);
-                    s.fraction=val/10.f;
-                } else if (int page = graphics_page(tab, r); page >= 0) {
-                    s.kind = PORT_SETTING_ACTION;
-                    s.label = config_tabs[page];
-                    s.description = graphics_help[page - PORT_CONFIG_MAIN_COUNT];
-                    std::snprintf(s.value, sizeof s.value, ">");
-                } else {
-                    port_menu_setting_get(tab,tab==PORT_CONFIG_AUDIO?r-3:r,&s);
-                }
+                PortMenuSetting s=setting_at(tab,r);
                 float y=row_top+(r-first)*row_height, x=left+offset;
                 const bool orange = bl_palette::active() && r == cursor;
                 const ImU32 contrast = c(12,12,12,255);
@@ -1006,6 +1215,10 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
         const char *action = opens_page ? "A  Open" : "A  Change / Rebind";
         if (menu.tab == PORT_CONFIG_CHEATS)
             action = menu.view.cursor == PORT_CHEAT_WEAPONS ? "A  Toggle" : menu.cheats & (1 << menu.view.cursor) ? "UNLOCKED" : "A  Unlock";
+#ifdef __ANDROID__
+        android_touch_area(lt.to_px(left,968),lt.to_px(left+340,1050),0x100);
+        android_touch_area(lt.to_px(left+340,968),lt.to_px(left+630,1050),0x200);
+#endif
         text(action,left,993,27,color(240,240,240,255),font_message);
         text(menu.tab >= PORT_CONFIG_MAIN_COUNT ? "B  Back" : "B  Save & Back",left+350,993,27,color(240,240,240,255),font_message);
         if (preview) {
@@ -1034,7 +1247,12 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
             width=max_width;
         }
         int a=(c>>24)&255;
-        if (menu.view.page != Main) {
+#ifdef __ANDROID__
+        const bool outline=true;
+#else
+        const bool outline=menu.view.page != Main;
+#endif
+        if (outline) {
             // Keep labels readable against bright skies without a backing panel.
             for (float dx : {-1.5f,1.5f})
                 for (float dy : {-1.5f,1.5f})
@@ -1057,6 +1275,11 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
         const bool grid=v.page==BattleChoice, join=v.page==OnlineIP;
         const bool slots=v.page==SaveList || v.page==OnlineSlots;
         const bool pilot=v.page==PilotName;
+#ifdef __ANDROID__
+        if (v.page==Main) {
+            centered(breadcrumb(v),box.cx,view_top-57,34,scale_alpha(VS3_GOLD,a),font_stats);
+        } else
+#endif
         if (!join && !pilot) {
             const char *title=port_tr(breadcrumb(v));
             const float measured=font_stats ? font_stats->CalcTextSizeA(lt.len_px(19),FLT_MAX,0,title).x/lt.scale : 0;
@@ -1078,7 +1301,14 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
         const float selected=current && v.page==Main ? menu.bar.update(float(v.cursor),now,120) : float(v.cursor);
         const float focus_y=view_top+selected*view_spacing-5;
         if (v.page==Main) {
+#ifdef __ANDROID__
+            const auto tint=scale_alpha(hud_menu_ramp(HudColorRole::Action).dark,a);
+            const auto gold=scale_alpha(VS3_GOLD,a);
+            const float cy=focus_y+view_spacing*.5f;
+            dl->AddTriangleFilled(lt.to_px(x0+14,cy-16),lt.to_px(x0+14,cy+16),lt.to_px(x0+35,cy),gold);
+#else
             const auto tint=scale_alpha(AS_CYAN_DK,.8f*a);
+#endif
             const float mid=box.cx+entrance;
             dl->AddRectFilledMultiColor(lt.to_px(x0,focus_y),lt.to_px(mid,focus_y+view_spacing-2),
                                         0,tint,tint,0);
@@ -1122,6 +1352,12 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
                 label=slot_label;
             }
             float size=v.page == SaveList ? 24.f : 26.f;
+#ifdef __ANDROID__
+            if (v.page == Main) {
+                size = 53.f;
+                row = view_top+i*view_spacing-5+(view_spacing-size)*.5f;
+            }
+#endif
             bool occupied = v.page == OnlineSlots ? menu.online.slots[i].status == int(menu.online_load) : v.page != SaveList ||
                 ((menu.saves >> (v.mode == 0 ? 0 : v.campaign ? 8 : 4)) & (1u << i));
             centered(label,box.cx,row,size,i==v.cursor ? (v.page==Main ? c(255,255,255,255) : scale_alpha(AS_CYAN_HI,a)) :
@@ -1153,9 +1389,15 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
             }
         }
     };
+#ifdef __ANDROID__
+    dl->PushClipRect(lt.to_px(edge,0),lt.to_px(edge+w,1080),true);
+#else
     dl->PushClipRect(lt.to_px(edge,230),lt.to_px(edge+w,960),true);
+#endif
+#ifndef __ANDROID__
     if (slide<1 && menu.old.page != Config && menu.old.page != Online)
         list(menu.old,-w*slide,1-slide,false);
+#endif
     list(menu.view,w*(1-slide),slide,true);
     dl->PopClipRect();
     if (menu.view.page == Online || menu.view.page == OnlineSlots || menu.view.page == OnlineIP) {
@@ -1168,10 +1410,12 @@ static void draw_menu_locked(ImDrawList *dl, const LayoutTransform &lt, Uint32 n
         centered("NO SAVED GAME FOUND FOR THIS CAMPAIGN",cx,936,16,color(230,230,230,240),font_stats);
     if (menu.view.page == NewOptions)
         centered(new_option_description(menu.view),cx,top+count(menu.view)*spacing+24,20,color(220,220,220,220),font_message);
+#ifndef __ANDROID__
     const char *controls=port_tr("A  CONFIRM     B  BACK");
     auto *control_font=text_font(font_stats, controls);
     float controls_width=control_font ? control_font->CalcTextSizeA(lt.len_px(18),10000,0,controls).x/lt.scale : 0;
     text(controls,edge+w-70-controls_width,1000,18,color(220,220,220,200),font_stats);
+#endif
     // Queue mouse actions only; game thread owns sounds and handoff decisions.
     ImGuiIO &io=ImGui::GetIO();
     if (alpha>.95f && slide==1 && !menu.final) {

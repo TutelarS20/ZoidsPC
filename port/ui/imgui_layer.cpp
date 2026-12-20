@@ -1,3 +1,7 @@
+#ifdef __ANDROID__
+#include "android_touch.h"
+#include "../src/port_main_menu.h"
+#endif
 #include "imgui_screens.h"
 #include "imgui_squad.h"
 #include "imgui_assault.h"
@@ -715,6 +719,17 @@ void imgui_layer_build(unsigned w, unsigned h, int ox, int oy, int pw, int ph,
     ImGui_ImplGfx_NewFrame();
     tw::replay();
     menu_ui_replay();
+#ifdef __ANDROID__
+    const bool hud_active = PORT_IS_VS3 ? port_frame_native_hud()
+        : fresh(battle.hud.tick, now) && !battle.hud.value.paused;
+    const bool playing = port_frame_is_battle() && hud_active && !fresh(battle.pause.tick, now) &&
+        !fresh(battle.result.tick, now) && !port_frame_is_loading() &&
+        port_battle_loading_state() == PORT_LOAD_HIDDEN && !port_menu_scene_active();
+    android_touch_replay(playing, port_menu_scene_active() || port_farm_config_active(),
+                         fresh(title.press_tick, now), tw::editing() || android_paint_active(),
+                         fresh(battle.farm.tick,now) && battle.farm.value.screen==PORT_FARM_HIDDEN,
+                         port_frame_detail_hud()!=nullptr);
+#endif
 #ifdef ENABLE_DEBUG_MENU
     if (!tw::editing()) debug_menu_replay();
 #endif
@@ -824,6 +839,16 @@ void imgui_layer_build(unsigned w, unsigned h, int ox, int oy, int pw, int ph,
                 draw_message(dl, tw::root("message",lt), battle.message, now);
             draw_options(dl, lt, options, now);
         }
+#ifdef __ANDROID__
+        if (!terminal && !garage.occluded && !fresh(battle.message.tick,now)) {
+            const auto &f=battle.farm.value;
+            bool map=map_visible(battle.farm,battle.mapinfo,now);
+            bool garage_menu=fresh(battle.farm.tick,now) &&
+                ((f.screen==1 && !f.paint_shop_entry) || f.screen==4 || f.title==PORT_TITLE_GALLERY || f.overlay);
+            bool vs=fresh(battle.vs_menu.tick,now) && battle.vs_menu.value.screen!=PORT_VS_MENU_NONE;
+            if (map || garage_menu || vs) android_touch_navigation(map);
+        }
+#endif
         // Composite once above the menu bars. The same opacity fades out
         // when entering the workshop and is cleared on battle frames.
         if (opacity > 0.f)
@@ -895,6 +920,9 @@ void imgui_layer_build(unsigned w, unsigned h, int ox, int oy, int pw, int ph,
         ImGui::GetForegroundDrawList()->AddRectFilled(
             ImVec2(0, 0), io.DisplaySize,
             IM_COL32(0, 0, 0, (int)(scene_alpha * 255.f + .5f)));
+#ifdef __ANDROID__
+    android_touch_draw();
+#endif
     ImGui::Render();
 }
 

@@ -4,7 +4,9 @@
 
 ![A blue Zoid drifting through the rain at night, sparks flying across the wet pavement](docs/night-drift.jpg)
 
-[**Download for Windows x64**](https://github.com/TutelarS20/ZoidsPC/releases/download/v0.1.22-alpha/ZoidsPC-v0.1.22-alpha-win64.zip) · [Release notes](https://github.com/TutelarS20/ZoidsPC/releases/latest)
+[**Download for Windows x64**](https://github.com/TutelarS20/ZoidsPC/releases/download/v0.1.23-alpha/ZoidsPC-v0.1.23-alpha-win64.zip) · [**Download for Android ARM64**](https://github.com/TutelarS20/ZoidsPC/releases/download/v0.1.23-alpha/ZoidsPC-v0.1.23-alpha-android-arm64.apk) · [Release notes](https://github.com/TutelarS20/ZoidsPC/releases/latest)
+
+**Android alpha** requires Android 13 or later, ARM64 and Vulkan 1.3. Open the launcher and import your own VS III ISO, GCM or CISO. The public APK excludes personal Paint Workshop layers. See [Android setup](docs/ANDROID.md).
 
 Play **Zoids VS III** on PC. Add **Battle Legends** to unlock its story in Mission Mode. Both stories support single-player play and experimental two-player online co-op in this build.
 
@@ -31,7 +33,9 @@ You'll need Windows 10 or 11 (64-bit), Vulkan or Direct3D 12, and about 2 GB per
 3. Select your Japanese **VS III** disc image or **Use existing data-vs3** if you've already extracted it.
 4. Finish setup and press **Play**. On first launch, the game waits for missing Paint Workshop assets and shows progress. You can turn off **Prepare missing paint on the game loading screen** in launcher settings.
 
-**Optional English translation** · [Download Traceytrace’s patch](https://www.romhacking.net/translations/6799/). In Setup or Reinstall, select your clean Japanese disc, then choose the downloaded RAR, ZIP or extracted .xdelta. The original disc image stays unchanged.
+**Built-in VS III English text** · Load the original Japanese disc in the PC or Android port. Auto uses the English catalog for story dialogue, choices, briefings and other supported text. Select Japanese for original text. Translations set in Spanish take priority over English. Some labels are part of images and can still appear in Japanese.
+
+**Optional disc patch for PC** · [Download Traceytrace’s patch](https://www.romhacking.net/translations/6799/). In Setup or Reinstall, select your clean Japanese disc, then choose the downloaded RAR, ZIP or extracted .xdelta. The original disc image stays unchanged.
 
 ISO, GCM and unpatched CISO work directly. RVZ, NKit and CISO with an English patch require [DolphinTool](https://dolphin-emu.org/download/). If automatic detection fails, select DolphinTool.exe or Dolphin.exe from the same installation to enable Next.
 
@@ -97,5 +101,7 @@ cmake --build build-rel
 ---
 
 Based on the Zoids VS. II decompilation by Jumar Macato: https://github.com/jmacato/ZoidsVSTwo
+
+Based on the Zoids VS. III decompilation by Jumar Macato: https://github.com/jmacato/ZoidsVSThree
 
 [AGPL-3.0-only](LICENSE) · [Notices](NOTICE) · [Credits](CREDITS.md). The license excludes the original game assets.

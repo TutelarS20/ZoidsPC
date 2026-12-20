@@ -2,6 +2,7 @@
    Present semaphores belong to swapchain images, not frame slots. */
 #include "vk_internal.h"
 #include "../gfx_gpu.h"
+#include "../port.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -203,7 +204,20 @@ int port_vk_frame_present(PortVkCore *core, PortVkSwapchain *swapchain, PortVkFr
         SDL_UnlockMutex(core->queue_mutex);
     frames->active = 0;
     frames->current = (frames->current + 1) % PORT_VK_FRAMES_IN_FLIGHT;
-    if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR || frames->suboptimal)
+    bool suboptimal = result == VK_SUBOPTIMAL_KHR || frames->suboptimal;
+#ifdef __ANDROID__
+    /* A rotated surface can report SUBOPTIMAL for every unrotated image.
+       SDL resize/restore and OUT_OF_DATE still trigger a rebuild. */
+    if (suboptimal && swapchain->compositor_rotation) {
+        if (swapchain->generation == 1) {
+            static bool logged;
+            if (!logged) port_log("vulkan: compositor rotation, keeping usable SUBOPTIMAL swapchain\n");
+            logged = true;
+        }
+        suboptimal = false;
+    }
+#endif
+    if (result == VK_ERROR_OUT_OF_DATE_KHR || suboptimal)
         swapchain->dirty = 1;
     if (result != VK_SUCCESS && result != VK_ERROR_OUT_OF_DATE_KHR && result != VK_SUBOPTIMAL_KHR) {
         VK_CHECK(result);

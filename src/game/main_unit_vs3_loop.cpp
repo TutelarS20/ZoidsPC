@@ -771,7 +771,14 @@ void game0_vs3(void)
             } else {
                 if (VIGetRetraceCount() - last < 2) {
                     waitCnt++;
-                    VIWaitForRetrace();
+#ifdef __ANDROID__
+                    // Offline draws can cross the next retrace on mobile.
+                    // Count that interval instead of waiting another 16.7 ms.
+                    if (!mission_flow && !zoids_battle_attempt)
+                        port_vi_finish_step(now, drawn == 0);
+                    else
+#endif
+                        VIWaitForRetrace();
                 }
                 last = now;
             }

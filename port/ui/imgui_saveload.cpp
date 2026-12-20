@@ -26,6 +26,10 @@ void draw_saveload(ImDrawList *dl, const LayoutTransform &lt, const ImSnapshot<P
     for (int i = 0; i < s.n && i < 4; ++i) {
         const auto &slot = s.s[i];
         float x = slot.x+4, y = slot.y+25;
+#ifdef __ANDROID__
+        for (int j=0; j<s.n && j<4; ++j) if (s.s[j].selected)
+            android_touch_row(lt.to_px(x,y),lt.to_px(x+1238,y+150),i-j);
+#endif
         const ImU32 edge = slot.selected ? AS_CYAN_HI : AS_CYAN_DK;
         const float pulse = (cosine_pulse(SDL_GetTicks(), 1100u) + 1.0f) * 0.5f;
         const float edge_alpha = slot.selected ? 0.72f + 0.28f * pulse : 0.68f;

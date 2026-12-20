@@ -1,3 +1,6 @@
+#ifdef __ANDROID__
+#include "android_menu.h"
+#endif
 #include "imgui_entry_style.h"
 #include <cmath>
 #include <cstdio>
@@ -97,7 +100,14 @@ void pilot_card(ImDrawList *dl, const imk::LayoutTransform &lt, float x, float y
 {
     tw::Elements e(dl);
     e.begin("battle_entry.player_plate");
+#ifdef __ANDROID__
+    mobile_ui::Canvas ui(dl);
+    dl->AddRect(lt.to_px(x-8,y-6),lt.to_px(x+509,y+417),ui.line,lt.len_px(24));
+    dl->AddRectFilled(lt.to_px(x,y),lt.to_px(x+501,y+50),ui.tile,lt.len_px(12));
+    dl->AddCircleFilled(lt.to_px(x+18,y+25),lt.len_px(7),partner ? ui.accent : ui.gold);
+#else
     rect(dl,lt,x,y,501,50,header);
+#endif
     e.begin("battle_entry.player_label");
     draw_label(dl,lt,partner ? "PARTNER" : "PLAYER",x+35,AlignH::Left,y+25,e.font(33),2,COL_WHITE,header_shadow(),1,2,true);
     if (online)
@@ -163,6 +173,10 @@ void draw_battle_entry(ImDrawList *dl, const LayoutTransform &lt, const ImSnapsh
     const int cards = b.online && !b.has_partner ? 1 : 2;
     for (int i = 0; i < cards; ++i) {
         float y = 164+432*i;
+#ifdef __ANDROID__
+        if (!list) android_touch_select(lt.to_px(x,y),lt.to_px(x+501,y+411),TouchPage::Entry,
+                i,sel==i ? 0 : sel==2 ? 1 : i ? 4 : 8);
+#endif
         bool none = i && !b.has_partner;
         e.end();
         pilot_card(dl,lt,x,y,i != 0,none ? nullptr : b.name[i],b.stat[i],now,head(bl_palette::jade),b.online,b.ready[i]);
@@ -180,6 +194,15 @@ void draw_battle_entry(ImDrawList *dl, const LayoutTransform &lt, const ImSnapsh
     }
     if (!list) {
         x = 814+lt.edge_shift;
+#ifdef __ANDROID__
+        mobile_ui::Canvas ui(dl);
+        float ax=ui.w-204;
+        ui.bar(ax,324,184,56,sel==2);
+        ui.label(b.online ? (b.ready[0] ? "UNREADY" : "READY") : "CONTINUAR",
+                 ax,352,184,18,ui.white,true);
+        android_touch_select(ui.p(ax,324),ui.p(ax+184,380),TouchPage::Entry,2,sel==2 ? 0 : 2);
+        return;
+#endif
         float a = b.mode == 2 && sel == 2 ? pulse : 0;
         e.begin("battle_entry.exit");
         rect(dl,lt,x,882,396,54,IM_COL32(190,190,190,230));
@@ -200,12 +223,22 @@ void draw_battle_entry(ImDrawList *dl, const LayoutTransform &lt, const ImSnapsh
     int n = std::clamp(b.list_count,0,8);
     for (int i = 0; i < n; ++i) {
         float y = 254+72*i;
+#ifdef __ANDROID__
+        android_touch_select(lt.to_px(x,y),lt.to_px(x+393,y+72),TouchPage::Pilots,
+                             b.mode*10+i,i==sel ? 0 : i>sel ? 4 : 8);
+#endif
+#ifdef __ANDROID__
+        mobile_ui::Canvas ui(dl);
+        dl->AddRectFilled(lt.to_px(x,y+2),lt.to_px(x+246,y+68),i==sel ? ui.tile : ui.panel,lt.len_px(10));
+        dl->AddRect(lt.to_px(x,y+2),lt.to_px(x+393,y+68),i==sel ? ui.accent : ui.line,lt.len_px(10));
+#else
         e.begin("battle_entry.row_border");
         rect(dl,lt,x,y,5,72,row_border());
         rect(dl,lt,x+388,y,5,72,row_border());
         rect(dl,lt,x+5,y+68,383,4,row_border());
         e.begin("battle_entry.row_plate"); rect(dl,lt,x+5,y,240,68,row_border());
         rect(dl,lt,x+7,y+2,238,64,panel());
+#endif
         e.begin("battle_entry.row_name");
         dl->PushClipRect(lt.to_px(x+7,y+2),lt.to_px(x+245,y+66),true);
         draw_label(dl,lt,upper(b.list[i]).c_str(),x+19,AlignH::Left,y+34,e.font(25),2,

@@ -7,6 +7,8 @@
 #define JOBJ_ROOT_XLU 0x20000000
 #define RENDER_XLU 0x40000000
 
+void stMatSet(HSD_JObj *joint, JointPose *pose, f32 alpha);
+
 void stSetFlag(HSD_JObj *joint, JointPose *pose, f32 alpha)
 {
     if (joint != (void *)0 && pose != (void *)0) {

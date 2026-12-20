@@ -1316,7 +1316,8 @@ s32 decode_prim(Reader *r, u32 prim, u32 fmt, u32 count)
     /* The usual GPU-TL shortcut skips decoded vertices. Force the small FARM
        Zoid/weapon pass through the decoder so the fitted portrait camera has
        real mesh bounds, while retaining the original draw and materials. */
-    if (port_garage_portrait_bounds_active())
+    const int measure_portrait = port_garage_portrait_bounds_active();
+    if (measure_portrait)
         gpu_candidate = 0;
 #endif
     /* Capture triangles don't need CPU clip positions for anchoring or matching. */
@@ -1332,6 +1333,7 @@ s32 decode_prim(Reader *r, u32 prim, u32 fmt, u32 count)
         prim_gpu_path = prim_gpu_route(prim, raw_out, count, 1.0f, 0.0f, 0, 1, 0);
         goto cache_prim;
     }
+    const int build_raw = port_config_gpu_tl() == 1;
     const int depth_only = shadow_cascade >= 0 && port_tev_alpha_always_passes(pstate.tev->misc[1]);
     for (u32 i = 0; i < count; i++) {
         read_vertex(r, fmt, &d);
@@ -1346,7 +1348,7 @@ s32 decode_prim(Reader *r, u32 prim, u32 fmt, u32 count)
                               m[a][2]*d.pos[2] + m[a][3];
             port_csm_caster_vertex(view_pos);
         }
-        if (!caster_log) {
+        if (!caster_log && measure_portrait) {
             float view_pos[3];
             const float (*m)[4] = &xf_mem[d.mtx * 3];
             for (int a = 0; a < 3; ++a)
@@ -1366,8 +1368,10 @@ s32 decode_prim(Reader *r, u32 prim, u32 fmt, u32 count)
         } else {
             to_clip(&d, &out[i], depth_only);
         }
-        raw_from_decoded(&d, &raw_out[i]);
-        raw_out[i].source = out[i].source;
+        if (build_raw) {
+            raw_from_decoded(&d, &raw_out[i]);
+            raw_out[i].source = out[i].source;
+        }
     }
     /* Measure the model font using the fixed reference glyph, before menu capture
        or widescreen anchoring. No reference glyph is submitted to the GPU. */
@@ -1459,7 +1463,7 @@ s32 decode_prim(Reader *r, u32 prim, u32 fmt, u32 count)
     if (prim >= GX_LINES)
         draw_lines_points(prim, count);
     else if (pstate.cull != GX_CULL_ALL) {
-        prim_gpu_path = prim_gpu_route(prim, raw_out, count, raw_widen, raw_shift, raw_full, 0, 0);
+        prim_gpu_path = build_raw && prim_gpu_route(prim, raw_out, count, raw_widen, raw_shift, raw_full, 0, 0);
         if (gpu_candidate && !prim_gpu_path)
             for (u32 i = 0; i < count; i++)
                 shade_vertex(&shade_out[i], &out[i], shade_view[i]);
